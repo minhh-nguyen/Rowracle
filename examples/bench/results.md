@@ -1,72 +1,80 @@
 # Benchmark results (current)
 
-Measured 2026-12-27 on commit `e963191` with the real API: **3 runs per query**, model `gpt-6-luna`,
-temperature 1, `max_tokens` 1024, 20 concurrent requests. Older phases are in [history.md](history.md).
+Measured 2026-12-27 on commit `427f77b` plus the rename of `check_image_columns` in `animals_q10.py`,
+with the real API: **3 runs per query**, model `gpt-6-luna`, temperature 1, `max_tokens` 4096, 20
+concurrent requests, `verify=True` in mmqa_q2a and mmqa_q7. Variable renames in the benchmark files, later
+committed as `20e7368`, were saved during the last run; they do not change any request. Older phases are
+in [history.md](history.md).
 
-**Method.** Each query ran in its own process with a new, empty API cache, so every request was sent.
-Queries ran one after another. `time` covers `run_plan` only (not data loading). Cost is computed from the
-`usage` of the responses. Server-side prompt caching, if any, is not controlled.
+**Method.** Each run used its own process and a new, empty API cache, so every request was sent. Queries
+ran one after another, by a one-off script outside the repository. `time` covers `run_plan` only (not data
+loading). Cost is computed from the `usage` of the responses. Server-side prompt caching, if any, is not
+controlled.
 
 ## Summary (mean of 3 runs)
 
-| Query       | Data                          | Quality                                  | Calls | Cost (USD) | Time (s) |
-| ----------- | ----------------------------- | ---------------------------------------- | ----: | ---------: | -------: |
-| movie_q1    | first 20 reviews              | P 1.00, R 1.00                           |    20 |    0.00058 |      8.3 |
-| movie_q3    | 120 `taken_3` reviews         | relative error 0.50 (7 of 14)            |   120 |    0.00303 |     65.2 |
-| ecomm_q1    | 20-row sample                 | P 1.00, R 1.00, F1 1.00                  |    20 |    0.00068 |     15.3 |
-| ecomm_q3    | 20-row sample                 | ARI 1.00                                 |    20 |    0.00094 |      8.3 |
-| mmqa_q1     | full (1 row after the filter) | P 1.00, R 1.00                           |     1 |    0.00002 |      7.2 |
-| mmqa_q2a    | 100 images                    | P 0.50, R 1.00                           |   100 |    0.00945 |     59.7 |
-| mmqa_q7     | 100 rows, 100 images          | P 0.94, R 1.00                           |   200 |    0.02035 |    131.5 |
-| animals_q1  | 200 images                    | rel. error 0.21; P 0.79, R 0.73, F1 0.75 |   200 |    0.01579 |    160.7 |
-| animals_q10 | 200 images                    | P 0.00, R 0.00 (wrong station)           |   200 |    0.01576 |    161.2 |
+| Query                        | Data                           | Quality                                  | Calls | Cost (USD) | Time (s) | Previous (`e963191`)     |
+| ---------------------------- | ------------------------------ | ---------------------------------------- | ----: | ---------: | -------: | ------------------------ |
+| movie_q1                     | first 20 reviews               | P 1.00, R 1.00                           |    20 |    0.00058 |     18.6 | P 1.00, R 1.00           |
+| movie_q3                     | 120 `taken_3` reviews          | P 0.93, R 0.50, F1 0.65, rel. error 0.45 |   120 |    0.00308 |     94.0 | 7 of 14                  |
+| movie_q3 (`overall_verdict`) | 120 `taken_3` reviews          | P 0.68, R 0.76, F1 0.72, rel. error 0.12 |   120 |    0.00354 |    117.5 | -                        |
+| ecomm_q1                     | 20-row sample                  | F1 1.00                                  |    20 |    0.00068 |     12.4 | F1 1.00                  |
+| ecomm_q3                     | 20-row sample                  | ARI 1.00                                 |    20 |    0.00096 |     22.9 | ARI 1.00                 |
+| mmqa_q1                      | full (1 row after the filter)  | P 1.00, R 1.00                           |     1 |    0.00002 |      6.0 | P 1.00, R 1.00           |
+| mmqa_q2a                     | 100 images, `verify`           | P 1.00, R 1.00                           |   104 |    0.00943 |     60.7 | P 0.50, R 1.00           |
+| mmqa_q7                      | 100 rows, 100 images, `verify` | P 1.00, R 1.00                           |   206 |    0.02109 |    167.3 | P 0.94, R 1.00           |
+| animals_q1                   | 200 images                     | P 0.80, R 0.73, F1 0.76, rel. error 0.09 |   200 |    0.01568 |    185.1 | F1 0.75, rel. error 0.21 |
+| animals_q10                  | 200 images                     | wrong station in 3 of 3                  |   200 |    0.01560 |    183.0 | wrong station            |
 
-One full pass over the 9 queries costs about **$0.067**.
+One full pass over the 9 queries costs about **$0.067** (without the second Movie Q3 wording).
 
 ## Every run
 
-| Query       | Run | Result                           | Time (s) | Calls | Prompt tok. | Completion tok. | Cost (USD) |
-| ----------- | --: | -------------------------------- | -------: | ----: | ----------: | --------------: | ---------: |
-| movie_q1    |   1 | P 1.00, R 1.00                   |      8.8 |    20 |       1,961 |             742 |   0.000567 |
-| movie_q1    |   2 | P 1.00, R 1.00                   |      7.4 |    20 |       1,961 |             741 |   0.000567 |
-| movie_q1    |   3 | P 1.00, R 1.00                   |      8.8 |    20 |       1,961 |             803 |   0.000598 |
-| movie_q3    |   1 | 7 of 14, rel. error 0.50         |     46.3 |   120 |      11,119 |           3,625 |   0.002924 |
-| movie_q3    |   2 | 7 of 14, rel. error 0.50         |     80.7 |   120 |      11,119 |           3,984 |   0.003104 |
-| movie_q3    |   3 | 7 of 14, rel. error 0.50         |     68.6 |   120 |      11,119 |           3,903 |   0.003063 |
-| ecomm_q1    |   1 | F1 1.00                          |      6.7 |    20 |       5,624 |             250 |   0.000687 |
-| ecomm_q1    |   2 | F1 1.00                          |     21.7 |    20 |       5,624 |             274 |   0.000699 |
-| ecomm_q1    |   3 | F1 1.00                          |     17.6 |    20 |       5,624 |             198 |   0.000661 |
-| ecomm_q3    |   1 | ARI 1.00                         |     10.3 |    20 |       6,226 |             701 |   0.000973 |
-| ecomm_q3    |   2 | ARI 1.00                         |      7.5 |    20 |       6,226 |             622 |   0.000934 |
-| ecomm_q3    |   3 | ARI 1.00                         |      7.1 |    20 |       6,226 |             593 |   0.000919 |
-| mmqa_q1     |   1 | P 1.00, R 1.00                   |      5.3 |     1 |         154 |              10 |   0.000020 |
-| mmqa_q1     |   2 | P 1.00, R 1.00                   |      6.2 |     1 |         154 |              10 |   0.000020 |
-| mmqa_q1     |   3 | P 1.00, R 1.00                   |     10.0 |     1 |         154 |              21 |   0.000026 |
-| mmqa_q2a    |   1 | P 0.50, R 1.00                   |     47.3 |   100 |      40,865 |          10,691 |   0.009432 |
-| mmqa_q2a    |   2 | P 0.50, R 1.00                   |     65.7 |   100 |      40,865 |          11,066 |   0.009620 |
-| mmqa_q2a    |   3 | P 0.50, R 1.00                   |     66.0 |   100 |      40,865 |          10,443 |   0.009308 |
-| mmqa_q7     |   1 | P 0.83, R 1.00                   |     95.8 |   200 |      55,472 |          26,152 |   0.018623 |
-| mmqa_q7     |   2 | P 1.00, R 1.00                   |    160.7 |   200 |      58,172 |          30,733 |   0.021236 |
-| mmqa_q7     |   3 | P 1.00, R 1.00                   |    137.9 |   200 |      57,772 |          30,712 |   0.021185 |
-| animals_q1  |   1 | count 8 of 11; 8 TP, 0 FP, 3 FN  |    167.7 |   200 |     133,488 |           4,364 |   0.015531 |
-| animals_q1  |   2 | count 10 of 11; 8 TP, 2 FP, 3 FN |    150.9 |   200 |     133,488 |           5,078 |   0.015888 |
-| animals_q1  |   3 | count 14 of 11; 8 TP, 6 FP, 3 FN |    163.5 |   200 |     133,488 |           5,202 |   0.015950 |
-| animals_q10 |   1 | `Mombasa/Station_B`              |    157.6 |   200 |     133,488 |           4,414 |   0.015556 |
-| animals_q10 |   2 | `Mombasa/Station_B`              |    151.4 |   200 |     133,488 |           4,950 |   0.015824 |
-| animals_q10 |   3 | `Mombasa/Station_B`              |    174.7 |   200 |     133,488 |           5,098 |   0.015898 |
+| Query                        | Run | Result                           | Time (s) | Calls | Prompt tok. | Completion tok. | Cost (USD) |
+| ---------------------------- | --: | -------------------------------- | -------: | ----: | ----------: | --------------: | ---------: |
+| movie_q1                     |   1 | P 1.00, R 1.00                   |     16.1 |    20 |       1,961 |             864 |   0.000628 |
+| movie_q1                     |   2 | P 1.00, R 1.00                   |     15.3 |    20 |       1,961 |             712 |   0.000552 |
+| movie_q1                     |   3 | P 1.00, R 1.00                   |     24.3 |    20 |       1,961 |             751 |   0.000572 |
+| movie_q3                     |   1 | 7 of 14; P 1.00, R 0.50          |     97.1 |   120 |      11,119 |           3,984 |   0.003104 |
+| movie_q3                     |   2 | 9 of 14; P 0.78, R 0.50          |    105.6 |   120 |      11,119 |           4,101 |   0.003162 |
+| movie_q3                     |   3 | 7 of 14; P 1.00, R 0.50          |     79.3 |   120 |      11,119 |           3,736 |   0.002980 |
+| movie_q3 (`overall_verdict`) |   1 | 15 of 14; P 0.67, R 0.71         |    111.0 |   120 |      12,199 |           4,705 |   0.003572 |
+| movie_q3 (`overall_verdict`) |   2 | 16 of 14; P 0.69, R 0.79         |    136.6 |   120 |      12,199 |           4,766 |   0.003603 |
+| movie_q3 (`overall_verdict`) |   3 | 16 of 14; P 0.69, R 0.79         |    104.9 |   120 |      12,199 |           4,478 |   0.003459 |
+| ecomm_q1                     |   1 | F1 1.00                          |     17.0 |    20 |       5,624 |             242 |   0.000683 |
+| ecomm_q1                     |   2 | F1 1.00                          |      2.8 |    20 |       5,624 |             227 |   0.000676 |
+| ecomm_q1                     |   3 | F1 1.00                          |     17.4 |    20 |       5,624 |             251 |   0.000688 |
+| ecomm_q3                     |   1 | ARI 1.00                         |     25.0 |    20 |       6,226 |             659 |   0.000952 |
+| ecomm_q3                     |   2 | ARI 1.00                         |     27.2 |    20 |       6,226 |             661 |   0.000953 |
+| ecomm_q3                     |   3 | ARI 1.00                         |     16.4 |    21 |       6,498 |             678 |   0.000989 |
+| mmqa_q1                      |   1 | P 1.00, R 1.00                   |      1.3 |     1 |         154 |              10 |   0.000020 |
+| mmqa_q1                      |   2 | P 1.00, R 1.00                   |      1.4 |     1 |         154 |              10 |   0.000020 |
+| mmqa_q1                      |   3 | P 1.00, R 1.00                   |     15.2 |     1 |         154 |              10 |   0.000020 |
+| mmqa_q2a                     |   1 | P 1.00, R 1.00                   |     57.0 |   104 |      41,517 |          10,266 |   0.009285 |
+| mmqa_q2a                     |   2 | P 1.00, R 1.00                   |     68.4 |   104 |      41,415 |          10,547 |   0.009415 |
+| mmqa_q2a                     |   3 | P 1.00, R 1.00                   |     56.7 |   104 |      41,415 |          10,886 |   0.009584 |
+| mmqa_q7                      |   1 | P 1.00, R 1.00                   |    184.6 |   205 |      59,973 |          30,150 |   0.021125 |
+| mmqa_q7                      |   2 | P 1.00, R 1.00                   |    146.8 |   206 |      59,230 |          31,736 |   0.021843 |
+| mmqa_q7                      |   3 | P 1.00, R 1.00                   |    170.5 |   206 |      59,046 |          28,704 |   0.020308 |
+| animals_q1                   |   1 | count 10 of 11; 8 TP, 2 FP, 3 FN |    179.9 |   200 |     133,488 |           4,711 |   0.015704 |
+| animals_q1                   |   2 | count 10 of 11; 8 TP, 2 FP, 3 FN |    202.8 |   200 |     133,488 |           4,772 |   0.015735 |
+| animals_q1                   |   3 | count 10 of 11; 8 TP, 2 FP, 3 FN |    172.7 |   200 |     133,488 |           4,521 |   0.015609 |
+| animals_q10                  |   1 | `Nairobi/Station_A`              |    196.2 |   200 |     133,488 |           4,105 |   0.015401 |
+| animals_q10                  |   2 | `Nairobi/Station_A`              |    186.5 |   200 |     133,488 |           4,920 |   0.015809 |
+| animals_q10                  |   3 | `Nairobi/Station_A`              |    166.3 |   200 |     133,488 |           4,502 |   0.015600 |
 
 The Animals Q10 gold answer is a tie: `Eldoret/Station_A` and `Kisumu/Station_A`.
 
 ## What the runs show
 
-- **Stable:** movie_q1, ecomm_q1, ecomm_q3, mmqa_q1 and mmqa_q2a give the same quality in all 3 runs.
-- **Movie Q3 is wrong in a stable way** (7 of 14 every time): a systematic mismatch between
-  "clearly positive" and the gold label, not noise.
-- **Animals Q1:** the same three `IMPALA, ZEBRA` images are missed in every run; false positives vary
-  from 0 to 6. The count alone is misleading (run 2 is off by 1 but has 5 wrong images).
-  The three missed images are shown in [animals-misses.md](animals-misses.md).
-- **Latency is noisy.** One request (mmqa_q1) took 5.3 to 10.0s; on 2026-12-25 it took 0.9s. Compare
-  times only between runs made at the same time.
+- **`verify` works inside the engine:** mmqa_q2a and mmqa_q7 reach P 1.00, R 1.00 in all 3 runs, for 4 to 6
+  extra requests per run. The previous numbers were without it.
+- **Movie Q3:** `overall_verdict` had a higher F1 and a much better count than `clearly_positive` in this
+  session. In earlier sessions its F1 was 0.63 to 0.67, so the gain varies from session to session.
+- **Animals Q1 and Q10 are still the weak queries:** 3 zebra images are missed in every run (see
+  [animals-misses.md](animals-misses.md)) and Q10 returns a wrong station.
+- **Latency is noisy.** mmqa_q1, a single request, took 1.3 to 15.2 s. Compare times only between runs
+  made at the same time.
 
 ## Movie Q3: two wordings (2026-12-27)
 
@@ -251,19 +259,19 @@ their effects cannot be separated. "Current" is temperature 1 with effort chosen
 All 9 queries, 3 runs per setting, empty caches, same session. Quality is the mean of 3 runs.
 "Unstable rows" counts result rows that appear in some runs but not in all, over all rows seen.
 
-| Query       | Metric     | Current | `temp0` | Unstable rows, current / `temp0` | Cost (USD), current / `temp0` |
-| ----------- | ---------- | ------: | ------: | -------------------------------- | ----------------------------- |
-| movie_q1    | F1         |    1.00 |    1.00 | 0/5 / 0/5                        | 0.00059 / 0.00024             |
-| movie_q3    | F1         |    0.65 |    0.65 | 5/12 / 1/7                       | 0.0031 / 0.0014               |
-| movie_q3    | rel. error |    0.38 |    0.52 |                                  |                               |
-| ecomm_q1    | F1         |    1.00 |    1.00 | 0/7 / 0/7                        | 0.00070 / 0.00060             |
-| ecomm_q3    | ARI        |    1.00 |    1.00 | 0/20 / 0/20                      | 0.00093 / 0.00072             |
-| mmqa_q1     | F1         |    1.00 |    1.00 | 0/1 / 0/1                        | 0.00002 / 0.00002             |
-| mmqa_q2a    | P / R      | 0.50 / 1.00 | 1.00 / **0.40** | 0/10 / 0/2            | 0.0094 / 0.0063               |
-| mmqa_q7     | F1         |    0.94 |    1.00 | 3/8 / 0/5                        | 0.0202 / 0.0097               |
-| animals_q1  | F1         |    0.75 |    0.84 | 3/12 / 0/8                       | 0.0158 / 0.0138               |
-| animals_q1  | rel. error |    0.12 |    0.27 |                                  |                               |
-| animals_q10 | correct    |  1 of 3 |  0 of 3 | 3/3 / 0/1                        | 0.0158 / 0.0138               |
+| Query       | Metric     |     Current |         `temp0` | Unstable rows, current / `temp0` | Cost (USD), current / `temp0` |
+| ----------- | ---------- | ----------: | --------------: | -------------------------------- | ----------------------------- |
+| movie_q1    | F1         |        1.00 |            1.00 | 0/5 / 0/5                        | 0.00059 / 0.00024             |
+| movie_q3    | F1         |        0.65 |            0.65 | 5/12 / 1/7                       | 0.0031 / 0.0014               |
+| movie_q3    | rel. error |        0.38 |            0.52 |                                  |                               |
+| ecomm_q1    | F1         |        1.00 |            1.00 | 0/7 / 0/7                        | 0.00070 / 0.00060             |
+| ecomm_q3    | ARI        |        1.00 |            1.00 | 0/20 / 0/20                      | 0.00093 / 0.00072             |
+| mmqa_q1     | F1         |        1.00 |            1.00 | 0/1 / 0/1                        | 0.00002 / 0.00002             |
+| mmqa_q2a    | P / R      | 0.50 / 1.00 | 1.00 / **0.40** | 0/10 / 0/2                       | 0.0094 / 0.0063               |
+| mmqa_q7     | F1         |        0.94 |            1.00 | 3/8 / 0/5                        | 0.0202 / 0.0097               |
+| animals_q1  | F1         |        0.75 |            0.84 | 3/12 / 0/8                       | 0.0158 / 0.0138               |
+| animals_q1  | rel. error |        0.12 |            0.27 |                                  |                               |
+| animals_q10 | correct    |      1 of 3 |          0 of 3 | 3/3 / 0/1                        | 0.0158 / 0.0138               |
 
 One pass over the 9 queries: **$0.066 current, $0.046 `temp0`** (30% less), with about the same time
 (560 s).
