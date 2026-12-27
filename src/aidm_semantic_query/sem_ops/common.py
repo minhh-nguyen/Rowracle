@@ -109,7 +109,7 @@ def marked_image_part(column: str, value: object) -> ImageContent:
         raise ValueError(f"image column {column!r}: {path}: {error}") from error
 
 
-def check_image_columns(df: pd.DataFrame, image_columns: frozenset[str]) -> None:
+def validate_image_columns(df: pd.DataFrame, image_columns: frozenset[str]) -> None:
     """Validate every marked image cell in ``df`` before any LLM call; raise on the first bad one."""
     for column in image_columns:
         for row_number, value in enumerate(df[column]):
