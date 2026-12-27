@@ -96,6 +96,7 @@ class LLMClient:
             "max_completion_tokens": self.max_completion_tokens,
         }
         logger.debug("LLMClient.complete: request=%s", request)
+
         with request_lock(request):
             response: dict[str, Any] = self._send(request)
 

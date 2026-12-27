@@ -140,6 +140,7 @@ def sem_join(
     condition: str,
     client: LLMClient,
     strategy: JoinStrategy = JoinStrategy.AUTO,
+    verify: bool = False,
 ) -> pd.DataFrame:
     """Return every pair of rows (left, right) for which ``condition`` holds."""
     strategy = JoinStrategy(strategy)  # also accepts "classify"; rejects typos
@@ -187,6 +188,8 @@ def sem_join(
     matched: pd.DataFrame
     if strategy == JoinStrategy.CLASSIFY and sides is not None:
         matched = _sem_join_classify(unique_pairs, *sides, condition, client)
+        if verify:
+            matched = sem_filter(matched, condition, client)
     else:
         matched = sem_filter(unique_pairs, condition, client)
 

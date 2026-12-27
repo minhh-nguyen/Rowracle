@@ -18,13 +18,13 @@ from pathlib import Path
 
 import pandas as pd
 
+from aidm_semantic_query.api.dataset import Dataset
 from aidm_semantic_query.benchmark import (
     QueryBenchmark,
     precision_recall,
     relative_error,
 )
 from aidm_semantic_query.config import PROJECT_ROOT
-from aidm_semantic_query.data.dataset import Dataset
 from aidm_semantic_query.llm.client import LLMClient
 
 REVIEWS_CSV: Path = PROJECT_ROOT / "SemBench/files/movie/data/sf_2000/Reviews.csv"
