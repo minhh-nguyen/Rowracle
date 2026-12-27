@@ -96,6 +96,21 @@ All 23 crops, named `<time>_<animal number, left to right>` (the first three ima
   `Kisumu/Station_A` wins alone. That needs a `terra` grid over all 200 images plus a re-check of the
   positives; neither was measured, and the grid would cost far more than the query does now.
 
+## Probe: SpeciesNet, a camera-trap model (2026-12-27)
+
+[SpeciesNet](https://github.com/google/cameratrapai) (`speciesnet` 5.0.7, default model, MegaDetector
+plus species classifier) run locally on the three zebra images and the controls `17-26-07` and
+`17-37-03`, with `--country KEN`. One run, no API calls.
+
+- **The detector finds the small animals.** Every image got several `animal` boxes; in the three zebra
+  images the best ones had a confidence of 0.54 to 0.65.
+- **The classifier never says zebra.** 29 boxes got a species classification, and zebra was in neither of
+  the two raw labels of any of them. The labels were mainly `blank`, `impala` and `domestic cattle`
+  (also `bird`, `elk`). The country filter does not change the raw labels.
+- Not run on the other 195 images, since it found none of the three.
+- `speciesnet` needs Python below 3.15, so it cannot be installed in this project's environment.
+  In a Docker image it would need its own environment.
+
 ## Ideas to try (not measured, except as noted above)
 
 - **Tiling:** split each image into overlapping tiles, ask about each, and keep the image if any tile
