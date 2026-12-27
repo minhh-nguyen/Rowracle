@@ -17,8 +17,13 @@ import duckdb
 import pandas as pd
 
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.sem_ops import sem_classify, sem_filter, sem_join, sem_map
-from aidm_semantic_query.sem_ops.sem_join import JoinStrategy
+from aidm_semantic_query.sem_ops import (
+    JoinStrategy,
+    sem_classify,
+    sem_filter,
+    sem_join,
+    sem_map,
+)
 
 Row = dict[str, Any]
 

@@ -25,7 +25,7 @@ from aidm_semantic_query.sem_ops.common import (
     complete_json,
     parse_bool_answer,
 )
-from aidm_semantic_query.sem_ops.sem_filter import sem_filter
+from aidm_semantic_query.sem_ops.filter import sem_filter
 
 
 class JoinStrategy(Enum):

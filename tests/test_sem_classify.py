@@ -8,7 +8,7 @@ import pytest
 
 from aidm_semantic_query.llm.client import Message
 from aidm_semantic_query.sem_ops.common import MAX_RETRIES
-from aidm_semantic_query.sem_ops.sem_classify import match_label, sem_classify
+from aidm_semantic_query.sem_ops.classify import match_label, sem_classify
 from tests.client.fake_client import FakeClient
 from tests.image_fixtures import real_png_bytes
 

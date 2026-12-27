@@ -9,8 +9,8 @@ import pandas as pd
 import pytest
 
 from aidm_semantic_query.llm.client import Message
-from aidm_semantic_query.sem_ops import sem_join as sem_join_module
-from aidm_semantic_query.sem_ops.sem_join import JoinStrategy, sem_join
+from aidm_semantic_query.sem_ops import join as join_module
+from aidm_semantic_query.sem_ops.join import JoinStrategy, sem_join
 from tests.client.fake_client import FakeClient
 from tests.image_fixtures import real_png_bytes
 
@@ -135,7 +135,7 @@ def test_no_match_gives_an_empty_frame_with_all_columns(tmp_path: Path) -> None:
 def test_long_label_lists_are_split(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(sem_join_module, "LABELS_PER_CALL", 2)
+    monkeypatch.setattr(join_module, "LABELS_PER_CALL", 2)
     images: list[str] = make_images(tmp_path, 1)
     client: LogoClient = make_client({images[0]: ["C"]})
 
