@@ -86,7 +86,7 @@ Published SemBench numbers show the same bias: relative error 0.57 for gemini-2.
 ## 4. Open issues (priorities for you)
 
 1. **MMQA q2a recall dropped with single-label `Join`** (recall 0.40, precision 0.04–0.33 across 3 runs in `examples/bench/p2.md`, vs recall 1.00 / precision 0.23 with pairwise filter). One-to-many / overlapping track names cannot be returned when the model may pick only one label. MMQA q7 also shows variance (precision 0.4545 vs 1.0000 at temperature 1).
-2. **General `sem_join` and `sem_score` are not implemented.** `Join` in `plan/node.py` is a single-label classification join (only works when one side is a short list of distinct label strings). `sem_ops/sem_join.py` and `sem_ops/sem_score.py` are still stubs.
+2. **General `sem_join` and `sem_score` are not implemented.** `Join` in `plan/node.py` is a single-label classification join (only works when one side is a short list of distinct label strings). `sem_ops/join.py` and `sem_ops/score.py` are still stubs.
 3. **Animals Q1 / Q10 image filter errors**: 8 TP, 3 FP, 3 FN on `sf_200` cause Q10 to return `Mombasa/Station_B` (F1 = 0.00) instead of the gold tie `Eldoret/Station_A` / `Kisumu/Station_A`.
 4. **Movie Q3 recall is low** (6–10 predicted out of 14 across 10 runs): the model is too strict about the words "clearly positive". If you tune the prompt, split the tuning set from the evaluation set to avoid overfitting the 120 rows. Next idea: score 0–10 plus a threshold (`sem_score`), tuned on other movies.
 5. **`Limit` on top of parallel `SemFilter` or `SemMap` can exceed its limit**: the sliding window sends 20 requests ahead before the first row is returned, so a small `LIMIT` costs ~20–21 calls (`test_limit_stops_sem_map_early` asserts `21` for `LIMIT 2`).

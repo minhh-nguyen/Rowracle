@@ -9,7 +9,7 @@ import pytest
 
 from aidm_semantic_query.llm.client import Message
 from aidm_semantic_query.plan.node import Row, SemFilter, SemJoin
-from aidm_semantic_query.sem_ops.sem_join import sem_join
+from aidm_semantic_query.sem_ops.join import sem_join
 from tests.client.fake_client import FakeClient
 
 CONDITION: str = "Is {right_id} a multiple of {left_id}?"

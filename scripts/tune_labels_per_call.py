@@ -23,10 +23,10 @@ import pandas as pd
 
 from aidm_semantic_query.config import PROJECT_ROOT, load_config
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.sem_ops import sem_join as sem_join_module
+from aidm_semantic_query.sem_ops import join as join_module
 from aidm_semantic_query.sem_ops.common import IMAGE_SUFFIXES
-from aidm_semantic_query.sem_ops.sem_filter import sem_filter
-from aidm_semantic_query.sem_ops.sem_join import JoinStrategy, sem_join
+from aidm_semantic_query.sem_ops.filter import sem_filter
+from aidm_semantic_query.sem_ops.join import JoinStrategy, sem_join
 from aidm_semantic_query.utils import how_to_use_api_proxy as proxy
 
 MMQA: Path = PROJECT_ROOT / "SemBench/files/mmqa"
@@ -98,7 +98,7 @@ def run_once(
     if size == NESTED_SIZE:
         strategy = JoinStrategy.NESTED
     else:
-        sem_join_module.LABELS_PER_CALL = size
+        join_module.LABELS_PER_CALL = size
     client.reset_stats()
     with tempfile.TemporaryDirectory() as cache_name:
         proxy.CACHE_PATH = Path(cache_name)

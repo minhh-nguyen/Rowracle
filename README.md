@@ -209,11 +209,11 @@ src/aidm_semantic_query/
     plan/optimizer.py        # planned: plan rewrites
     plan/type.py             # JoinType enum
     sem_ops/common.py        # {col} / {col:image} parsing, downscale/encode, retries
-    sem_ops/sem_filter.py    # implemented (boolean filter with retries)
-    sem_ops/sem_map.py       # implemented (JSON map with retries)
-    sem_ops/sem_classify.py  # implemented (single-label classify, 20 workers)
-    sem_ops/sem_join.py      # stub (general semantic join)
-    sem_ops/sem_score.py     # stub (AI.SCORE)
+    sem_ops/filter.py    # implemented (boolean filter with retries)
+    sem_ops/map.py       # implemented (JSON map with retries)
+    sem_ops/classify.py  # implemented (single-label classify, 20 workers)
+    sem_ops/join.py      # stub (general semantic join)
+    sem_ops/score.py     # stub (AI.SCORE)
     sql/parser.py            # planned: SQL front end
     sql/to_plan.py           # planned: SQL -> logical plan
     utils/how_to_use_api_proxy.py  # course reference; do not modify

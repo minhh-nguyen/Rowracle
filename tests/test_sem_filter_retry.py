@@ -7,7 +7,7 @@ import pytest
 
 from aidm_semantic_query.llm.client import Message
 from aidm_semantic_query.sem_ops.common import MAX_RETRIES, BOOL_FORMAT_REMINDER, parse_bool_answer
-from aidm_semantic_query.sem_ops.sem_filter import sem_filter
+from aidm_semantic_query.sem_ops.filter import sem_filter
 from tests.client.fake_client import FakeClient
 
 TABLE: pd.DataFrame = pd.DataFrame({"text": ["a zebra in the grass"]})
