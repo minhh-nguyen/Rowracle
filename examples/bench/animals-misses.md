@@ -77,7 +77,9 @@ at most be expected to recover the easiest image, at several calls per image and
 - **Tiling:** split each image into overlapping tiles, ask about each, and keep the image if any tile
   says yes. More calls, and possibly more false positives.
 - **Cascade:** send only the images with small or distant animals to `gpt-6.1-terra`.
-- **Detail setting:** check whether the proxy accepts `detail: "high"` for images.
+- **Detail setting: tried, no effect.** The proxy accepts `detail: "high"`, but on the three images above and
+  the two controls (`luna`, one run, 960 px) the prompt tokens (675 per image) and all five answers (False)
+  were the same as without it. So either `high` is already the default or the proxy drops the field.
 
 Sending full size instead of 960 px did not recover these images ([history.md](history.md)).
 
