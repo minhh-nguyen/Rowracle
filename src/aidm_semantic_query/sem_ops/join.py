@@ -91,8 +91,8 @@ def _load_prefilter() -> ImagePrefilter | None:
 
 def _sem_join_classify(
     unique_pairs: pd.DataFrame,
-    label_column: str,
-    item_columns: list[str],
+    build_column: str,
+    probe_columns: list[str],
     condition: str,
     client: LLMClient,
 ) -> pd.DataFrame:
@@ -103,10 +103,10 @@ def _sem_join_classify(
     )
     # The model answers with JSON keys, which are always strings.
     label_by_name: dict[str, Any] = {
-        str(label): label for label in unique_pairs[label_column].dropna().unique()
+        str(label): label for label in unique_pairs[build_column].dropna().unique()
     }
     names: list[str] = list(label_by_name)
-    items_df: pd.DataFrame = unique_pairs.loc[:, item_columns].drop_duplicates()
+    items_df: pd.DataFrame = unique_pairs.loc[:, probe_columns].drop_duplicates()
     items: list[dict[Hashable, Any]] = items_df.to_dict(orient="records")
     requests: list[tuple[dict[Hashable, Any], list[str]]] = [
         (item, names[start : start + LABELS_PER_CALL])
@@ -121,15 +121,15 @@ def _sem_join_classify(
         item, candidates = request
         system_prompt: str = (
             "You will be given some context, a claim and a list of candidate values "
-            f"for {label_column}. For each candidate, decide on its own whether the "
+            f"for {build_column}. For each candidate, decide on its own whether the "
             "claim is true. Return only a JSON object mapping every candidate to "
             f"true or false. Candidates: {candidates}"
         )
         messages: list[Message] = build_messages(
-            item, item_columns, claim, system_prompt, image_columns=image_columns
+            item, probe_columns, claim, system_prompt, image_columns=image_columns
         )
         answer: dict[str, Any] = complete_json(client, messages, candidates)
-        item_key: tuple[Any, ...] = tuple(item[column] for column in item_columns)
+        item_key: tuple[Any, ...] = tuple(item[column] for column in probe_columns)
         return [
             (label_by_name[name], *item_key)
             for name in candidates
@@ -143,7 +143,7 @@ def _sem_join_classify(
 
     mask: list[bool] = [
         key in matched_keys
-        for key in unique_pairs[[label_column, *item_columns]].itertuples(
+        for key in unique_pairs[[build_column, *probe_columns]].itertuples(
             index=False, name=None
         )
     ]
