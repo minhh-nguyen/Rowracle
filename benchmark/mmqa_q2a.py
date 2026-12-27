@@ -13,13 +13,13 @@
 import json
 from pathlib import Path
 
-import duckdb
 import pandas as pd
 
+from aidm_semantic_query.api.dataset import Dataset
 from aidm_semantic_query.benchmark import QueryBenchmark, precision_recall
 from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.plan.node import Project, SemJoin, TableScan
+from aidm_semantic_query.sem_ops import prefilter
 
 #: SemBench's MMQA scale factor is the number of images (sf_100 = 100 images).
 #: The course says to start small to manage cost. The largest folder the generator
@@ -33,45 +33,33 @@ GROUND_TRUTH = Path(
 )
 
 
-def run_q2a(ap_warrior_df: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
-    connection: duckdb.DuckDBPyConnection = duckdb.connect()
-
+def run_q2a(
+    ap_warrior_df: pd.DataFrame,
+    client: LLMClient,
+    prefilter: prefilter.ImagePrefilter | None = None,
+) -> pd.DataFrame:
     image_dir = DATA / "images"
     image_blob: list[dict[str, str | int]] = []
     for path in sorted(image_dir.iterdir()):
         if path.suffix == ".png" or path.suffix == ".jpg":
             image_blob.append({"uri": str(path)})
 
-    images_blob: pd.DataFrame = pd.DataFrame(image_blob)
+    images_df: pd.DataFrame = pd.DataFrame(image_blob)
+    images_ds: Dataset = Dataset.from_frame(images_df, client)
+    ap_warrior_ds: Dataset = Dataset.from_frame(ap_warrior_df, client)
 
-    connection.register("images", images_blob)  # blob from images
-    connection.register("ap_warrior", ap_warrior_df)  # ap_warrior.csv
-
-    track_scan = TableScan(
-        connection=connection,
-        table="ap_warrior",
-        columns=("ID", "Track"),
+    return (
+        ap_warrior_ds.sem_join(
+            join_data=images_ds,
+            join_prompt="You will be provided with a horse racetrack name and an image. "
+            + "Determine if the image shows the logo of the racetrack. "
+            + "Racetrack: {Track}, Image: {uri:image}",
+            verify=True,
+            prefilter=prefilter,
+        )
+        .project("ID", "uri")
+        .execute()
     )
-    images_scan = TableScan(connection=connection, table="images", columns=("uri",))
-
-    sem_joined: SemJoin = SemJoin(
-        left_node=images_scan,
-        right_node=track_scan,
-        # Stricter than the wording in q2a.sql: with that wording the model also
-        # accepted icons and other clubs' crests. "Hosts it" keeps the meet
-        # "Oak Tree at Santa Anita Park" matching the Santa Anita Park logo.
-        condition=(
-            "The image is a logo of the racetrack, showing in readable text the name "
-            "of the racetrack or of the venue that hosts it. A generic icon, the "
-            "emblem of another organization or a photo is not such a logo. "
-            "Racetrack: {Track}. Image: {uri:image}"
-        ),
-        client=client,
-        verify=True,
-    )
-
-    projected = Project(columns=("ID", "uri"), child=sem_joined)
-    return pd.DataFrame(data=projected, columns=["ID", "uri"])
 
 
 def evaluate(result: pd.DataFrame) -> tuple[float, float]:
@@ -92,6 +80,10 @@ def evaluate(result: pd.DataFrame) -> tuple[float, float]:
 
 class MmqaQ2aBenchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
     name = "mmqa_q2a"
+    variant = "siglip_k5"
+
+    def __init__(self):
+        self.prefilter: prefilter.SiglipPrefilter = prefilter.SiglipPrefilter(top_k=5)
 
     def scores(self, metrics: tuple[float, float]) -> dict[str, float]:
         precision, recall = metrics
@@ -106,7 +98,7 @@ class MmqaQ2aBenchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
         return pd.read_csv(AP_WARRIOR)
 
     def run_plan(self, data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
-        return run_q2a(data, client)
+        return run_q2a(data, client, self.prefilter)
 
     def evaluate(self, result: pd.DataFrame, data: pd.DataFrame) -> tuple[float, float]:
         return evaluate(result)
