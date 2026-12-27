@@ -8,9 +8,9 @@ BigQuery original (SemBench/files/movie/query/bigquery/Q1.sql):
 
 from pathlib import Path
 
-import duckdb
 import pandas as pd
 
+from aidm_semantic_query.api.dataset import Dataset
 from aidm_semantic_query.benchmark import QueryBenchmark, connect_with_tables
 from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
@@ -22,22 +22,18 @@ SAMPLE_ROWS: int = 20
 LIMIT: int = 5
 
 
-def run_q1(reviews: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
+def run_q1(reviews_df: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     """Semantic part in Python, relational part (projection + LIMIT) in DuckDB."""
-    connection: duckdb.DuckDBPyConnection = connect_with_tables({"reviews": reviews})
-    scan = TableScan(
-        connection=connection, table="reviews", columns=("reviewId", "reviewText")
-    )
 
-    filter_instruction: str = (
-        "Determine if the following movie review is clearly positive."
-        + " Review: {reviewText}"
+    return (
+        Dataset.from_frame(frame=reviews_df, client=client)
+        .sem_filter(
+            instruction="Determine if the following movie review is clearly positive. Review: {reviewText}"
+        )
+        .project("reviewId")
+        .limit(5)
+        .execute()
     )
-    filtered = SemFilter(instruction=filter_instruction, child=scan, client=client)
-    projected = Project(columns=("reviewId",), child=filtered)
-    limited = Limit(num_rows=5, child=projected)
-
-    return pd.DataFrame(data=limited, columns=["reviewId"])
 
 
 def evaluate(result: pd.DataFrame, reviews: pd.DataFrame) -> tuple[float, float]:
@@ -55,6 +51,12 @@ def evaluate(result: pd.DataFrame, reviews: pd.DataFrame) -> tuple[float, float]
 
 
 class MovieQ1Benchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
+    name = "movie_q1"
+
+    def scores(self, metrics: tuple[float, float]) -> dict[str, float]:
+        precision, recall = metrics
+        return {"precision": precision, "recall": recall}
+
     def load_data(self) -> pd.DataFrame:
         return pd.read_csv(REVIEWS_CSV).head(SAMPLE_ROWS)
 

@@ -91,7 +91,7 @@ Each row: situation → behavior → evidence. Evidence labels:
 | `GroupBy` over empty input                                   | Yields no groups                                                                                                                                                      | [test] `test_group_by_of_no_rows_yields_no_groups`                                                                            |
 | `OrderBy` column holds `None` next to numbers                | `TypeError`                                                                                                                                                           | [code] checked offline                                                                                                        |
 | `SemJoin`: a side is empty                                   | No rows, no requests                                                                                                                                                  | [test] `test_sem_join_with_an_empty_side_sends_no_request`                                                                    |
-| `SemJoin`: a column name exists on both sides                | `ValueError` before any request; rename one column (also needed for self-joins)                                                                                       | [test] `test_sem_join_rejects_a_column_name_shared_by_both_sides`                                                             |
+| `SemJoin`: a column name exists on both sides                | `ValueError` after both sides have run, so their requests are already paid; rename one column (`Dataset.sem_join` checks earlier)                                      | [test] `test_sem_join_rejects_a_column_name_shared_by_both_sides`                                                             |
 | `SemJoin`: duplicate values in the condition columns         | Judged once, then merged back onto every original row                                                                                                                 | [test] `test_duplicate_labels_keep_every_original_row`                                                                        |
 | `SemJoin`: one image matches several labels                  | Every match is returned                                                                                                                                               | [test] `test_one_image_can_match_several_labels`                                                                              |
 | `SemJoin`: two text columns, no image                        | Always `nested`, one request per distinct pair                                                                                                                        | [code] `_classify_sides`                                                                                                      |
@@ -105,6 +105,19 @@ Each row: situation → behavior → evidence. Evidence labels:
 | Two queries share one DuckDB connection                      | Safe because `fetchall()` finishes the query before another node uses the connection                                                                                  | [code]                                                                                                                        |
 | DuckDB comparing column names                                | Case-insensitive, but the keys of the row dict are case-sensitive                                                                                                     | [run] MMQA sub chat                                                                                                           |
 | `SemFilter` placed after a join that returns an empty result | Building the DataFrame from the node needs an explicit `columns=[...]`, otherwise the column names can be lost                                                        | [run] MMQA sub chat                                                                                                           |
+
+### `Dataset` API
+
+| Situation | Behavior | Evidence |
+| --- | --- | --- |
+| `sem_filter` / `sem_map` names an unknown column, or no column | `ValueError` while building the plan; early error | [test] `test_bad_sem_filter_instruction_fails_before_any_request`, `test_bad_sem_map_instruction_fails_before_any_request` |
+| `sem_join` prompt names an unknown column, or nothing from one side | `ValueError` while building the plan; early error | [test] `test_bad_join_prompt_fails_before_any_request` |
+| `sem_join` of two datasets sharing a column name | `ValueError` while building the plan (the `SemJoin` node alone only raises after running both sides) | [test] `test_join_with_shared_columns_fails_before_any_request` |
+| `project()` or `group_by()` without columns, `limit(-1)` | `ValueError` while building the plan | [test] `test_project_without_columns_raises`, `test_group_by_without_columns_raises`, `test_negative_limit_raises_while_building` |
+| `limit(0)` over a semantic filter | No rows, no requests | [test] `test_limit_zero_returns_no_rows` |
+| `where()` after another operator | `TypeError` | [test] `test_where_after_another_operator_raises` |
+| `where()` names an unknown column | `duckdb.BinderException` on `execute()`, before any request | [test] `test_where_with_unknown_column_fails_on_execute` |
+| No row passes the plan | Empty DataFrame that keeps the column names | [test] `test_empty_result_keeps_columns` |
 
 ## 5. Client, cache, cost
 

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from aidm_semantic_query.llm.pricing import cost_for_chat_completion
-from aidm_semantic_query.llm.type import EFFORT
+from aidm_semantic_query.llm.type import Effort
 from aidm_semantic_query.types import Config
 from aidm_semantic_query.utils.how_to_use_api_proxy import (
     execute_chat_completions_request,
@@ -22,11 +22,18 @@ Message = dict[str, Any]
 
 import hashlib
 import json
+import time
+
+import requests
 
 #: One lock per distinct request, so two threads never run the same request at once.
 _request_locks: dict[str, threading.Lock] = {}
 #: Protects ``_request_locks`` itself while a new lock is being added.
 _registry_lock: threading.Lock = threading.Lock()
+
+
+#: Total tries for one request when the connection drops.
+MAX_CONNECTION_ATTEMPTS: int = 3
 
 
 def request_lock(request: dict[str, Any]) -> threading.Lock:
@@ -66,6 +73,34 @@ class LLMClient:
         self._stats_lock: threading.Lock = threading.Lock()
         self.debug: bool = config.debug
 
+    def _reasoning_effort(self, messages: list[Message]) -> str:
+        """Compute effort from the number of text characters; images are not counted."""
+        total_characters: int = 0
+        for message in messages:
+            content: str | list[dict[str, Any]] = message["content"]
+            if isinstance(content, str):
+                total_characters += len(content)
+            else:
+                total_characters += sum(len(part.get("text", "")) for part in content)
+        if total_characters < 100:
+            return Effort.NONE.value
+        elif total_characters < 1000:
+            return Effort.LOW.value
+        else:
+            return Effort.MEDIUM.value
+
+    def _send(self, request: dict[str, Any]) -> dict[str, Any]:
+        """Send one request, trying again if the connection fails."""
+        for attempt in range(1, MAX_CONNECTION_ATTEMPTS):
+            try:
+                return execute_chat_completions_request(request)
+            except (requests.ConnectionError, requests.Timeout) as error:
+                wait_seconds: int = 2 ** (attempt - 1)
+                logger.warning("Request failed, retry in %ds: %s", wait_seconds, error)
+                time.sleep(wait_seconds)
+        # Last attempt: no try, so the error reaches the caller.
+        return execute_chat_completions_request(request)
+
     def complete(self, messages: list[Message]) -> str:
         """Send one conversation and return the model's answer text."""
         reasoning_effort: str = self._reasoning_effort(messages)
@@ -77,8 +112,9 @@ class LLMClient:
             "max_completion_tokens": self.max_completion_tokens,
         }
         logger.debug("LLMClient.complete: request=%s", request)
+
         with request_lock(request):
-            response: dict[str, Any] = execute_chat_completions_request(request)
+            response: dict[str, Any] = self._send(request)
 
         usage: dict[str, Any] = response["usage"]
         # A cached response still carries its usage, so a rerun reports the
@@ -110,19 +146,3 @@ class LLMClient:
         """Start counting from zero, e.g. before each benchmark query."""
         with self._stats_lock:
             self.stats = LLMStats()
-
-    def _reasoning_effort(self, messages: list[Message]) -> str:
-        """Compute effort from the number of text characters; images are not counted."""
-        total_characters: int = 0
-        for message in messages:
-            content: str | list[dict[str, Any]] = message["content"]
-            if isinstance(content, str):
-                total_characters += len(content)
-            else:
-                total_characters += sum(len(part.get("text", "")) for part in content)
-        if total_characters < 100:
-            return EFFORT.NONE.value
-        elif total_characters < 1000:
-            return EFFORT.LOW.value
-        else:
-            return EFFORT.MEDIUM.value

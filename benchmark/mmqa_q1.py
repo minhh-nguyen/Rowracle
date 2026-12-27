@@ -36,14 +36,14 @@ BEN_PIAZZA_TEXT_DATA = DATA / "ben_piazza_text_data.csv"
 GROUND_TRUTH = PROJECT_ROOT / "SemBench/files/mmqa/query/natural_language/q1.json"
 
 
-def run_q1(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
+def run_q1(texts_df: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     """Plan: TableScan -> SemMap -> Project(id, category)."""
     connection: duckdb.DuckDBPyConnection = duckdb.connect()
     roles = pd.read_csv(BEN_PIAZZA_DATA)
     connection.register("roles", roles)  # ben_piazza.csv
 
     table_name = "texts"
-    connection.register(table_name, data)  # ben_piazza_text_data.csv
+    connection.register(table_name, texts_df)  # ben_piazza_text_data.csv
     connection.execute(
         """
         CREATE VIEW whitewood AS
@@ -84,6 +84,12 @@ def evaluate(result: pd.DataFrame) -> tuple[float, float]:
 
 
 class MmqaQ1Benchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
+    name = "mmqa_q1"
+
+    def scores(self, metrics: tuple[float, float]) -> dict[str, float]:
+        precision, recall = metrics
+        return {"precision": precision, "recall": recall}
+
     def load_data(self) -> pd.DataFrame:
         return pd.read_csv(BEN_PIAZZA_TEXT_DATA)
 

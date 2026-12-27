@@ -15,7 +15,7 @@ TableScan  →  SemFilter  →  Project  →  Limit        (for example Movie Q1
 ```
 
 The relational part runs on DuckDB (or pandas); the semantic part calls the LLM through `LLMClient`.
-The interface is Python; there is no separate query language.
+The interface is Python: the `Dataset` class (section 2.1); there is no separate query language.
 
 ## 2. Plan nodes (`plan/node.py`)
 
@@ -33,6 +33,29 @@ The interface is Python; there is no separate query language.
 | `OrderBy(sort_column, child, descending=False)`                          | Sorts all rows of `child` by `sort_column`                                                  | **Blocking**: Python `sorted()` (stable: ties keep input order).                                                                                                     |
 
 `sem_score` is an empty stub, and the `embedding` join strategy is not implemented.
+
+### 2.1 `Dataset` (`data/dataset.py`)
+
+A frozen dataclass holding a plan node, the client and the output column names. Every method wraps the
+node and returns a new `Dataset`, so nothing runs until `execute()` (lazy evaluation).
+
+```python
+result: pd.DataFrame = (
+    Dataset.from_frame(reviews, client)
+    .where("id = 'taken_3'")
+    .sem_filter("The review is clearly positive: {reviewText}")
+    .count("positive_review_cnt")
+    .execute()
+)
+```
+
+- Methods: `from_frame`, `where`, `sem_filter`, `sem_map`, `sem_join`, `project`, `limit`, `count`,
+  `group_by`, `order_by`, `execute`.
+- `where` adds SQL to the `TableScan`, so it must come before every other operator.
+- Column names in instructions, join prompts and relational arguments are checked while the plan is
+  built, so a typo costs no request. `where` conditions are only checked by DuckDB on `execute()`.
+- An empty result keeps its column names.
+- Limits: input is a DataFrame only (no file loader); no cost/quality policy.
 
 ### Vocabulary
 
@@ -153,10 +176,11 @@ Columns are mentioned in curly braces:
 
 ## 8. Test suite (offline, no API cost)
 
-`uv run python -m pytest` → **144 tests pass** (16 files). Test groups:
+`uv run python -m pytest` → **189 tests pass** (17 files). Test groups:
 
 | File                                              | Count | Checks                                                         |
 | ------------------------------------------------- | ----: | -------------------------------------------------------------- |
+| `test_dataset.py`                                 |    45 | `Dataset` methods, column names, errors before any call |
 | `test_filter_tablescan.py`                        |     6 | scan with `where`, filtering, count, early stop, named columns |
 | `test_parallel_filter.py`                         |     2 | output order, one call per row                                 |
 | `test_sem_filter_retry.py`                        |    13 | True/False parsing, retries, dropping a row with a warning     |

@@ -32,7 +32,10 @@ from aidm_semantic_query.plan.node import (
     SemFilter,
     TableScan,
 )
-from aidm_semantic_query.sem_ops.common import IMAGE_COLUMN_PATTERN, check_image_columns
+from aidm_semantic_query.sem_ops.common import (
+    IMAGE_COLUMN_PATTERN,
+    validate_image_columns,
+)
 
 IMAGE_DATA_CSV: Path = (
     PROJECT_ROOT / "SemBench/files/animals/data/sf_200/image_data.csv"
@@ -52,7 +55,7 @@ def run_q10(images_df: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
 
     instruction: str = "Does this image contain a zebra? {ImagePath:image}"
     image_columns: frozenset[str] = frozenset(IMAGE_COLUMN_PATTERN.findall(instruction))
-    check_image_columns(
+    validate_image_columns(
         images_df, image_columns
     )  # validate entire column before send to LLM
     scan: TableScan = TableScan(
@@ -101,6 +104,11 @@ class AnimalsQ10Metrics(NamedTuple):
 
 class AnimalsQ10Benchmark(QueryBenchmark[pd.DataFrame, AnimalsQ10Metrics]):
     """Find the station with the most zebra pictures."""
+
+    name = "animals_q10"
+
+    def scores(self, metrics: AnimalsQ10Metrics) -> dict[str, float]:
+        return {"correct": float(metrics.correct)}
 
     def load_data(self) -> pd.DataFrame:
         return pd.read_csv(IMAGE_DATA_CSV)

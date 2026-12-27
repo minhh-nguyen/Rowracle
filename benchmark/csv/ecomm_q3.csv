@@ -1,0 +1,7 @@
+time,variant,label,model,seconds,calls,new_requests,prompt_tokens,completion_tokens,cost_usd,ari,rows,memory_gb
+2026-12-27T13:44:55,default,,gpt-6-luna,23.57,20,20,6226,604,0.000925,1.0,,
+2026-12-27T14:01:13,default,,gpt-6-luna,23.59,20,20,6226,586,0.000916,1.0,20.0,0.329
+2026-12-27T14:15:47,default,,gpt-6-luna,14.54,20,20,6226,649,0.000947,1.0,20.0,0.328
+2026-12-27T16:21:24,default,verify_on,gpt-6-luna,14.81,20,20,6226,638,0.000942,1.0,20.0,0.329
+2026-12-27T16:42:20,default,verify_on,gpt-6-luna,16.79,20,20,6226,600,0.000923,1.0,20.0,0.328
+2026-12-27T17:02:34,default,verify_on,gpt-6-luna,24.54,20,20,6226,660,0.000953,1.0,20.0,0.328
