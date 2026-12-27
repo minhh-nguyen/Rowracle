@@ -51,7 +51,28 @@ No animal in the crop shows stripes that can be told apart by eye.
 The misses at `Eldoret/Station_A` and `Kisumu/Station_A`, the two gold stations, lower their zebra counts.
 This, with false positives at Mombasa, makes Q10 return the wrong station.
 
-## Ideas to try (none measured yet)
+## Probe: can a model see the zebras on an enlarged crop? (2026-12-27)
+
+One real request per image and model, same prompt as Q1. The inputs are the three crops above
+(enlarged 3x, then downscaled to 960 px wide by the engine) and two control crops of the same region
+from `IMPALA`-only frames (`17-26-07`, `17-37-03`).
+
+| Image                | `gpt-6-luna` | `gpt-6.1-terra` |
+| -------------------- | ------------ | --------------- |
+| `17-28-33` (zebra)   | no           | **yes**         |
+| `17-30-30` (zebra)   | no           | no              |
+| `17-31-31` (zebra)   | no           | no              |
+| `17-26-07` (control) | no           | no              |
+| `17-37-03` (control) | no           | no              |
+
+Cost: $0.0002 (`luna`), $0.0024 (`terra`). This is one run at temperature 1.
+
+A crop is far more zoomed than a tile of a 2x2 grid, so this is close to the best case for tiling.
+`luna` sees none of the three, so tiling with `luna` is not worth building. `terra` with tiles could
+at most be expected to recover the easiest image, at several calls per image and a higher price
+(estimate). Tiling is dropped.
+
+## Ideas to try (not measured, except as noted above)
 
 - **Tiling:** split each image into overlapping tiles, ask about each, and keep the image if any tile
   says yes. More calls, and possibly more false positives.

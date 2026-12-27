@@ -164,3 +164,37 @@ uv run --env-file .env python -m benchmark.<name>
 
 This command reuses the project's API cache. For comparable numbers the cache must be empty for each
 query and run.
+
+## MMQA q2a: re-asking the returned pairs (2026-12-27)
+
+The classify join (`gpt-6-luna`) runs as usual, then each returned pair is asked again on its own with
+`sem_filter` and the same condition. Three runs, each with an empty cache; `terra` and `luna` verify the
+same pairs.
+
+| Run | Join: pairs, P / R | Verified by `terra`: P / R | Verified by `luna`: P / R | Join cost (USD) | `terra` / `luna` verify cost (USD) |
+| --: | ------------------ | -------------------------- | ------------------------- | --------------: | ---------------------------------- |
+|   1 | 5, 1.00 / 1.00     | 1.00 / 1.00                | 1.00 / 1.00               |          0.0092 | 0.0011 / 0.0001                    |
+|   2 | 10, 0.50 / 1.00    | 1.00 / 1.00                | 1.00 / 1.00               |          0.0094 | 0.0039 / 0.0005                    |
+|   3 | 10, 0.50 / 1.00    | 1.00 / 1.00                | 1.00 / 1.00               |          0.0093 | 0.0041 / 0.0003                    |
+
+- `luna` rejects the wrong pairs as well as `terra` does, so no stronger model is needed here. A likely
+  cause (not tested) is that a single yes/no question is judged more carefully than a candidate list.
+- The evidence is narrow: the wrong pairs are one image (`0dde99d6...png`) with two track names.
+- Verify costs are what the client counts. It also counts cache hits, and the 10 pairs hold only 4
+  distinct (track, image) questions, so the real cost is lower. An implementation should deduplicate.
+- Run 1 of the join returned no wrong pair, so q2a precision is not always 0.50.
+
+## MMQA q7: the same verify step (2026-12-27)
+
+`SemFilter(Europe)` then the classify join as usual, then each returned pair asked again with `luna`.
+Three runs, each with an empty cache. The gold answer has 5 pairs.
+
+| Run | Join: pairs, P / R | After verify: pairs, P / R | True pairs removed | Join cost / time | Verify cost / time |
+| --: | ------------------ | -------------------------- | -----------------: | ---------------- | ------------------ |
+|   1 | 6, 0.83 / 1.00     | 5, 1.00 / 1.00             |                  0 | $0.0210 / 88 s   | $0.0003 / 7 s      |
+|   2 | 5, 1.00 / 1.00     | 5, 1.00 / 1.00             |                  0 | $0.0215 / 93 s   | $0.0002 / 2 s      |
+|   3 | 5, 1.00 / 1.00     | 5, 1.00 / 1.00             |                  0 | $0.0208 / 107 s  | $0.0003 / 16 s     |
+
+Over q2a and q7 (6 runs) the verify step removed every wrong pair and no true pair, for 1% to 5% of the
+join cost. Limits: only two distinct wrong images were seen, both gold sets have 5 pairs, and the step
+cannot add a pair that the join missed.
