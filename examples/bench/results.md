@@ -139,10 +139,10 @@ Same cascade as above (wordings unchanged), 3 new runs on empty caches, after th
 rubric in front of the same instruction. The meta prompt is generic and was fixed before the first run.
 3 runs, empty caches.
 
-| Plan                              | Predicted | Precision | Recall |               F1 | Rel. error | Cost (USD) |
-| --------------------------------- | --------- | --------: | -----: | ---------------: | ---------: | ---------: |
-| `luna`, `clearly_positive`        |           |      0.96 |   0.52 |             0.68 |       0.45 |     0.0031 |
-| Rubric + examples, then `luna`    | 9, 8, 6   |      0.96 |   0.52 | 0.68 (0.60-0.73) |       0.45 |     0.0069 |
+| Plan                           | Predicted | Precision | Recall |               F1 | Rel. error | Cost (USD) |
+| ------------------------------ | --------- | --------: | -----: | ---------------: | ---------: | ---------: |
+| `luna`, `clearly_positive`     |           |      0.96 |   0.52 |             0.68 |       0.45 |     0.0031 |
+| Rubric + examples, then `luna` | 9, 8, 6   |      0.96 |   0.52 | 0.68 (0.60-0.73) |       0.45 |     0.0069 |
 
 The first row is the plain instruction from the benchmark runs of the same day.
 
@@ -152,6 +152,21 @@ The first row is the plain instruction from the benchmark runs of the same day.
   instruction alone cannot know this.
 - The rubric differs between runs, which adds variance (recall 0.43 to 0.57).
 - Measured on one query. It was a one-off script, not part of the engine.
+
+## Movie Q3: `sem_filter` policies tests (2026-12-27)
+
+`clearly_positive` wording, `luna` judges every row, `terra` re-judges the doubted rows. Three runs; within
+a run the three policies share one empty cache, so they start from the same `luna` answers. Means:
+
+| Policy      | Predicted | Precision | Recall | F1   | Relative error | Cost (USD) | Calls |
+| ----------- | --------- | --------- | ------ | ---- | -------------- | ---------- | ----- |
+| `COST`      | 7.3       | 1.00      | 0.52   | 0.69 | 0.48           | 0.0031     | 120   |
+| `PRECISION` | 6         | 1.00      | 0.43   | 0.60 | 0.57           | 0.0046     | 127   |
+| `RECALL`    | 8.7       | 1.00      | 0.62   | 0.76 | 0.38           | 0.0195     | 233   |
+
+- `PRECISION` cannot help here: `luna` already had precision 1.00, so `terra` only removed correct rows.
+- `RECALL` adds 1 to 2 true rows for 6.4 times the cost, since `luna` rejects about 113 of 120 rows.
+- Latency was not measured (cached first-stage answers).
 
 ## Generic stance cascade: not worth it (2026-12-27)
 
