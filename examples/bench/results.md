@@ -68,6 +68,20 @@ The Animals Q10 gold answer is a tie: `Eldoret/Station_A` and `Kisumu/Station_A`
 - **Latency is noisy.** One request (mmqa_q1) took 5.3 to 10.0s; on 2026-12-25 it took 0.9s. Compare
   times only between runs made at the same time.
 
+## Movie Q3: two wordings (2026-12-27)
+
+`benchmark.movie_q3` now runs both wordings of `INSTRUCTIONS`. One run each, empty cache, same session.
+
+| Wording            | Predicted (gold 14) | Rel. error | Precision | Recall |   F1 | Calls | Cost (USD) | Time (s) |
+| ------------------ | ------------------: | ---------: | --------: | -----: | ---: | ----: | ---------: | -------: |
+| `clearly_positive` |                   7 |       0.50 |      1.00 |   0.50 | 0.67 |   120 |    0.00305 |     49.4 |
+| `overall_verdict`  |                  18 |       0.29 |      0.56 |   0.71 | 0.63 |   120 |    0.00362 |     66.0 |
+
+The new wording gives a better count but 8 false positives, and F1 is not better. On the two movies
+used to choose it (94 reviews of `joker_2019` and `star_wars_the_rise_of_skywalker`, one run) it had
+precision 1.00 and recall 0.91, against 1.00 and 0.68 for the old one. That gain did not carry over to
+`taken_3`, where most reviews are negative.
+
 ## How to reproduce
 
 ```bash
