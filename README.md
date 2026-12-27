@@ -17,7 +17,7 @@ All 9 handout queries in `docs/SemBench Queries.pdf` have runnable plans in `ben
 
 ## Goal
 
-A chainable Python API in the style of Palimpzest (`data/dataset.py`), on top of the plan nodes.
+A chainable Python API in the style of Palimpzest (`api/dataset.py`), on top of the plan nodes.
 Building a plan sends no request; `execute()` runs it and returns a DataFrame:
 
 ```python
@@ -34,16 +34,16 @@ A cost/quality policy for `execute()` is planned, **not implemented yet**.
 
 ## Current status
 
-| Area                                 | State                                                                                                    |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| Semantic operators                   | `sem_filter`, `sem_map`, `sem_join`, `sem_classify` (text + image); `sem_score` is a stub                |
-| Plan nodes (`plan/node.py`)          | `TableScan`, `SemFilter`, `SemMap`, `SemJoin`, `Join`, `Project`, `Limit`, `Count`, `GroupBy`, `OrderBy` |
-| Join strategies                      | `nested`, `classify`, `AUTO`; `embedding` not implemented                                                |
-| `llm/client.py`                      | Thread-safe cost and token tracking; `cache: false` not supported                                        |
-| `benchmark/`                         | All 9 handout queries; three of them run on a small sample                                               |
-| Chainable Python API (`Dataset`)     | Done for DataFrame input; no file loader, benchmarks do not use it yet                                   |
-| Cost/quality policy, optimizer, SQL  | Not started (empty placeholders)                                                                         |
-| Tests                                | **189 offline tests pass**                                                                               |
+| Area                                | State                                                                                                    |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Semantic operators                  | `sem_filter`, `sem_map`, `sem_join`, `sem_classify` (text + image); `sem_score` is a stub                |
+| Plan nodes (`plan/node.py`)         | `TableScan`, `SemFilter`, `SemMap`, `SemJoin`, `Join`, `Project`, `Limit`, `Count`, `GroupBy`, `OrderBy` |
+| Join strategies                     | `nested`, `classify`, `AUTO`; `embedding` not implemented                                                |
+| `llm/client.py`                     | Thread-safe cost and token tracking; `cache: false` not supported                                        |
+| `benchmark/`                        | All 9 handout queries; three of them run on a small sample                                               |
+| Chainable Python API (`Dataset`)    | Done for DataFrame input; no file loader; 3 of 9 benchmarks use it                                       |
+| Cost/quality policy, optimizer, SQL | Not started (empty placeholders)                                                                         |
+| Tests                               | **195 offline tests pass**                                                                               |
 
 ## Requirements and setup
 
@@ -193,13 +193,11 @@ src/aidm_semantic_query/
     config.py                # AIDM_USER, CACHE_DIR, load_config, setup_logging
     config.yaml              # model, temperature, max_tokens, cache, debug
     types.py                 # Model enum, Config dataclass
-    data/loader.py           # planned: SemBench files/<scenario>/data -> DuckDB
-    functions/prompts.py     # placeholder
-    functions/tracker.py     # placeholder
+    api/dataset.py           # chainable Dataset API over the plan nodes
+    api/loader.py            # planned: SemBench files/<scenario>/data -> DuckDB
     llm/client.py            # LLMClient, LLMStats (thread-safe, cost & token tracking)
     llm/pricing.py           # pricing re-export / TODO
     llm/type.py              # EFFORT enum
-    data/dataset.py          # chainable Dataset API over the plan nodes
     plan/node.py             # the plan nodes listed above
     plan/executer.py         # planned: plan execution
     plan/optimizer.py        # planned: plan rewrites
@@ -214,11 +212,13 @@ src/aidm_semantic_query/
     sql/to_plan.py           # planned: SQL -> logical plan
     utils/how_to_use_api_proxy.py  # course reference; do not modify
     utils/text.py            # placeholder
-tests/                       # 189 offline pytest tests (FakeClient)
+tests/                       # offline pytest tests; client/ holds the fake clients
 docs/                        # progress.md, features.md, edge-cases.md, API.md, PDFs
 benchmark/                   # 9 runnable SemBench queries (one file each)
+    csv/                     # one row per recorded run of each query
+    plot/                    # plot_runs.py draws overview.png from csv/
 scripts/                     # runnable-only utilities (not shipped)
-examples/                    # recorded runs (bench/results.md, bench/history.md)
+examples/bench/              # results.md, history.md, animals-misses.md
 SemBench/                    # git submodule; do not edit
 ```
 
@@ -234,7 +234,7 @@ git-ignored reading list.
 uv run python -m pytest
 ```
 
-**189 offline tests** (`FakeClient`, no API calls). GitHub Actions runs them with `flake8` on pushes and
+**195 offline tests** (`FakeClient`, no API calls). GitHub Actions runs them with `flake8` on pushes and
 pull requests to `main`. Use `python -m pytest`, not `uv run pytest`: the `.venv/bin/pytest` shebang can
 point at an old checkout path. See [tests/README.md](tests/README.md).
 
