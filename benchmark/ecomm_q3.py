@@ -15,8 +15,8 @@ from typing import Any
 
 import duckdb
 import pandas as pd
-from aidm_semantic_query.benchmark import QueryBenchmark, connect_with_tables
 
+from aidm_semantic_query.benchmark import QueryBenchmark, connect_with_tables
 from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.plan.node import Project, SemMap, TableScan

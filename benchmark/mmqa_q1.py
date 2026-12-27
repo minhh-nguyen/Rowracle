@@ -29,6 +29,7 @@ def normalize(name: str) -> str:
     """Same normalisation as SemBench: strip spaces and quotes, lower-case."""
     return name.strip(' "').lower()
 
+
 DATA = Path(PROJECT_ROOT / "SemBench/files/mmqa/data/sf_100")
 BEN_PIAZZA_DATA = DATA / "ben_piazza.csv"
 BEN_PIAZZA_TEXT_DATA = DATA / "ben_piazza_text_data.csv"
@@ -83,16 +84,13 @@ def evaluate(result: pd.DataFrame) -> tuple[float, float]:
 
 
 class MmqaQ1Benchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
-
     def load_data(self) -> pd.DataFrame:
         return pd.read_csv(BEN_PIAZZA_TEXT_DATA)
 
     def run_plan(self, data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
         return run_q1(data, client)
 
-    def evaluate(
-        self, result: pd.DataFrame, data: pd.DataFrame
-    ) -> tuple[float, float]:
+    def evaluate(self, result: pd.DataFrame, data: pd.DataFrame) -> tuple[float, float]:
         # The gold answer comes from the JSON file, not from the input data.
         return evaluate(result)
 

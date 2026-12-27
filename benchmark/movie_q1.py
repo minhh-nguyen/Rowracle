@@ -61,9 +61,7 @@ class MovieQ1Benchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
     def run_plan(self, data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
         return run_q1(data, client)
 
-    def evaluate(
-        self, result: pd.DataFrame, data: pd.DataFrame
-    ) -> tuple[float, float]:
+    def evaluate(self, result: pd.DataFrame, data: pd.DataFrame) -> tuple[float, float]:
         return evaluate(result, data)
 
     def format_metrics(self, metrics: tuple[float, float]) -> str:
