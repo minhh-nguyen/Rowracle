@@ -30,6 +30,9 @@ result: pd.DataFrame = (
 )
 ```
 
+Two kinds of join: `sem_join(other, "... {a} ... {b:image}")` asks a model which pairs
+match (`verify` is on by default; `verify=False` turns it off), and `join(other, left_on=..., right_on=...)` is a plain relational hash join.
+
 A cost/quality policy for `execute()` is planned, **not implemented yet**.
 
 ## Current status
@@ -38,12 +41,13 @@ A cost/quality policy for `execute()` is planned, **not implemented yet**.
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | Semantic operators                  | `sem_filter`, `sem_map`, `sem_join`, `sem_classify` (text + image); `sem_score` is a stub                |
 | Plan nodes (`plan/node.py`)         | `TableScan`, `SemFilter`, `SemMap`, `SemJoin`, `Join`, `Project`, `Limit`, `Count`, `GroupBy`, `OrderBy` |
-| Join strategies                     | `nested`, `classify`, `AUTO`; `embedding` not implemented                                                |
+| Semantic join                       | `nested`, `classify`, `AUTO`, `verify` on by default; local SigLIP prefilter for image joins; no `embedding`  |
+| Relational join                     | Inner hash join on one key (`Dataset.join`)                                                              |
 | `llm/client.py`                     | Thread-safe cost and token tracking; `cache: false` not supported                                        |
 | `benchmark/`                        | All 9 handout queries; three of them run on a small sample                                               |
-| Chainable Python API (`Dataset`)    | Done for DataFrame input; no file loader; 3 of 9 benchmarks use it                                       |
+| Chainable Python API (`Dataset`)    | Done for DataFrame input; no file loader; 5 of the 9 benchmarks use it                                   |
 | Cost/quality policy, optimizer, SQL | Not started (empty placeholders)                                                                         |
-| Tests                               | **195 offline tests pass**                                                                               |
+| Tests                               | **222 offline tests pass**                                                                               |
 
 ## Requirements and setup
 
@@ -55,9 +59,13 @@ A cost/quality policy for `execute()` is planned, **not implemented yet**.
 
 ```bash
 git submodule update --init --recursive
-uv sync                    # create .venv and install the package + dev deps
+uv sync --extra siglip     # create .venv, install the package, dev deps and the local image model libraries
 cp .env.example .env       # fresh clone only; then set AIDM_USER
 ```
+
+The `siglip` extra (torch, transformers) is only needed for the image prefilter of semantic joins; without
+it the join still runs and logs a warning. The model is downloaded from Hugging Face on the first image join
+(about 1.5 GB in the local cache here); afterwards `export HF_HUB_OFFLINE=1` stops it from contacting the hub.
 
 `AIDM_USER` is required by the API proxy. `.env` is loaded explicitly with
 `--env-file .env`; it is git-ignored and must never be committed.
@@ -194,7 +202,7 @@ src/aidm_semantic_query/
     config.yaml              # model, temperature, max_tokens, cache, debug
     types.py                 # Model enum, Config dataclass
     api/dataset.py           # chainable Dataset API over the plan nodes
-    api/loader.py            # planned: SemBench files/<scenario>/data -> DuckDB
+    api/loader.py            # planned (empty): SemBench files/<scenario>/data -> DuckDB
     llm/client.py            # LLMClient, LLMStats (thread-safe, cost & token tracking)
     llm/pricing.py           # pricing re-export / TODO
     llm/type.py              # EFFORT enum
@@ -205,7 +213,8 @@ src/aidm_semantic_query/
     sem_ops/common.py        # {col} / {col:image} parsing, image encoding, retries
     sem_ops/filter.py        # sem_filter
     sem_ops/map.py           # sem_map
-    sem_ops/join.py          # sem_join (nested, classify)
+    sem_ops/join.py          # sem_join (nested, classify, verify)
+    sem_ops/prefilter.py     # SigLIP image prefilter for joins (optional extra)
     sem_ops/classify.py      # sem_classify (one label per row)
     sem_ops/score.py         # stub
     sql/parser.py            # planned: SQL front end
@@ -214,9 +223,10 @@ src/aidm_semantic_query/
     utils/text.py            # placeholder
 tests/                       # offline pytest tests; client/ holds the fake clients
 docs/                        # progress.md, features.md, edge-cases.md, API.md, PDFs
-benchmark/                   # 9 runnable SemBench queries (one file each)
+benchmark/                   # the 9 handout queries, one file each, plus mmqa_q1_reljoin
+    run_all.sh               # runs all of them, 3 rounds by default (real API requests)
     csv/                     # one row per recorded run of each query
-    plot/                    # plot_runs.py draws overview.png from csv/
+    plot/                    # plot_runs.py: overview.png; compare_configs.py: "times faster/cheaper" charts
 scripts/                     # runnable-only utilities (not shipped)
 examples/bench/              # results.md, history.md, animals-misses.md
 SemBench/                    # git submodule; do not edit
@@ -234,7 +244,7 @@ git-ignored reading list.
 uv run python -m pytest
 ```
 
-**195 offline tests** (`FakeClient`, no API calls). GitHub Actions runs them with `flake8` on pushes and
+**222 offline tests** (`FakeClient`, no API calls). GitHub Actions runs them with `flake8` on pushes and
 pull requests to `main`. Use `python -m pytest`, not `uv run pytest`: the `.venv/bin/pytest` shebang can
 point at an old checkout path. See [tests/README.md](tests/README.md).
 
@@ -258,4 +268,4 @@ processing engines (LOTUS, Palimpzest, ThalamusDB, and others).
 ## Ideas
 
 - Few-shot examples in the prompt to improve accuracy.
-- Retrieval (embeddings) to narrow join candidates and to pick examples.
+- Retrieval (text embeddings) to narrow text joins (image joins already use SigLIP) and to pick examples.

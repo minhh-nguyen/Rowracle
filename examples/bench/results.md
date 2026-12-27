@@ -2,7 +2,9 @@
 
 Measured 2026-12-27 on commit `427f77b` plus the rename of `check_image_columns` in `animals_q10.py`,
 with the real API: **3 runs per query**, model `gpt-6-luna`, temperature 1, `max_tokens` 4096, 20
-concurrent requests, `verify=True` in mmqa_q2a and mmqa_q7. Variable renames in the benchmark files, later
+concurrent requests, `verify=True` in mmqa_q2a and mmqa_q7. **The mmqa_q2a and mmqa_q7 rows were measured again later the same day**, with the current join (SigLIP
+prefilter, new conditions); see [Semantic join](#semantic-join-siglip-prefilter-and-verify-2026-12-27).
+Variable renames in the benchmark files, later
 committed as `20e7368`, were saved during the last run; they do not change any request. Older phases are
 in [history.md](history.md).
 
@@ -21,12 +23,13 @@ controlled.
 | ecomm_q1                     | 20-row sample                  | F1 1.00                                  |    20 |    0.00068 |     12.4 | F1 1.00                  |
 | ecomm_q3                     | 20-row sample                  | ARI 1.00                                 |    20 |    0.00096 |     22.9 | ARI 1.00                 |
 | mmqa_q1                      | full (1 row after the filter)  | P 1.00, R 1.00                           |     1 |    0.00002 |      6.0 | P 1.00, R 1.00           |
-| mmqa_q2a                     | 100 images, `verify`           | P 1.00, R 1.00                           |   104 |    0.00943 |     60.7 | P 0.50, R 1.00           |
-| mmqa_q7                      | 100 rows, 100 images, `verify` | P 1.00, R 1.00                           |   206 |    0.02109 |    167.3 | P 0.94, R 1.00           |
+| mmqa_q2a                     | 100 images, SigLIP + `verify`  | P 1.00, R 0.40                           |    13 |    0.00107 |     35.5 | P 1.00, R 1.00 (stricter wording) |
+| mmqa_q7                      | 100 × 100, SigLIP + `verify`   | P 0.65, R 1.00                           |   104 |    0.02301 |     90.7 | P 1.00, R 1.00 (Europe filter) |
 | animals_q1                   | 200 images                     | P 0.80, R 0.73, F1 0.76, rel. error 0.09 |   200 |    0.01568 |    185.1 | F1 0.75, rel. error 0.21 |
 | animals_q10                  | 200 images                     | wrong station in 3 of 3                  |   200 |    0.01560 |    183.0 | wrong station            |
 
-One full pass over the 9 queries costs about **$0.067** (without the second Movie Q3 wording).
+One full pass over the 9 queries costs about **$0.061** (without the second Movie Q3 wording; the rows
+come from two sessions).
 
 ## Every run
 
@@ -50,12 +53,6 @@ One full pass over the 9 queries costs about **$0.067** (without the second Movi
 | mmqa_q1                      |   1 | P 1.00, R 1.00                   |      1.3 |     1 |         154 |              10 |   0.000020 |
 | mmqa_q1                      |   2 | P 1.00, R 1.00                   |      1.4 |     1 |         154 |              10 |   0.000020 |
 | mmqa_q1                      |   3 | P 1.00, R 1.00                   |     15.2 |     1 |         154 |              10 |   0.000020 |
-| mmqa_q2a                     |   1 | P 1.00, R 1.00                   |     57.0 |   104 |      41,517 |          10,266 |   0.009285 |
-| mmqa_q2a                     |   2 | P 1.00, R 1.00                   |     68.4 |   104 |      41,415 |          10,547 |   0.009415 |
-| mmqa_q2a                     |   3 | P 1.00, R 1.00                   |     56.7 |   104 |      41,415 |          10,886 |   0.009584 |
-| mmqa_q7                      |   1 | P 1.00, R 1.00                   |    184.6 |   205 |      59,973 |          30,150 |   0.021125 |
-| mmqa_q7                      |   2 | P 1.00, R 1.00                   |    146.8 |   206 |      59,230 |          31,736 |   0.021843 |
-| mmqa_q7                      |   3 | P 1.00, R 1.00                   |    170.5 |   206 |      59,046 |          28,704 |   0.020308 |
 | animals_q1                   |   1 | count 10 of 11; 8 TP, 2 FP, 3 FN |    179.9 |   200 |     133,488 |           4,711 |   0.015704 |
 | animals_q1                   |   2 | count 10 of 11; 8 TP, 2 FP, 3 FN |    202.8 |   200 |     133,488 |           4,772 |   0.015735 |
 | animals_q1                   |   3 | count 10 of 11; 8 TP, 2 FP, 3 FN |    172.7 |   200 |     133,488 |           4,521 |   0.015609 |
@@ -63,18 +60,159 @@ One full pass over the 9 queries costs about **$0.067** (without the second Movi
 | animals_q10                  |   2 | `Nairobi/Station_A`              |    186.5 |   200 |     133,488 |           4,920 |   0.015809 |
 | animals_q10                  |   3 | `Nairobi/Station_A`              |    166.3 |   200 |     133,488 |           4,502 |   0.015600 |
 
+The runs of mmqa_q2a and mmqa_q7 are listed under [Semantic join](#semantic-join-siglip-prefilter-and-verify-2026-12-27);
+their earlier rows are in [history.md](history.md).
+
 The Animals Q10 gold answer is a tie: `Eldoret/Station_A` and `Kisumu/Station_A`.
 
 ## What the runs show
 
-- **`verify` works inside the engine:** mmqa_q2a and mmqa_q7 reach P 1.00, R 1.00 in all 3 runs, for 4 to 6
-  extra requests per run. The previous numbers were without it.
+- **The two joins** are covered in their own section below.
 - **Movie Q3:** `overall_verdict` had a higher F1 and a much better count than `clearly_positive` in this
   session. In earlier sessions its F1 was 0.63 to 0.67, so the gain varies from session to session.
 - **Animals Q1 and Q10 are still the weak queries:** 3 zebra images are missed in every run (see
   [animals-misses.md](animals-misses.md)) and Q10 returns a wrong station.
 - **Latency is noisy.** mmqa_q1, a single request, took 1.3 to 15.2 s. Compare times only between runs
   made at the same time.
+
+## Semantic join: SigLIP prefilter and `verify` (2026-12-27)
+
+The current `sem_join` with each of its two optimizations on and off: a local SigLIP model that keeps the
+top 5 images per label before the LLM (prefilter), and asking every returned pair again (`verify`). Current
+join conditions: q2a uses the wording of the SQL, q7 has no Europe filter (as in `q7.sql`). Model
+`gpt-6-luna`, temperature 1, a new empty cache for every run, 3 runs per configuration, Apple M5. All 24
+runs are from one evening (first the 12 without `verify`, then the 12 with it). `time` includes loading
+SigLIP and ranking the images. Gold answers have 5 pairs per query. Rows in `benchmark/csv/` have the label
+`ablation`; the wrappers that switched SigLIP and `verify` off are not in the repository.
+
+| Query | SigLIP | `verify` | Precision (3 runs) | Mean P | Recall |   F1 | Calls | Cost (USD) | Time s (min-max) | Peak memory (GB) |
+| ----- | ------ | -------- | ------------------ | -----: | -----: | ---: | ----: | ---------: | ---------------- | ---------------: |
+| q2a   | off    | off      | 0.07, 0.10, 0.08   |   0.08 |   0.40 | 0.14 |   100 |     0.0108 | 52 (44-60)       |             0.23 |
+| q2a   | off    | on       | 0.17, 0.29, 0.20   |   0.22 |   0.40 | 0.28 |   108 |     0.0116 | 73 (72-74)       |             0.23 |
+| q2a   | on     | off      | 0.33, 1.00, 0.33   |   0.56 |   0.40 | 0.43 |    12 |     0.0011 | 29 (23-40)       |             1.45 |
+| q2a   | on     | on       | 1.00, 1.00, 1.00   |   1.00 |   0.40 | 0.57 |    13 |     0.0011 | 35 (24-45)       |             1.45 |
+| q7    | off    | off      | 0.36, 0.42, 0.31   |   0.36 |   1.00 | 0.53 |   200 |     0.0452 | 161 (128-202)    |             0.23 |
+| q7    | off    | on       | 0.56, 0.50, 0.42   |   0.49 |   1.00 | 0.66 |   215 |     0.0466 | 125 (121-132)    |             0.23 |
+| q7    | on     | off      | 0.56, 0.50, 0.62   |   0.56 |   1.00 | 0.72 |    96 |     0.0227 | 75 (69-78)       |             1.69 |
+| q7    | on     | on       | 0.71, 0.62, 0.62   |   0.65 |   1.00 | 0.79 |   104 |     0.0230 | 91 (73-102)      |             1.69 |
+
+- **SigLIP** cuts calls and cost by 8 to 10 times on q2a and by half on q7, and raises precision, with the
+  same recall. Its price is local: about 1.2 to 1.5 GB more peak memory.
+- **`verify`** raises precision in both queries, with and without SigLIP, and lost no gold pair in these
+  runs. With SigLIP it costs on average 1 extra call on q2a and 8 on q7. The extra calls equal the number of matched pairs, so a join
+  with many matches would pay much more.
+- **Both together** are best on every quality number. On q2a `verify` also makes the result stable.
+- **q2a recall is 0.40 in every configuration.** The condition from the SQL does not make the model accept
+  the Santa Anita Park logo for "Oak Tree at Santa Anita Park" (3 of the 5 gold pairs). With the stricter
+  wording used before, recall was 1.00 (table below).
+- **q7 precision** is low mostly by construction: `q7.json` asks for airlines that fly to Europe, the SQL
+  does not, so logos of other airlines count as false positives. The pairs were not checked one by one.
+- **Time** differs between sessions for the same configuration (q7 with both: 63 s earlier, 91 s here).
+  Compare times only inside one session, and do not read small differences as real.
+- One q7 run without SigLIP and `verify` stopped on a read timeout of the proxy and was repeated.
+
+### Every run
+
+| Query    | SigLIP | `verify` | Run | Result         | Time (s) | Calls | Prompt tok. | Completion tok. | Cost (USD) |
+| -------- | ------ | -------- | --: | -------------- | -------: | ----: | ----------: | --------------: | ---------: |
+| mmqa_q2a | off | off | 1 | P 0.07, R 0.40 | 52.5 | 100 | 38,865 | 14,232 | 0.011002 |
+| mmqa_q2a | off | off | 2 | P 0.10, R 0.40 | 43.6 | 100 | 38,865 | 14,657 | 0.011215 |
+| mmqa_q2a | off | off | 3 | P 0.08, R 0.40 | 60.0 | 100 | 38,865 | 12,692 | 0.010232 |
+| mmqa_q2a | off | on | 1 | P 0.17, R 0.40 | 72.9 | 109 | 40,562 | 14,294 | 0.011203 |
+| mmqa_q2a | off | on | 2 | P 0.29, R 0.40 | 74.3 | 109 | 40,607 | 15,634 | 0.011878 |
+| mmqa_q2a | off | on | 3 | P 0.20, R 0.40 | 71.5 | 107 | 40,345 | 15,612 | 0.011841 |
+| mmqa_q2a | on | off | 1 | P 0.33, R 0.40 | 39.6 | 12 | 4,490 | 1,484 | 0.001191 |
+| mmqa_q2a | on | off | 2 | P 1.00, R 0.40 | 23.5 | 12 | 4,490 | 1,345 | 0.001122 |
+| mmqa_q2a | on | off | 3 | P 0.33, R 0.40 | 23.5 | 12 | 4,490 | 1,247 | 0.001072 |
+| mmqa_q2a | on | on | 1 | P 1.00, R 0.40 | 23.9 | 13 | 4,598 | 1,252 | 0.001086 |
+| mmqa_q2a | on | on | 2 | P 1.00, R 0.40 | 37.0 | 13 | 4,598 | 1,241 | 0.001080 |
+| mmqa_q2a | on | on | 3 | P 1.00, R 0.40 | 45.4 | 13 | 4,598 | 1,155 | 0.001037 |
+| mmqa_q7  | off | off | 1 | P 0.36, R 1.00 | 201.7 | 200 | 107,430 | 73,293 | 0.047658 |
+| mmqa_q7  | off | off | 2 | P 0.42, R 1.00 | 152.9 | 200 | 107,430 | 67,873 | 0.043712 |
+| mmqa_q7  | off | off | 3 | P 0.31, R 1.00 | 127.6 | 200 | 107,430 | 69,008 | 0.044279 |
+| mmqa_q7  | off | on | 1 | P 0.56, R 1.00 | 131.9 | 212 | 110,474 | 73,372 | 0.046766 |
+| mmqa_q7  | off | on | 2 | P 0.50, R 1.00 | 123.5 | 215 | 111,185 | 70,314 | 0.045308 |
+| mmqa_q7  | off | on | 3 | P 0.42, R 1.00 | 121.1 | 217 | 111,442 | 75,325 | 0.047839 |
+| mmqa_q7  | on | off | 1 | P 0.56, R 1.00 | 69.4 | 96 | 51,780 | 33,604 | 0.021789 |
+| mmqa_q7  | on | off | 2 | P 0.50, R 1.00 | 77.0 | 96 | 51,780 | 37,628 | 0.023801 |
+| mmqa_q7  | on | off | 3 | P 0.62, R 1.00 | 77.9 | 96 | 51,780 | 35,253 | 0.022614 |
+| mmqa_q7  | on | on | 1 | P 0.71, R 1.00 | 102.2 | 103 | 53,526 | 35,350 | 0.022837 |
+| mmqa_q7  | on | on | 2 | P 0.62, R 1.00 | 96.8 | 106 | 53,832 | 36,678 | 0.023531 |
+| mmqa_q7  | on | on | 3 | P 0.62, R 1.00 | 73.0 | 104 | 53,672 | 34,947 | 0.022650 |
+
+### Earlier sessions, same day
+
+Both optimizations off against `verify` + SigLIP, current conditions (label `final_k5`, 3 runs each). It
+repeats the result above:
+
+| Query | SigLIP (`verify` on) | Precision | Recall | Calls | Cost (USD) | Time (s) |
+| ----- | -------------------- | --------: | -----: | ----: | ---------: | -------: |
+| q2a   | off                  |      0.28 |   0.40 |   108 |     0.0118 |       56 |
+| q2a   | on                   |      1.00 |   0.40 |    14 |     0.0012 |       18 |
+| q7    | off                  |      0.42 |   1.00 |   216 |     0.0466 |      111 |
+| q7    | on                   |      0.65 |   1.00 |   104 |     0.0230 |       63 |
+
+The previous conditions (stricter q2a wording, q7 with a `SemFilter` for European airlines), `verify` on,
+label `prefilter-check`:
+
+| Query | SigLIP | Precision | Recall | Calls | Cost (USD) | Time (s) |
+| ----- | ------ | --------: | -----: | ----: | ---------: | -------: |
+| q2a   | off    |      1.00 |   1.00 |   104 |     0.0095 |       51 |
+| q2a   | on     |      1.00 |   1.00 |    14 |     0.0011 |       27 |
+| q7    | off    |      0.94 |   1.00 |   206 |     0.0210 |      148 |
+| q7    | on     |      1.00 |   0.93 |   127 |     0.0078 |      120 |
+
+The q7 recall of 0.93 is one run with 0.80. SigLIP was not the cause: it ranks every gold logo first under
+its own airline (next table).
+
+### Choice of K, offline (no API request)
+
+Which images does the top K keep? Ranking time is for all 100 images; the model loads in about 1.3 s.
+
+| Query (labels) | K  | Images kept (of 100) | Gold pairs whose image is kept | Gold logo within the top K of its own label | Ranking (s) |
+| -------------- | -: | -------------------: | ------------------------------ | ------------------------------------------- | ----------: |
+| q2a (6)        |  1 |                    3 | 5/5                            | 3/5                                         |         4.9 |
+| q2a (6)        |  3 |                    5 | 5/5                            | 5/5                                         |         3.4 |
+| q2a (6)        |  5 |                   12 | 5/5                            | 5/5                                         |         3.7 |
+| q2a (6)        | 10 |                   29 | 5/5                            | 5/5                                         |         3.5 |
+| q7 (82)        |  1 |                   18 | 5/5                            | 5/5                                         |         7.9 |
+| q7 (82)        |  3 |                   38 | 5/5                            | 5/5                                         |         8.1 |
+| q7 (82)        |  5 |                   48 | 5/5                            | 5/5                                         |         8.1 |
+| q7 (82)        | 10 |                   68 | 5/5                            | 5/5                                         |         8.0 |
+
+- On these two queries a smaller K (3) would keep every gold image with fewer LLM calls. K = 5 was chosen
+  after the answers were known, and it was **not** tuned on held-out data.
+- **The evidence is narrow:** all 5 gold pairs of q2a are on **one** image, and q7 has 5 gold images. All
+  are clean logos.
+- One run of each query with K = 10 (label `final`) needed 34 calls (q2a) and 148 calls (q7).
+
+### SigLIP on an image filter (Animals Q1): an experiment, not in the engine
+
+The engine prefilters joins only. This run used a one-off script: SigLIP keeps the 20 images closest to
+"zebra", and only they are asked. Gold count 11, 3 runs each, label `prefilter-check`.
+
+| Plan             | Predicted  | Precision | Recall |   F1 | Rel. error | Calls | Cost (USD) | Time (s) |
+| ---------------- | ---------- | --------: | -----: | ---: | ---------: | ----: | ---------: | -------: |
+| filter all 200   | 10, 10, 11 |      0.78 |   0.73 | 0.75 |       0.06 |   200 |     0.0158 |      205 |
+| SigLIP top 20    | 9, 9, 9    |      0.89 |   0.73 | 0.80 |       0.18 |    20 |     0.0015 |       32 |
+
+- 10 times cheaper and higher precision, but **worse on the metric SemBench uses for this query** (relative
+  error of the count).
+- A top-K cut does not suit a counting query: it needs an upper bound on the number of matches in advance.
+  The 3 zebras it drops are the 3 the LLM misses as well.
+
+## Relational join (MMQA q1)
+
+`benchmark.mmqa_q1_reljoin` replaces the DuckDB view of q1 with `Dataset.join`. It sends the same single
+request.
+
+| Plan                          | Runs | Precision | Recall | Calls | Cost (USD) | Time (s)         |
+| ----------------------------- | ---: | --------: | -----: | ----: | ---------: | ---------------- |
+| DuckDB view (`mmqa_q1`)       |    6 |      1.00 |   1.00 |     1 |    0.00002 | 1.3 to 19.4      |
+| `Join` (`mmqa_q1_reljoin`)    |    3 |      1.00 |   1.00 |     1 |    0.00002 | 12.9, 1.5, 14.1  |
+
+The relational join changes neither quality nor cost here; it moves the join into the plan. Time is the wait
+for one request.
 
 ## Movie Q3: two wordings (2026-12-27)
 
@@ -272,10 +410,12 @@ Cost and calls are about the same for both.
 uv run --env-file .env python -m benchmark.<name>
 ```
 
-This command reuses the project's API cache. For comparable numbers the cache must be empty for each
-query and run.
+A benchmark run uses a new, empty API cache, so every request is sent and paid. `USE_CACHE=1` reads the
+project cache instead; do not compare times of such runs.
 
 ## MMQA q2a: re-asking the returned pairs (2026-12-27)
+
+This and the next two sections used the previous join conditions and no image prefilter.
 
 The classify join (`gpt-6-luna`) runs as usual, then each returned pair is asked again on its own with
 `sem_filter` and the same condition. Three runs, each with an empty cache; `terra` and `luna` verify the

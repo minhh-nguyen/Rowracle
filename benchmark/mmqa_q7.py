@@ -54,7 +54,6 @@ def run_q7(
             join_data=images_ds,
             join_prompt="Determine if the image shows the logo of the airline. "
             "Airline: {Airlines}, Image: {uri:image}",
-            verify=True,
         )
         .project("Airlines", "uri")
         .execute()
