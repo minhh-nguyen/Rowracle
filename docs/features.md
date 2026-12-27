@@ -24,20 +24,21 @@ The interface is Python; there is no separate query language.
 | `TableScan(connection, table, columns, where="")`                         | `SELECT columns FROM "table" [WHERE ...]` on DuckDB, returns one dict per row                             | `where` is **predicate pushdown**: relational filtering in SQL, before the LLM is called. The `where` string is concatenated straight into the SQL (see edge-cases).   |
 | `SemFilter(instruction, child, client)`                                   | Keeps the rows for which the LLM answers True                                                             | Parallel (sliding window of 20), see section 3. 1 request per row (plus retries on malformed answers).                                                                 |
 | `SemMap(instruction, child, client, output_columns)`                      | Adds new columns from the LLM's JSON answer                                                               | Parallel (sliding window of 20), see section 3. 1 request per row (plus retries). Returns the enriched row.                                                            |
-| `Join(instruction, classified_child, label_child, label_column, client)`  | Single-label semantic join: classifies each row of `classified_child` into distinct labels of `label_child` | **Blocking**. Uses `sem_classify` (20 workers, one call per row of `classified_child` instead of per pair). Yields `{**row, **label_row}` for every matching label row. |
+| `SemJoin(left_node, right_node, condition, client, strategy=AUTO)`        | Yields `{**left, **right}` for every pair that satisfies the condition                                    | **Blocking**. Calls `sem_join`, section 4. Column names must differ between the two sides.                                                                             |
+| `Join(instruction, classified_child, label_child, label_column, client)`  | Older single-label join: one label per row of `classified_child`                                          | **Blocking**. Uses `sem_classify`. No benchmark uses it any more.                                                                                                      |
 | `Project(columns, child)`                                                 | Keeps only the given columns                                                                              |                                                                                                                                                                        |
 | `Limit(num_rows, child)`                                                  | Takes at most `num_rows` rows, using `itertools.islice`                                                   | Stops pulling rows from `child` after enough rows.                                                                                                                     |
 | `Count(child, output_column="count")`                                     | Counts rows, returns 1 row                                                                                | **Blocking**: must read all of `child` before returning.                                                                                                               |
 | `GroupBy(group_columns, child, row_count_column="row_count")`             | Groups rows by `group_columns` and yields one row per group with its row count (`COUNT(*)`)               | **Blocking**: uses `collections.Counter`.                                                                                                                              |
 | `OrderBy(sort_column, child, descending=False)`                           | Sorts all rows of `child` by `sort_column`                                                                | **Blocking**: Python `sorted()` (stable: ties keep input order).                                                                                                       |
 
-`sem_join` (general pairwise/embedding join) and `sem_score` are still skeleton files.
+`sem_score` is an empty stub, and the `embedding` join strategy is not implemented.
 
 ### Vocabulary
 
 - **Predicate pushdown**: push the filter condition down to the lowest possible layer (SQL) so the LLM only processes the remaining rows.
 - **Early stopping**: stop calling the LLM as soon as the node above (for example `Limit`) has enough data.
-- **Blocking node**: a node that must read all of its input before returning the first result (`Join`, `Count`, `GroupBy`, `OrderBy`).
+- **Blocking node**: a node that must read all of its input before returning the first result (`SemJoin`, `Join`, `Count`, `GroupBy`, `OrderBy`).
 
 ## 3. Parallel `SemFilter` and `SemMap` (sliding window)
 
@@ -45,7 +46,9 @@ The interface is Python; there is no separate query language.
 - **Sliding window** = always keep a window of 20 requests in flight; when the request at the head of the queue finishes, return its row and
   load a new row. This differs from a _batch barrier_ (wait for the whole batch, even the slowest request, before moving to the next batch).
 - Results come back in **exactly the input row order**, no matter which request finishes first (tested by `test_kept_rows_keep_input_order`).
-- `sem_classify` (used by `Join`) also runs up to 20 workers concurrently via `ThreadPoolExecutor.map()`, preserving row order.
+- The DataFrame operators `sem_filter`, `sem_classify` and `sem_join` also send up to 20 requests at
+  once, keeping row order. `sem_map` itself is sequential; only the `SemMap` node runs it in parallel.
+- A lock per distinct request stops two threads from paying for the same request.
 - Exactly one call per row on clean answers (`test_one_call_per_row`).
 - Measured (`examples/bench/p2.md`, 2026-12-25): `movie_q1` 15.4s → 1.8s (~8.6x), `ecomm_q1` 11.5s → 1.1s (~10x), `movie_q3` 68.1s → 7.5s (~9x).
   On a 40-row Animals sample, 10 workers reach 0.60 call/s and 20 workers 0.56 call/s (saturated, single measurement).
@@ -88,11 +91,21 @@ Columns are mentioned in curly braces:
 
 ### `sem_classify(df, instruction, labels, client, output_column="label")`
 
-- Assigns each row one label from a fixed list of strings (`labels`), or `None` if no label fits (`NO_LABEL = "none"`).
-- Asks for `{"label": ...}` via `complete_json` (up to `1 + MAX_RETRIES = 6` calls).
-- `match_label(answer_label, labels)` matches using `strip().casefold()` and returns the canonical spelling from `labels`; substrings, extra words, punctuation, and non-strings return `None`.
-- Runs up to 20 requests concurrently with `ThreadPoolExecutor(max_workers=20)` and preserves input row order and index.
-- Stores the result in a `pd.Series(..., dtype=object)` so `None` is not coerced to `NaN`.
+- Assigns each row one label from a list of strings, or `None` if no label fits.
+- Asks for `{"label": ...}` through `complete_json`; matching ignores case and outer spaces.
+- Up to 20 requests at once; input order and index are preserved.
+
+### `sem_join(left_df, right_df, condition, client, strategy=AUTO)`
+
+- The condition must name at least one column of each side; column names must not be shared.
+- **Deduplication**: only the distinct values of the columns named in the condition are judged, then the
+  answers are merged back onto all original rows.
+- `nested`: one True/False request per distinct (left, right) pair, through `sem_filter`.
+- `classify`: one side is a single text column (the labels) and the other holds images. Each distinct
+  image is asked once, with up to `LABELS_PER_CALL = 100` candidate labels, and answers true or false
+  for **each** candidate, so an image can match several labels or none. Longer lists are split.
+- `AUTO` picks `classify` when it is possible and needs fewer requests, otherwise `nested`.
+- `embedding` raises `NotImplementedError`.
 
 ## 5. Image support (image modality)
 
@@ -140,22 +153,24 @@ Columns are mentioned in curly braces:
 
 ## 8. Test suite (offline, no API cost)
 
-`uv run python -m pytest` → **123 tests pass** (14 files). Test groups:
+`uv run python -m pytest` → **144 tests pass** (16 files). Test groups:
 
-| File                                              | Count | Checks                                                                                                                                       |
-| ------------------------------------------------- | ----: | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `test_filter_tablescan.py`                        |     6 | TableScan + where, SemFilter drops rows when the model says False, Count, early stop, only mentioned columns reach the model                 |
-| `test_parallel_filter.py`                         |     2 | output order, 1 call per row                                                                                                                 |
-| `test_sem_filter_retry.py`                        |    13 | `parse_bool_answer`, clean True/False, retry malformed answer with reminder, drop with warning after max retries                             |
-| `test_sem_map.py`                                 |    20 | keeps columns, does not modify input, parallel `Limit` (~21 calls), JSON with code fence, broken JSON, empty, real curly braces, images     |
-| `test_complete_json_retry.py`                     |     6 | retry structure, different cache keys, repeating the same request sequence                                                                   |
-| `test_sem_classify.py`                            |    35 | `match_label`, casefold, retries, `None` preservation, empty frame, index/columns, images, missing file, bad instruction                     |
-| `test_join.py`                                    |    10 | label join fan-out, dropping `none`, 1 call per row not per pair, label dedup, empty sides, single iteration per child                       |
-| `test_groupby_orderby.py`                         |     6 | `GroupBy` counts/custom column/empty, `OrderBy` asc/desc/stable ties, Q10 relational chain                                                   |
-| `test_image_columns.py`                           |    10 | marked columns, missing file, not an image, missing value, unmarked column, two image columns                                                |
-| `test_check_image_columns.py`                     |     5 | reports the correct failing row number, does not call the LLM                                                                                |
-| `test_encode_image.py`, `test_image_downscale.py` |     6 | JPEG data URL, downscaling, no enlarging, unreadable image (3 tests each)                                                                    |
-| `test_claim_text.py`                              |     1 | image column names do not enter the prompt                                                                                                   |
-| `test_benchmark.py`                               |     3 | step order, always prints `time=`, the scoring functions                                                                                     |
+| File                                              | Count | Checks                                                            |
+| ------------------------------------------------- | ----: | ----------------------------------------------------------------- |
+| `test_filter_tablescan.py`                        |     6 | scan with `where`, filtering, count, early stop, named columns    |
+| `test_parallel_filter.py`                         |     2 | output order, one call per row                                    |
+| `test_sem_filter_retry.py`                        |    13 | True/False parsing, retries, dropping a row with a warning        |
+| `test_sem_map.py`                                 |    20 | columns, JSON parsing, retries, `Limit`, images                   |
+| `test_complete_json_retry.py`                     |     6 | retry conversation and cache keys                                 |
+| `test_sem_classify.py`                            |    35 | label matching, retries, `None`, empty input, images              |
+| `test_join.py`                                    |    10 | single-label `Join` node                                          |
+| `test_sem_join.py`                                |    11 | nested `SemJoin`, empty sides, shared column names, strategies    |
+| `test_sem_join_classify.py`                       |    10 | classify strategy, several labels per image, long label lists     |
+| `test_groupby_orderby.py`                         |     6 | `GroupBy`, `OrderBy`, the Q10 relational chain                    |
+| `test_image_columns.py`                           |    10 | image markers and errors                                          |
+| `test_check_image_columns.py`                     |     5 | validation before any call                                        |
+| `test_encode_image.py`, `test_image_downscale.py` |     6 | JPEG data URL and downscaling                                     |
+| `test_claim_text.py`                              |     1 | image column names stay out of the prompt                         |
+| `test_benchmark.py`                               |     3 | step order, printed time, scoring functions                       |
 
-`FakeClient` (`tests/client/fake_client.py`) records every request and counts calls; tests use it in place of the real API.
+`FakeClient` (`tests/client/fake_client.py`) records every request and stands in for the real API.

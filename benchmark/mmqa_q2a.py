@@ -21,7 +21,12 @@ from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.plan.node import Project, SemJoin, TableScan
 
-DATA = Path(PROJECT_ROOT / "SemBench/files/mmqa/data/sf_100")
+#: SemBench's MMQA scale factor is the number of images (sf_100 = 100 images).
+#: The course says to start small to manage cost. The largest folder the generator
+#: can build from the local source is sf_925 (1000 files, only 925 end in lowercase
+#: .png/.jpg); build one with SemBench/src/scenario/mmqa/preparation/generate_data.py.
+SCALE_FACTOR: int = 100
+DATA = Path(PROJECT_ROOT / f"SemBench/files/mmqa/data/sf_{SCALE_FACTOR}")
 AP_WARRIOR = DATA / "ap_warrior.csv"
 GROUND_TRUTH = Path(
     PROJECT_ROOT / "SemBench/files/mmqa/query/natural_language/q2a.json"
@@ -86,6 +91,11 @@ def evaluate(result: pd.DataFrame) -> tuple[float, float]:
 
 class MmqaQ2aBenchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
     def load_data(self) -> pd.DataFrame:
+        if not DATA.is_dir():
+            raise FileNotFoundError(
+                f"{DATA} does not exist: generate the sf_{SCALE_FACTOR} data first "
+                "or lower SCALE_FACTOR."
+            )
         return pd.read_csv(AP_WARRIOR)
 
     def run_plan(self, data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:

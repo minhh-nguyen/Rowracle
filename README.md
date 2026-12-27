@@ -12,29 +12,26 @@ All 9 handout queries in `docs/SemBench Queries.pdf` now have runnable plans in
 
 ## Goal
 
-Implement Python API, which supports pandas and DuckDB
+A chainable Python API (planned, **not implemented yet**) in the style of Palimpzest, on top of the
+existing plan nodes and working with pandas and DuckDB:
 
 ```python
-emails = pz.Dataset(source="enroll-emails", schema="Email")
-emails = emails.filter("The email is not quoting from news")
-policy = pz.MinimizeCost(min_quality=0.8)
-result = pz.Execute(emails, policy)
+emails = Dataset(source="enron-emails")
+emails = emails.filter("The email is not quoting from a news article")
+result = emails.execute(policy=MinimizeCost(min_quality=0.8))
 ```
 
 ## Current status
 
-| Area                                                                         | State                                                                                                                                                          |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Package + console script                                                     | Works, but `main()` only prints a greeting                                                                                                                     |
-| API proxy reference script                                                   | Works; cached requests, 20-worker pool                                                                                                                         |
-| `llm/client.py`                                                              | Working `LLMClient` (thread-safe stats, cost tracking, length-based `reasoning_effort`); `cache: false` not supported                                          |
-| `sem_ops/*`                                                                  | `sem_filter`, `sem_map`, `sem_classify` implemented (text + image, retries); `sem_join` and `sem_score` are stubs                                              |
-| `plan/node.py`                                                               | Volcano nodes implemented: `TableScan`, `SemFilter`, `SemMap` (both parallel, window=20), `Join` (classify), `Project`, `Limit`, `Count`, `GroupBy`, `OrderBy` |
-| `benchmark/*`                                                                | All 9 handout queries implemented on `QueryBenchmark` (always prints latency `time=` + `client.stats`)                                                         |
-| `plan/executer.py`, `optimizer.py`, `sql/*`, `data/loader.py`, `functions/*` | Empty placeholders / comments only                                                                                                                             |
-| Tests                                                                        | **123 offline tests pass** (`uv run python -m pytest`, no API calls)                                                                                           |
-
-`pandas` and `duckdb` are already installed in `pyproject.toml`.
+| Area                                   | State                                                                                  |
+| -------------------------------------- | -------------------------------------------------------------------------------------- |
+| Semantic operators                     | `sem_filter`, `sem_map`, `sem_join`, `sem_classify` (text + image); `sem_score` is a stub |
+| Plan nodes (`plan/node.py`)            | `TableScan`, `SemFilter`, `SemMap`, `SemJoin`, `Join`, `Project`, `Limit`, `Count`, `GroupBy`, `OrderBy` |
+| Join strategies                        | `nested`, `classify`, `AUTO`; `embedding` not implemented                              |
+| `llm/client.py`                        | Thread-safe cost and token tracking; `cache: false` not supported                      |
+| `benchmark/`                           | All 9 handout queries; three of them run on a small sample                             |
+| Chainable Python API, optimizer, SQL   | Not started (empty placeholders)                                                       |
+| Tests                                  | **144 offline tests pass**                                                             |
 
 ## Requirements and setup
 
@@ -61,9 +58,8 @@ uv run python -m aidm_semantic_query.main    # module shim
 uv run --env-file .env python -m benchmark.movie_q1 # run a single benchmark query
 ```
 
-`python -m aidm_semantic_query` does **not** work yet: the package has no
-`__main__.py`, even though `main.py`'s docstring claims it enables that command.
-The console script currently only prints a greeting.
+`python -m aidm_semantic_query` does **not** work: the package has no `__main__.py`.
+The console script only prints a greeting.
 
 Run the course API demo (makes real requests and spends budget):
 
@@ -71,12 +67,9 @@ Run the course API demo (makes real requests and spends budget):
 uv run --env-file .env python -m aidm_semantic_query.utils.how_to_use_api_proxy
 ```
 
-It checks the remaining monthly budget, sends chat-completion and embedding
-requests, and caches successful responses. The reference script caches next to
-itself in `src/aidm_semantic_query/utils/openai_cache/` (git-ignored).
-`config.CACHE_DIR` points at `src/aidm_semantic_query/openai_cache/` and is not
-used by the reference script yet; pick one location before building the client
-cache.
+It checks the remaining monthly budget, sends chat-completion and embedding requests, and caches
+successful responses in `src/aidm_semantic_query/utils/openai_cache/` (git-ignored). `LLMClient` uses the
+same cache. `config.CACHE_DIR` points at another folder and is not used.
 
 ## API proxy and models
 
@@ -204,21 +197,21 @@ src/aidm_semantic_query/
     llm/client.py            # LLMClient, LLMStats (thread-safe, cost & token tracking)
     llm/pricing.py           # pricing re-export / TODO
     llm/type.py              # EFFORT enum
-    plan/node.py             # TableScan, SemFilter, SemMap, Join, Project, Limit, Count, GroupBy, OrderBy
+    plan/node.py             # the plan nodes listed above
     plan/executer.py         # planned: plan execution
     plan/optimizer.py        # planned: plan rewrites
     plan/type.py             # JoinType enum
-    sem_ops/common.py        # {col} / {col:image} parsing, downscale/encode, retries
-    sem_ops/filter.py    # implemented (boolean filter with retries)
-    sem_ops/map.py       # implemented (JSON map with retries)
-    sem_ops/classify.py  # implemented (single-label classify, 20 workers)
-    sem_ops/join.py      # stub (general semantic join)
-    sem_ops/score.py     # stub (AI.SCORE)
+    sem_ops/common.py        # {col} / {col:image} parsing, image encoding, retries
+    sem_ops/filter.py        # sem_filter
+    sem_ops/map.py           # sem_map
+    sem_ops/join.py          # sem_join (nested, classify)
+    sem_ops/classify.py      # sem_classify (one label per row)
+    sem_ops/score.py         # stub
     sql/parser.py            # planned: SQL front end
     sql/to_plan.py           # planned: SQL -> logical plan
     utils/how_to_use_api_proxy.py  # course reference; do not modify
     utils/text.py            # placeholder
-tests/                       # 123 offline pytest unit tests (FakeClient)
+tests/                       # 144 offline pytest tests (FakeClient)
 docs/                        # progress.md, features.md, edge-cases.md, API.md, PDFs
 benchmark/                   # 9 runnable SemBench queries (one file each)
 scripts/                     # runnable-only utilities (not shipped)
@@ -239,10 +232,10 @@ uv run python -m pytest
 ```
 
 Use `python -m pytest` rather than `uv run pytest`: the `.venv/bin/pytest`
-shebang can point at an old checkout path and fail to spawn. Currently **123
-offline tests** pass across 14 files in `tests/` (using `FakeClient`, no API
-calls). If `uv` warns that `VIRTUAL_ENV` points to an old checkout, run
-`unset VIRTUAL_ENV` or `source .venv/bin/activate`.
+shebang can point at an old checkout path and fail to spawn. Currently **144 offline tests** pass across
+16 files in `tests/` (using `FakeClient`, no API calls). GitHub Actions runs them with `flake8` on every
+push and pull request to `main`. If `uv` warns that `VIRTUAL_ENV` points to an old checkout, run
+`unset VIRTUAL_ENV`.
 
 ## Optimization directions
 
