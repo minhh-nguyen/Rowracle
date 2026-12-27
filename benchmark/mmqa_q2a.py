@@ -52,7 +52,6 @@ def run_q2a(
             join_prompt="You will be provided with a horse racetrack name and an image. "
             + "Determine if the image shows the logo of the racetrack. "
             + "Racetrack: {Track}, Image: {uri:image}",
-            verify=True,
         )
         .project("ID", "uri")
         .execute()

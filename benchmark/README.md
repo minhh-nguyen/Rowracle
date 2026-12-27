@@ -7,20 +7,27 @@ supplies its own load, plan and evaluation steps.
 uv run --env-file .env python -m benchmark.<name>
 ```
 
-It sends real requests (VPN needed, spends budget). Every run starts with an empty cache, so time and cost are
+It sends real requests (VPN needed, spends budget). The image joins also need `uv sync --extra siglip`. Every run starts with an empty cache, so time and cost are
 real; the project cache is not touched. `USE_CACHE=1` reads the project cache instead.
 
-| Name          | Query                                    | Operators                                      |
-| ------------- | ---------------------------------------- | ---------------------------------------------- |
-| `movie_q1`    | 5 clearly positive reviews               | SemFilter, Project, Limit                      |
-| `movie_q3`    | Number of positive reviews of `taken_3`  | TableScan(where), SemFilter; runs two wordings |
-| `ecomm_q1`    | Reebok backpacks                         | SemFilter, Project                             |
-| `ecomm_q3`    | Brand of each product                    | SemMap, Project                                |
-| `mmqa_q1`     | Director of a movie with a given role    | relational join, SemMap                        |
-| `mmqa_q2a`    | Racetracks matched to logo images        | SemJoin                                        |
-| `mmqa_q7`     | European airlines matched to logo images | SemFilter, SemJoin                             |
-| `animals_q1`  | Number of zebra images                   | SemFilter on images                            |
-| `animals_q10` | Station with the most zebra images       | SemFilter, GroupBy, OrderBy, Limit             |
+All of them, one after another, 3 rounds (or pass the number of rounds):
+
+```bash
+bash benchmark/run_all.sh
+```
+
+| Name              | Query                                   | Operators                                      |
+| ----------------- | --------------------------------------- | ---------------------------------------------- |
+| `movie_q1`        | 5 clearly positive reviews              | SemFilter, Project, Limit                      |
+| `movie_q3`        | Number of positive reviews of `taken_3` | TableScan(where), SemFilter; runs two wordings |
+| `ecomm_q1`        | Reebok backpacks                        | SemFilter, Project                             |
+| `ecomm_q3`        | Brand of each product                   | SemMap, Project                                |
+| `mmqa_q1`         | Director of a movie with a given role   | DuckDB view (join), SemMap                     |
+| `mmqa_q1_reljoin` | The same query with the engine's join   | TableScan(where), Join, SemMap, Project        |
+| `mmqa_q2a`        | Racetracks matched to logo images       | SemJoin (SigLIP, classify, verify)             |
+| `mmqa_q7`         | Airlines matched to logo images         | SemJoin (SigLIP, classify, verify)             |
+| `animals_q1`      | Number of zebra images                  | SemFilter on images                            |
+| `animals_q10`     | Station with the most zebra images      | SemFilter, GroupBy, OrderBy, Limit             |
 
 Results: [../examples/bench/results.md](../examples/bench/results.md).
 
@@ -31,7 +38,7 @@ Every run appends one row to `csv/<name>.csv`, after the timed section, so recor
 the time panel. Set `RUN_LABEL` to tag an experiment, which gets its own bar:
 
 ```bash
-RUN_LABEL=no_verify uv run --env-file .env python -m benchmark.mmqa_q7
+RUN_LABEL=my_experiment uv run --env-file .env python -m benchmark.mmqa_q7
 ```
 
 Charts:
@@ -39,3 +46,18 @@ Charts:
 ```bash
 uv run python -m benchmark.plot.plot_runs     # plot/overview.png: every query: precision, recall, F1, cost, time
 ```
+
+How much SigLIP and `verify` change time, cost and quality of the joins, as factors (no API request).
+Prints the tables and writes `plot/config_factors.png` (the image joins) and
+`plot/all_queries_factors.png` (every handout query):
+
+```bash
+uv run python -m benchmark.plot.compare_configs                    # runs with label "ablation"
+uv run python -m benchmark.plot.compare_configs --label final_k5   # another label
+```
+
+`mmqa_q1_reljoin` writes into `csv/mmqa_q1.csv` with `variant = reljoin`.
+
+`plot/overview_without_siglip.png` and `plot/overview_with_siglip.png` compare the SigLIP prefilter. They
+were drawn from selected rows of `csv/` by a one-off script that is not in the repository. Animals Q1 with
+SigLIP in that image is an experiment: the engine prefilters joins only, not filters.

@@ -74,7 +74,11 @@ def test_one_request_per_image_and_the_same_pairs_as_the_labels(tmp_path: Path) 
     client: LogoClient = make_client({images[0]: ["Delta"], images[2]: ["Saudia"]})
 
     result: pd.DataFrame = sem_join(
-        airlines("Delta", "Saudia"), pd.DataFrame({"uri": images}), CONDITION, client
+        airlines("Delta", "Saudia"),
+        pd.DataFrame({"uri": images}),
+        CONDITION,
+        client,
+        verify=False,
     )
 
     assert pairs(result) == [("Delta", "logo_0.png"), ("Saudia", "logo_2.png")]
@@ -86,7 +90,11 @@ def test_one_image_can_match_several_labels(tmp_path: Path) -> None:
     client: LogoClient = make_client({images[0]: ["Delta", "Saudia"]})
 
     result: pd.DataFrame = sem_join(
-        airlines("Delta", "Saudia"), pd.DataFrame({"uri": images}), CONDITION, client
+        airlines("Delta", "Saudia"),
+        pd.DataFrame({"uri": images}),
+        CONDITION,
+        client,
+        verify=False,
     )
 
     assert pairs(result) == [("Delta", "logo_0.png"), ("Saudia", "logo_0.png")]
@@ -101,6 +109,7 @@ def test_duplicate_labels_keep_every_original_row(tmp_path: Path) -> None:
         pd.DataFrame({"uri": images}),
         CONDITION,
         client,
+        verify=False,
     )
 
     assert list(result["code"]) == [0, 1]
@@ -111,7 +120,11 @@ def test_the_image_side_may_be_on_the_left(tmp_path: Path) -> None:
     client: LogoClient = make_client({images[1]: ["Saudia"]})
 
     result: pd.DataFrame = sem_join(
-        pd.DataFrame({"uri": images}), airlines("Delta", "Saudia"), CONDITION, client
+        pd.DataFrame({"uri": images}),
+        airlines("Delta", "Saudia"),
+        CONDITION,
+        client,
+        verify=False,
     )
 
     assert pairs(result) == [("Saudia", "logo_1.png")]
@@ -126,6 +139,7 @@ def test_no_match_gives_an_empty_frame_with_all_columns(tmp_path: Path) -> None:
         pd.DataFrame({"uri": images}),
         CONDITION,
         make_client({}),
+        verify=False,
     )
 
     assert result.empty
@@ -140,7 +154,11 @@ def test_long_label_lists_are_split(
     client: LogoClient = make_client({images[0]: ["C"]})
 
     result: pd.DataFrame = sem_join(
-        airlines("A", "B", "C"), pd.DataFrame({"uri": images}), CONDITION, client
+        airlines("A", "B", "C"),
+        pd.DataFrame({"uri": images}),
+        CONDITION,
+        client,
+        verify=False,
     )
 
     assert pairs(result) == [("C", "logo_0.png")]
@@ -188,6 +206,7 @@ def test_answer_values_that_are_not_true_do_not_match(tmp_path: Path) -> None:
         pd.DataFrame({"uri": images}),
         CONDITION,
         FakeClient(json.dumps(answer)),
+        verify=False,
     )
 
     assert result.empty
@@ -257,7 +276,11 @@ def test_without_verify_no_pair_is_asked_again(tmp_path: Path) -> None:
     client: RejectingClient = make_rejecting_client({images[0]: ["United"]})
 
     result: pd.DataFrame = sem_join(
-        airlines("Delta", "United"), pd.DataFrame({"uri": images}), CONDITION, client
+        airlines("Delta", "United"),
+        pd.DataFrame({"uri": images}),
+        CONDITION,
+        client,
+        verify=False,
     )
 
     assert pairs(result) == [("United", "logo_0.png")]

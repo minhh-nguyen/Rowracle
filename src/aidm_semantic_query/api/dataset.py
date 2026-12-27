@@ -93,7 +93,7 @@ class Dataset:
         self,
         join_data: Dataset,
         join_prompt: str,
-        verify: bool = False,
+        verify: bool = True,
     ) -> Dataset:
         # SemJoin runs both sides before sem_join checks them, so check here.
         shared_columns: set[str] = set(self.columns) & set(join_data.columns)

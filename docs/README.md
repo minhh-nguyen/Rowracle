@@ -3,7 +3,7 @@
 ## Project notes (read in this order)
 
 1. [progress.md](progress.md): status, requirements, open issues, next steps.
-2. [features.md](features.md): plan nodes, semantic operators, images, benchmark framework, tests.
+2. [features.md](features.md): plan nodes, relational and semantic join, image prefilter, benchmark framework, tests.
 3. [edge-cases.md](edge-cases.md): "if this happens, the system does that", with evidence.
 
 Measured numbers: [../examples/bench/results.md](../examples/bench/results.md).

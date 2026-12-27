@@ -145,7 +145,7 @@ class SemJoin:
     condition: str  # "Photo {uri:image} was taken at {Track}"
     client: LLMClient
     strategy: JoinStrategy = JoinStrategy.AUTO
-    verify: bool = False
+    verify: bool = True
 
     def __iter__(self) -> Iterator[Row]:
         # Blocking node: materialise each side once, so a sub-plan runs a single time.
