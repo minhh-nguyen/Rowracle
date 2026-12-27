@@ -367,3 +367,94 @@ def test_sem_join_with_shared_column_names_raises() -> None:
         ).execute()
 
     assert client.stats.calls == 0
+
+
+# --- invalid plans fail while being built, before any request ---------------------
+
+
+@pytest.mark.parametrize("instruction", ["Ok? {nmae}", "Ok?"])
+def test_bad_sem_filter_instruction_fails_before_any_request(instruction: str) -> None:
+    client: FakeClient = FakeClient()
+    valid_people: Dataset = make_people(client).sem_filter("Valid? {name}")
+
+    with pytest.raises(ValueError):
+        valid_people.sem_filter(instruction)
+
+    assert client.stats.calls == 0
+
+
+def test_bad_sem_map_instruction_fails_before_any_request() -> None:
+    client: FakeClient = FakeClient()
+    valid_people: Dataset = make_people(client).sem_filter("Valid? {name}")
+
+    with pytest.raises(ValueError):
+        valid_people.sem_map("Language of {nmae}?", {"language": "the language"})
+
+    assert client.stats.calls == 0
+
+
+def test_instruction_may_use_a_column_added_by_sem_map() -> None:
+    mapped: Dataset = make_people(FakeClient()).sem_map(
+        "Language of {name}?", {"language": "the language"}
+    )
+
+    filtered: Dataset = mapped.sem_filter("Is {language} European?")
+
+    assert filtered.columns == ("id", "name", "team", "language")
+
+
+@pytest.mark.parametrize(
+    "join_prompt",
+    [
+        "{name} lives in {town}",  # unknown column
+        "{name} is nice",  # nothing from the right side
+        "{city} is nice",  # nothing from the left side
+        "They match",  # no column at all
+    ],
+)
+def test_bad_join_prompt_fails_before_any_request(join_prompt: str) -> None:
+    client: FakeClient = FakeClient()
+    valid_people: Dataset = make_people(client).sem_filter("Valid? {name}")
+    cities: Dataset = Dataset.from_frame(CITIES, client)
+
+    with pytest.raises(ValueError):
+        valid_people.sem_join(cities, join_prompt)
+
+    assert client.stats.calls == 0
+
+
+def test_join_with_shared_columns_fails_before_any_request() -> None:
+    client: FakeClient = FakeClient()
+    valid_people: Dataset = make_people(client).sem_filter("Valid? {name}")
+
+    with pytest.raises(ValueError):
+        valid_people.sem_join(make_people(client), "{name} knows {team}")
+
+    assert client.stats.calls == 0
+
+
+def test_project_without_columns_raises() -> None:
+    with pytest.raises(ValueError):
+        make_people(FakeClient()).project()
+
+
+def test_group_by_without_columns_raises() -> None:
+    with pytest.raises(ValueError):
+        make_people(FakeClient()).group_by()
+
+
+def test_negative_limit_raises_while_building() -> None:
+    with pytest.raises(ValueError):
+        make_people(FakeClient()).limit(-1)
+
+
+def test_limit_zero_returns_no_rows() -> None:
+    client: FakeClient = FakeClient()
+
+    result: pd.DataFrame = (
+        make_people(client).sem_filter("Valid? {name}").limit(0).execute()
+    )
+
+    assert result.empty
+    assert result.columns.tolist() == ALL_COLUMNS
+    assert client.stats.calls == 0
