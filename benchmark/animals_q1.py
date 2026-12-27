@@ -96,6 +96,18 @@ class AnimalsQ1Benchmark(QueryBenchmark[pd.DataFrame, AnimalsQ1Metrics]):
     """Count zebra pictures; the result rows are not printed, the mismatch log is."""
 
     show_result = False
+    name = "animals_q1"
+
+    def scores(self, metrics: AnimalsQ1Metrics) -> dict[str, float]:
+        # wrong = false positives + false negatives, so this is the true positives.
+        true_positives: float = (metrics.predicted + metrics.gold - metrics.wrong) / 2
+        return {
+            "precision": true_positives / metrics.predicted if metrics.predicted else 0,
+            "recall": true_positives / metrics.gold if metrics.gold else 0,
+            "predicted": metrics.predicted,
+            "gold": metrics.gold,
+            "relative_error": metrics.relative_error,
+        }
 
     def load_data(self) -> pd.DataFrame:
         return pd.read_csv(IMAGE_DATA_CSV)

@@ -91,6 +91,12 @@ def evaluate(result: pd.DataFrame) -> tuple[float, float]:
 
 
 class MmqaQ2aBenchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
+    name = "mmqa_q2a"
+
+    def scores(self, metrics: tuple[float, float]) -> dict[str, float]:
+        precision, recall = metrics
+        return {"precision": precision, "recall": recall}
+
     def load_data(self) -> pd.DataFrame:
         if not DATA.is_dir():
             raise FileNotFoundError(

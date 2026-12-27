@@ -106,6 +106,11 @@ PARQUET_COLUMNS: list[str] = [
 
 
 class EcommQ3Benchmark(QueryBenchmark[pd.DataFrame, float]):
+    name = "ecomm_q3"
+
+    def scores(self, metrics: float) -> dict[str, float]:
+        return {"ari": metrics}
+
     def load_data(self) -> pd.DataFrame:
         return brand_sample(
             pd.read_parquet(STYLES_DETAILS_PARQUET, columns=PARQUET_COLUMNS)

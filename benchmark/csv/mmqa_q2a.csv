@@ -1,0 +1,4 @@
+time,variant,label,model,seconds,calls,new_requests,prompt_tokens,completion_tokens,cost_usd,precision,recall,rows,memory_gb
+2026-12-27T13:46:15,default,,gpt-6-luna,65.09,104,104,41415,10370,0.009326,1.0,1.0,,
+2026-12-27T14:01:58,default,,gpt-6-luna,42.92,104,104,41415,10444,0.009364,1.0,1.0,13.0,0.227
+2026-12-27T14:17:10,default,,gpt-6-luna,68.06,104,104,41415,11449,0.009866,1.0,1.0,13.0,0.221

@@ -109,6 +109,12 @@ PARQUET_COLUMNS: list[str] = [
 
 
 class EcommQ1Benchmark(QueryBenchmark[pd.DataFrame, tuple[float, float, float]]):
+    name = "ecomm_q1"
+
+    def scores(self, metrics: tuple[float, float, float]) -> dict[str, float]:
+        precision, recall, f1 = metrics
+        return {"precision": precision, "recall": recall, "f1": f1}
+
     def load_data(self) -> pd.DataFrame:
         return stratified_sample(
             pd.read_parquet(STYLES_DETAILS_PARQUET, columns=PARQUET_COLUMNS)

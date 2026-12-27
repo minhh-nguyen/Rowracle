@@ -1,9 +1,12 @@
 """QueryBenchmark.run() runs the steps in order and prints the metrics line."""
 
+from pathlib import Path
+
 import duckdb
 import pandas as pd
 import pytest
 
+from aidm_semantic_query import benchmark as benchmark_module
 from aidm_semantic_query.benchmark import (
     QueryBenchmark,
     connect_with_tables,
@@ -13,6 +16,7 @@ from aidm_semantic_query.benchmark import (
 from aidm_semantic_query.config import Config
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.plan.node import Project, SemFilter, TableScan
+from aidm_semantic_query.utils import how_to_use_api_proxy as proxy
 from tests.client.fake_client import FakeClient
 
 
@@ -74,6 +78,60 @@ def test_every_benchmark_prints_the_query_time(
 
     assert not hasattr(benchmark, "show_time")
     assert "time=" in capsys.readouterr().out
+
+
+def test_named_benchmark_appends_one_row_per_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(benchmark_module, "RUNS_DIR", tmp_path)
+    benchmark: TinyBenchmark = TinyBenchmark()
+    benchmark.name = "tiny"
+
+    benchmark.run()
+    benchmark.run()
+
+    runs: pd.DataFrame = pd.read_csv(tmp_path / "tiny.csv")
+    assert len(runs) == 2
+    # The fake client sends nothing, so no request is new.
+    assert runs["new_requests"].tolist() == [0, 0]
+    assert runs["variant"].tolist() == ["default", "default"]
+    assert runs["rows"].tolist() == [3, 3]
+    assert (runs["memory_gb"] > 0).all()
+
+
+def test_unnamed_benchmark_writes_no_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(benchmark_module, "RUNS_DIR", tmp_path)
+
+    TinyBenchmark().run()
+
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("use_cache", [False, True])
+def test_run_uses_an_empty_cache_unless_asked(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, use_cache: bool
+) -> None:
+    monkeypatch.setattr(proxy, "CACHE_PATH", tmp_path)
+    (tmp_path / "old_answer.json").write_text("{}")
+    if use_cache:
+        monkeypatch.setenv("USE_CACHE", "1")
+    else:
+        monkeypatch.delenv("USE_CACHE", raising=False)
+    seen: list[Path] = []
+
+    class Spy(TinyBenchmark):
+        def run_plan(self, data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
+            seen.append(proxy.CACHE_PATH)
+            return super().run_plan(data, client)
+
+    Spy().run()
+
+    assert (seen[0] == tmp_path) is use_cache
+    # The project cache is restored and nothing in it was deleted.
+    assert proxy.CACHE_PATH == tmp_path
+    assert (tmp_path / "old_answer.json").exists()
 
 
 def test_relative_error_and_precision_recall() -> None:

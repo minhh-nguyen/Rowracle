@@ -84,6 +84,12 @@ def evaluate(result: pd.DataFrame) -> tuple[float, float]:
 
 
 class MmqaQ1Benchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
+    name = "mmqa_q1"
+
+    def scores(self, metrics: tuple[float, float]) -> dict[str, float]:
+        precision, recall = metrics
+        return {"precision": precision, "recall": recall}
+
     def load_data(self) -> pd.DataFrame:
         return pd.read_csv(BEN_PIAZZA_TEXT_DATA)
 
