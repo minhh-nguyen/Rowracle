@@ -1,10 +1,9 @@
 # Project progress
 
-Updated: 2026-12-27 (commit `59df6f8`). Compiled from the code, `git log`, `examples/` and an offline
-check. Labels:
+Updated: 2026-12-27 (commit `e963191`). Compiled from the code, `git log` and `examples/bench/`. Labels:
 
 - **[code]** read in the code or covered by the offline tests.
-- **[run]** measured in a real API run recorded under `examples/`.
+- **[run]** measured in a real API run.
 - **[estimate]** reasoned, not measured.
 
 See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
@@ -12,58 +11,55 @@ See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 ## 1. Health check (2026-12-27)
 
 - `uv run python -m pytest`: **144 passed** [code].
-- All 9 plans in `benchmark/` run to the end with `FakeClient` (no API calls). This shows the plans are
-  wired correctly; it says nothing about quality.
-- CI on GitHub passes for `59df6f8` [run].
-- No real API calls were made for this update.
+- All 9 benchmarks ran 3 times each against the real API without errors [run].
+- CI on GitHub passed for `59df6f8` [run].
 
 ## 2. Assignment requirements (`part-2-instructions.md`)
 
-| Requirement          | State           | Notes                                                                                        |
-| -------------------- | --------------- | -------------------------------------------------------------------------------------------- |
-| Semantic filter      | Done            | `sem_filter` / `SemFilter`, text and image                                                   |
-| Semantic map         | Done            | `sem_map` / `SemMap`, text and image                                                         |
-| Semantic join        | Done            | `sem_join` / `SemJoin`: `nested` and `classify` strategies; `embedding` not implemented      |
-| Projection           | Done            | `Project`                                                                                    |
-| Relational filter    | **Partial**     | Only `TableScan(where=...)`; no filter node for intermediate rows                            |
-| Relational join      | **Partial**     | No join node; benchmarks join in a DuckDB view before the scan                               |
-| `GROUP BY`           | **Partial**     | `COUNT(*)` only                                                                              |
-| `ORDER BY`           | Done            | One column; fails on `None` values                                                           |
-| `COUNT`, `LIMIT`     | Done            |                                                                                              |
-| Composable plans     | Done            | Volcano-style nodes                                                                          |
-| Python query API     | **Not started** | No chainable dataset API; each query is a hand-written script                                |
-| Cost/quality policy  | **Not started** | One model (`gpt-6-luna`) for everything                                                      |
+| Requirement         | State           | Notes                                                                                   |
+| ------------------- | --------------- | --------------------------------------------------------------------------------------- |
+| Semantic filter     | Done            | `sem_filter` / `SemFilter`, text and image                                              |
+| Semantic map        | Done            | `sem_map` / `SemMap`, text and image                                                    |
+| Semantic join       | Done            | `sem_join` / `SemJoin`: `nested` and `classify` strategies; `embedding` not implemented |
+| Projection          | Done            | `Project`                                                                               |
+| Relational filter   | **Partial**     | Only `TableScan(where=...)`; no filter node for intermediate rows                       |
+| Relational join     | **Partial**     | No join node; benchmarks join in a DuckDB view before the scan                          |
+| `GROUP BY`          | **Partial**     | `COUNT(*)` only                                                                         |
+| `ORDER BY`          | Done            | One column; fails on `None` values                                                      |
+| `COUNT`, `LIMIT`    | Done            |                                                                                         |
+| Composable plans    | Done            | Volcano-style nodes                                                                     |
+| Python query API    | **Not started** | No chainable dataset API; each query is a hand-written script                           |
+| Cost/quality policy | **Not started** | One model (`gpt-6-luna`) for everything                                                 |
 
 ## 3. The 9 handout queries (`docs/SemBench Queries.pdf`)
 
-"p2" is `examples/bench/p2.md`; "baseline" is `examples/RESPONSE.md` (2026-12-21/22). At temperature 1
-single runs vary, and most rows are **one run**.
+Means of 3 runs with an empty cache; every run is in
+[results.md](../examples/bench/results.md) [run].
 
-| Query        | Plan                                                                  | Data used                    | Last recorded result [run]                                                                 |
-| ------------ | --------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------ |
-| Movie Q1     | TableScan → SemFilter → Project → Limit(5)                            | **first 20 reviews**         | P 1.00, R 1.00; 20 calls, 1.8s, $0.0006 (p2)                                               |
-| Movie Q3     | TableScan(where) → SemFilter → Count                                  | all 120 `taken_3` reviews    | 7 of 14, relative error 0.50; 120 calls, 7.5s, $0.0031 (p2)                                |
-| E-comm q1    | TableScan → SemFilter → Project                                       | **20-row sample**            | F1 1.00; 20 calls, 1.1s, $0.0007 (p2)                                                      |
-| E-comm q3    | TableScan → SemMap → Project                                          | **20-row sample**            | ARI 1.00 (baseline); 20 calls, 1.2s, $0.0010 (p2, ARI not captured)                        |
-| MMQA q1      | DuckDB view (join + filter) → SemMap → Project                        | full                         | P 1.00, R 1.00; 1 call, 0.9s (p2)                                                          |
-| MMQA q2a     | SemJoin(images, `ap_warrior`), strategy AUTO → classify               | full (100 images)            | **No recorded run of the current plan** (see section 4)                                    |
-| MMQA q7      | SemFilter(Europe) → SemJoin(airlines, images), AUTO → classify        | full (100 rows × 100 images) | P 1.00 in 3 of 4 runs (0.71 once), R 1.00; 200 calls, 26-48s, about $0.02 (p2)             |
-| Animals Q1   | TableScan → SemFilter(image)                                          | full (200 images)            | count 11 of 11, but P 0.73, R 0.73; 200 calls, 148.6s sequential, $0.0163 (baseline)       |
-| Animals Q10  | TableScan → SemFilter → GroupBy → OrderBy → Limit(1)                  | full (200 images)            | **wrong** (`Mombasa/Station_B`); 200 calls, $0.0163 (baseline)                             |
+| Query       | Plan                                                 | Data                  | Quality                          | Calls | Cost (USD) | Time (s) |
+| ----------- | ---------------------------------------------------- | --------------------- | -------------------------------- | ----: | ---------: | -------: |
+| Movie Q1    | TableScan → SemFilter → Project → Limit(5)           | **first 20 reviews**  | P 1.00, R 1.00                   |    20 |    0.00058 |      8.3 |
+| Movie Q3    | TableScan(where) → SemFilter → Count                 | 120 `taken_3` reviews | 7 of 14, relative error 0.50     |   120 |    0.00303 |     65.2 |
+| E-comm q1   | TableScan → SemFilter → Project                      | **20-row sample**     | F1 1.00                          |    20 |    0.00068 |     15.3 |
+| E-comm q3   | TableScan → SemMap → Project                         | **20-row sample**     | ARI 1.00                         |    20 |    0.00094 |      8.3 |
+| MMQA q1     | DuckDB view (join + filter) → SemMap → Project       | full                  | P 1.00, R 1.00                   |     1 |    0.00002 |      7.2 |
+| MMQA q2a    | SemJoin(images, `ap_warrior`), AUTO → classify       | 100 images            | P 0.50, R 1.00                   |   100 |    0.00945 |     59.7 |
+| MMQA q7     | SemFilter(Europe) → SemJoin(airlines, images)        | 100 rows, 100 images  | P 0.94, R 1.00                   |   200 |    0.02035 |    131.5 |
+| Animals Q1  | TableScan → SemFilter(image)                         | 200 images            | P 0.79, R 0.73, rel. error 0.21  |   200 |    0.01579 |    160.7 |
+| Animals Q10 | TableScan → SemFilter → GroupBy → OrderBy → Limit(1) | 200 images            | **wrong station** in 3 of 3 runs |   200 |    0.01576 |    161.2 |
 
-## 4. Join history (the main optimization so far)
+## 4. Join optimization, before and after
 
-| Plan                                                    | Query | Precision    | Recall | Calls | Cost    |
-| ------------------------------------------------------- | ----- | ------------ | ------ | ----- | ------- |
-| `SemFilter` over the cross product (baseline)           | q2a   | 0.23         | 1.00   | 600   | $0.0321 |
-| Single-label `Join` node                                | q2a   | 0.04 to 0.33 | 0.40   | 100   | $0.0059 |
-| `SemJoin` nested with deduplication                     | q2a   | 0.22         | 1.00   | 600   | $0.0315 |
-| `SemJoin` classify (multi-label), stricter condition    | q2a   | not recorded | -      | -     | -       |
-| `SemFilter` over the cross product (baseline)           | q7    | 0.50         | 1.00   | 2500  | $0.1299 |
-| `SemJoin` classify, `LABELS_PER_CALL` 50 or 100         | q7    | 0.71 to 1.00 | 1.00   | 200   | ~$0.02  |
+| Query | Plan                                        | Precision | Recall | Calls | Cost (USD) |
+| ----- | ------------------------------------------- | --------: | -----: | ----: | ---------: |
+| q2a   | `SemFilter` over the cross product          |      0.23 |   1.00 |   600 |     0.0321 |
+| q2a   | single-label `Join` (rejected: lost recall) |      0.33 |   0.40 |   100 |     0.0059 |
+| q2a   | `SemJoin` classify, stricter condition      |      0.50 |   1.00 |   100 |     0.0095 |
+| q7    | `SemFilter` over the cross product          |      0.50 |   1.00 |  2500 |     0.1299 |
+| q7    | `SemJoin` classify                          |      0.94 |   1.00 |   200 |     0.0203 |
 
-Single-label classification lost recall on q2a because one logo can match several track names. The
-current `classify` strategy judges every candidate label separately, so an image can match several.
+The "before" rows are single runs ([history.md](../examples/bench/history.md)). For q2a both the join
+strategy and the wording changed, so the precision gain cannot be credited to one of them.
 
 ## 5. Done, in order
 
@@ -85,10 +81,11 @@ current `classify` strategy judges every candidate label separately, so an image
 
 ### Correctness and results
 
-1. **MMQA q2a is unmeasured** with the current plan.
-2. **Animals Q1/Q10**: the image filter misses 3 images and adds 3, which makes Q10 pick the wrong station.
-3. **Movie Q3** finds only half of the positive reviews. The recorded experiment says reasoning effort is
-   not the cause; the likely cause is the wording "clearly positive" against the gold label.
+1. **MMQA q2a precision is 0.50**: half of the returned pairs are wrong (stable over 3 runs).
+2. **Animals Q1/Q10**: the same three `IMPALA, ZEBRA` images are missed in every run and there are 0 to 6
+   false positives, so Q10 picks the wrong station every time.
+3. **Movie Q3** finds 7 of 14 positive reviews in every run. Reasoning effort is not the cause; the likely
+   cause is the wording "clearly positive" against the gold label.
 4. **Sample-only queries**: Movie Q1, E-comm q1 and q3 do not run on the full tables. The E-comm q1
    sample keeps every gold row, so its precision is optimistic. The testat needs full runs.
 
@@ -113,9 +110,9 @@ current `classify` strategy judges every candidate label separately, so an image
 
 ## 7. Suggested next steps
 
-1. Run q2a with the current plan at least 3 times and record it (costs budget, needs the VPN).
-2. Build the data loader and the chainable Python API; this matters most for the held-out queries.
-3. Run Movie Q1 and both E-comm queries on larger data, estimating cost first.
-4. Add one quality optimization with before/after numbers: a model cascade for Animals, or
-   `sem_score` with a threshold for Movie Q3, tuned on other movies.
-5. Draw the cost-accuracy Pareto plots from repeated runs.
+1. Build the data loader and the chainable Python API; this matters most for the held-out queries.
+2. Run Movie Q1 and both E-comm queries on larger data, estimating cost first.
+3. Improve one weak query with before/after numbers: a model cascade for Animals, or `sem_score` with a
+   threshold for Movie Q3, tuned on other movies.
+4. Separate the two q2a changes (wording, strategy) in an ablation.
+5. Draw the cost-accuracy Pareto plots. Measure latency of all compared variants in the same session.

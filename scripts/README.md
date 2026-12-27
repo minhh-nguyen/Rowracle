@@ -1,22 +1,15 @@
 # Scripts
 
-One-off, runnable utilities that are **not** imported by the package: data
-migrations, index rebuilds, ad-hoc experiments.
+One-off utilities that the package does not import. Benchmark queries are in `benchmark/`; importable
+logic belongs in `src/aidm_semantic_query/`.
 
-Benchmark queries are not here: they live in `benchmark/` at the repository root.
-
-Run them with:
+| Script                    | What it does                                                                            |
+| ------------------------- | --------------------------------------------------------------------------------------- |
+| `tune_labels_per_call.py` | Repeats the q2a or q7 join with several `LABELS_PER_CALL` values; one JSON line per run |
+| `usage.sh`                | Prints the remaining monthly API budget (`sh scripts/usage.sh`)                         |
 
 ```bash
-uv run --env-file .env python scripts/<script>.py
+uv run --env-file .env python -m scripts.tune_labels_per_call --query q7 --sizes 25 100 --output results.jsonl
 ```
 
-Keep importable business logic in `src/aidm_semantic_query/` and make scripts
-thin wrappers around it.
-
-## Scripts
-
-- `tune_labels_per_call.py`: repeats the q2a or q7 join with different `LABELS_PER_CALL` values and writes
-  one JSON line per run. It sends real requests and spends budget. Its q2a wording is older than the one in
-  `benchmark/mmqa_q2a.py`.
-- `usage.sh`: prints the remaining monthly API budget.
+The tuning script sends real requests. Its q2a wording is older than the one in `benchmark/mmqa_q2a.py`.

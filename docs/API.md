@@ -5,7 +5,11 @@
 POST
 /chat/completions
 
+These are notes from the OpenAI documentation. The course proxy differs: its endpoint is
+`/chat_completions`, its models are listed in the [README](../README.md), and it needs a `user` field.
+
 ```json
+{
 "model": "gpt-6.2-astra",
     "messages": [
       {
@@ -17,6 +21,7 @@ POST
         "content": "Hello!"
       }
     ]
+}
 ```
 
 Response example

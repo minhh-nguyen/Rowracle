@@ -1,7 +1,16 @@
-# These are documentations (including slides from the course and some related papers) of this repository
+# Documentation
 
-## Project notes (read in this order to catch up)
+## Project notes (read in this order)
 
-1. [progress.md](progress.md): where the project stands, per-query status, measured numbers, open problems.
-2. [features.md](features.md): what the engine can do (plan nodes, semantic operators, images, benchmark framework, tests).
-3. [edge-cases.md](edge-cases.md): "if this happens, the system does that", with the evidence for each row.
+1. [progress.md](progress.md): status, requirements, open issues, next steps.
+2. [features.md](features.md): plan nodes, semantic operators, images, benchmark framework, tests.
+3. [edge-cases.md](edge-cases.md): "if this happens, the system does that", with evidence.
+
+Measured numbers: [../examples/bench/results.md](../examples/bench/results.md).
+
+## Course material and references
+
+- [part-2-instructions.md](part-2-instructions.md) (also PDF): the assignment.
+- `SemBench Queries.pdf`: the 9 required queries.
+- `Supporting Our AI Overlords ...`: a paper on data systems for agents.
+- [API.md](API.md): notes on the chat completions request and response format.
