@@ -19,22 +19,22 @@ The interface is Python: the `Dataset` class (section 2.1); there is no separate
 
 ## 2. Plan nodes (`plan/node.py`)
 
-| Node                                                                     | What it does                                                                                | Notes                                                                                                                                                                |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TableScan(connection, table, columns, where="")`                        | `SELECT columns FROM "table" [WHERE ...]` on DuckDB, returns one dict per row               | `where` is **predicate pushdown**: relational filtering in SQL, before the LLM is called. The `where` string is concatenated straight into the SQL (see edge-cases). |
-| `SemFilter(instruction, child, client)`                                  | Keeps the rows for which the LLM answers True                                               | Parallel (sliding window of 20), see section 3. 1 request per row (plus retries on malformed answers).                                                               |
-| `SemMap(instruction, child, client, output_columns)`                     | Adds new columns from the LLM's JSON answer                                                 | Parallel (sliding window of 20), see section 3. 1 request per row (plus retries). Returns the enriched row.                                                          |
-| `SemJoin(left_node, right_node, condition, client, strategy=AUTO)`       | Yields `{**left, **right}` for every pair that satisfies the condition                      | **Blocking**. Calls `sem_join`, section 4. Column names must differ between the two sides.                                                                           |
-| `Join(instruction, classified_child, label_child, label_column, client)` | Older single-label join: one label per row of `classified_child`                            | **Blocking**. Uses `sem_classify`. No benchmark uses it any more.                                                                                                    |
-| `Project(columns, child)`                                                | Keeps only the given columns                                                                |                                                                                                                                                                      |
-| `Limit(num_rows, child)`                                                 | Takes at most `num_rows` rows, using `itertools.islice`                                     | Stops pulling rows from `child` after enough rows.                                                                                                                   |
-| `Count(child, output_column="count")`                                    | Counts rows, returns 1 row                                                                  | **Blocking**: must read all of `child` before returning.                                                                                                             |
-| `GroupBy(group_columns, child, row_count_column="row_count")`            | Groups rows by `group_columns` and yields one row per group with its row count (`COUNT(*)`) | **Blocking**: uses `collections.Counter`.                                                                                                                            |
-| `OrderBy(sort_column, child, descending=False)`                          | Sorts all rows of `child` by `sort_column`                                                  | **Blocking**: Python `sorted()` (stable: ties keep input order).                                                                                                     |
+| Node                                                                             | What it does                                                                                | Notes                                                                                                                                                                |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TableScan(connection, table, columns, where="")`                                | `SELECT columns FROM "table" [WHERE ...]` on DuckDB, returns one dict per row               | `where` is **predicate pushdown**: relational filtering in SQL, before the LLM is called. The `where` string is concatenated straight into the SQL (see edge-cases). |
+| `SemFilter(instruction, child, client)`                                          | Keeps the rows for which the LLM answers True                                               | Parallel (sliding window of 20), see section 3. 1 request per row (plus retries on malformed answers).                                                               |
+| `SemMap(instruction, child, client, output_columns)`                             | Adds new columns from the LLM's JSON answer                                                 | Parallel (sliding window of 20), see section 3. 1 request per row (plus retries). Returns the enriched row.                                                          |
+| `SemJoin(left_node, right_node, condition, client, strategy=AUTO, verify=True)`   | Yields `{**left, **right}` for every pair that satisfies the condition                      | **Blocking**. Calls `sem_join`, section 4. Column names must differ between the two sides.                                                                           |
+| `Join(left_node, right_node, left_on, right_on)`                                 | Relational equi-join: yields `{**left, **right}` where `left[left_on] == right[right_on]`   | Hash join, no LLM call, section 2.2. Blocks on the right side only; streams the left side.                                                                           |
+| `Project(columns, child)`                                                        | Keeps only the given columns                                                                |                                                                                                                                                                      |
+| `Limit(num_rows, child)`                                                         | Takes at most `num_rows` rows, using `itertools.islice`                                     | Stops pulling rows from `child` after enough rows.                                                                                                                   |
+| `Count(child, output_column="count")`                                            | Counts rows, returns 1 row                                                                  | **Blocking**: must read all of `child` before returning.                                                                                                             |
+| `GroupBy(group_columns, child, row_count_column="row_count")`                    | Groups rows by `group_columns` and yields one row per group with its row count (`COUNT(*)`) | **Blocking**: uses `collections.Counter`.                                                                                                                            |
+| `OrderBy(sort_column, child, descending=False)`                                  | Sorts all rows of `child` by `sort_column`                                                  | **Blocking**: Python `sorted()` (stable: ties keep input order).                                                                                                     |
 
 `sem_score` is an empty stub, and the `embedding` join strategy is not implemented.
 
-### 2.1 `Dataset` (`data/dataset.py`)
+### 2.1 `Dataset` (`api/dataset.py`)
 
 A frozen dataclass holding a plan node, the client and the output column names. Every method wraps the
 node and returns a new `Dataset`, so nothing runs until `execute()` (lazy evaluation).
@@ -49,19 +49,47 @@ result: pd.DataFrame = (
 )
 ```
 
-- Methods: `from_frame`, `where`, `sem_filter`, `sem_map`, `sem_join`, `project`, `limit`, `count`,
+- Methods: `from_frame`, `where`, `sem_filter`, `sem_map`, `sem_join`, `join`, `project`, `limit`, `count`,
   `group_by`, `order_by`, `execute`.
+- `sem_join(join_data, join_prompt, verify=True)` is the semantic join; `join(other, left_on, right_on)`
+  is the relational one.
 - `where` adds SQL to the `TableScan`, so it must come before every other operator.
 - Column names in instructions, join prompts and relational arguments are checked while the plan is
   built, so a typo costs no request. `where` conditions are only checked by DuckDB on `execute()`.
 - An empty result keeps its column names.
 - Limits: input is a DataFrame only (no file loader); no cost/quality policy.
 
+### 2.2 Relational join (`Join`, `Dataset.join`)
+
+An inner equi-join, run as a **hash join**: read the right side once into a dictionary `key -> rows`
+(build), then stream the left side and look each key up (probe).
+
+```python
+roles.where("Role = 'Bob Whitewood'")
+.join(texts, left_on="Title", right_on="title")
+.sem_map("Extract the director name from the following movie description: {text}",
+         {"director": "name of the director"})
+.project("director")
+.execute()
+```
+
+(This is `benchmark/mmqa_q1_reljoin.py`.)
+
+- Cost grows with left rows + right rows, not with their product, and each side is read once, so a
+  semantic sub-plan under a join is never re-run.
+- Output follows the order of the left side. Because the left side streams, a `Limit` above the join can
+  stop early; the right side is always read in full, so put the smaller input on the right.
+- A missing key (`None`, `NaN`) matches nothing, as in SQL.
+- `Dataset.join` rejects an unknown key, and a column name that both sides have (unless it is the key,
+  `left_on == right_on`, which is then kept once), while the plan is built.
+- Not supported: outer joins, several key columns, non-equality conditions. `where()` only applies to a
+  scan, so filter each side before joining.
+
 ### Vocabulary
 
 - **Predicate pushdown**: push the filter condition down to the lowest possible layer (SQL) so the LLM only processes the remaining rows.
 - **Early stopping**: stop calling the LLM as soon as the node above (for example `Limit`) has enough data.
-- **Blocking node**: a node that must read all of its input before returning the first result (`SemJoin`, `Join`, `Count`, `GroupBy`, `OrderBy`).
+- **Blocking node**: a node that must read all of its input before returning the first result (`SemJoin`, `Count`, `GroupBy`, `OrderBy`; `Join` blocks on its right input only).
 
 ## 3. Parallel `SemFilter` and `SemMap` (sliding window)
 
@@ -118,17 +146,53 @@ Columns are mentioned in curly braces:
 - Asks for `{"label": ...}` through `complete_json`; matching ignores case and outer spaces.
 - Up to 20 requests at once; input order and index are preserved.
 
-### `sem_join(left_df, right_df, condition, client, strategy=AUTO)`
+### `sem_join(left_df, right_df, condition, client, strategy=AUTO, verify=True)`
 
 - The condition must name at least one column of each side; column names must not be shared.
 - **Deduplication**: only the distinct values of the columns named in the condition are judged, then the
   answers are merged back onto all original rows.
 - `nested`: one True/False request per distinct (left, right) pair, through `sem_filter`.
 - `classify`: one side is a single text column (the labels) and the other holds images. Each distinct
-  image is asked once, with up to `LABELS_PER_CALL = 100` candidate labels, and answers true or false
-  for **each** candidate, so an image can match several labels or none. Longer lists are split.
+  image is asked once, with up to `LABELS_PER_CALL = 50` candidate labels, and answers true or false
+  for **each** candidate, so an image can match several labels or none. Longer lists are split. The value
+  50 is a guess; other values have not been compared in this version.
 - `AUTO` picks `classify` when it is possible and needs fewer requests, otherwise `nested`.
+- `verify=True` (default): every pair that `classify` returned is asked again on its own with `sem_filter` and the
+  same condition. It can only remove pairs. It does nothing for `nested`, which already asks per pair.
+  It costs one call per matched pair: cheap when few pairs match, up to about double when most items
+  match something. `verify=False` turns it off.
 - `embedding` raises `NotImplementedError`.
+
+### Local image prefilter for joins (SigLIP, `sem_ops/prefilter.py`)
+
+**SigLIP** (`google/siglip-base-patch16-224`) is a model that scores how well a text and an image fit
+together. It runs on the local machine, so ranking costs no API money. Before the LLM sees anything,
+`sem_join` ranks all images against each label and keeps the union of the best **K = 5** per label. All
+other images are dropped.
+
+```text
+labels × images  →  SigLIP: top 5 images per label  →  classify (LLM)  →  verify (LLM)
+```
+
+- **Automatic, with no parameter.** It is used when the condition has exactly one text column on one side
+  and one image column (`{col:image}`) on the other; text joins never load the model. It is applied before
+  the strategy is chosen, so it also shrinks a forced `nested` join.
+- **Optional dependency**: `uv sync --extra siglip` (torch, transformers, sentencepiece, protobuf,
+  pillow). A plain `uv sync` removes them again. If the model cannot be loaded (`ImportError`,
+  `OSError`), a warning is logged and the join runs without the prefilter.
+- The model is loaded once per process. The first run downloads it from Hugging Face; after that,
+  `export HF_HUB_OFFLINE=1` stops it from contacting the hub.
+- Transparent images are placed on white first, so that dark logos stay visible.
+- **SigLIP sees the label value, not the condition.** For `"... the logo of the airline {Airlines}"` it
+  compares each image with the airline name only. This assumes the condition means "the image shows the
+  label". For a negation ("does **not** show") or a property unrelated to the label's appearance, it can
+  drop the true matches.
+- **At most K images per label are sure to survive.** A label that truly matches more than K images can
+  lose some (an image can still be kept through another label).
+- Text is truncated to the model's limit of 64 tokens.
+- Only joins use it; `sem_filter` and `sem_map` do not.
+
+Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
 
 ## 5. Image support (image modality)
 
@@ -152,10 +216,12 @@ Columns are mentioned in curly braces:
 - `stats` is updated under a `threading.Lock`, because `SemFilter` calls from several threads.
 - The cache is handled by the course helper `execute_chat_completions_request`; the key is the SHA-256 of the request JSON, stored in
   `src/aidm_semantic_query/utils/openai_cache/`. A cached response still carries `usage`, so a re-run reports the same cost.
+- A dropped connection or a timeout is retried (3 attempts in total, waiting 1 s and 2 s); an HTTP error
+  is not.
 - **Reasoning effort is chosen by text length** (images not counted): under 100 characters `none`, under 1000 `low`, otherwise `medium`.
 - Proxy-specific parameters: `max_completion_tokens` (not `max_tokens`), `temperature = 1`, `reasoning_effort`.
 - Empty `content` (`None`, for example when tokens run out) → returns an empty string.
-- `config.yaml`: `model: gpt-6-luna`, `temperature: 1`, `max_tokens: 1024`, `cache: true`, `debug: false`.
+- `config.yaml`: `model: gpt-6-luna`, `temperature: 1`, `max_tokens: 4096`, `cache: true`, `debug: false`.
   `cache: false` is not supported and raises `NotImplementedError`.
 - `setup_logging(config)` turns on DEBUG logging when `debug: true`.
 
@@ -163,8 +229,9 @@ Columns are mentioned in curly braces:
 
 - `QueryBenchmark` is the base class following the **template method** pattern: `run()` fixes the order (read config, create client, `load_data`,
   timed `run_plan`, `evaluate`, `report`), and subclasses write only the query-specific steps.
-- Nine files in `benchmark/` (`movie_q1`, `movie_q3`, `ecomm_q1`, `ecomm_q3`, `mmqa_q1`, `mmqa_q2a`, `mmqa_q7`,
-  `animals_q1`, `animals_q10`). All nine have working plans and call the real API.
+- `benchmark/` has one file per handout query (`movie_q1`, `movie_q3`, `ecomm_q1`, `ecomm_q3`, `mmqa_q1`,
+  `mmqa_q2a`, `mmqa_q7`, `animals_q1`, `animals_q10`), plus `mmqa_q1_reljoin`, which is MMQA q1 written with
+  `Dataset.join` instead of a DuckDB view. All call the real API.
 - Shared scoring functions: `relative_error` (for COUNT), `precision_recall` (for filter/list), `connect_with_tables`.
 - `QueryBenchmark.print_footer()` always prints `time=...s` followed by `client.stats` (the old `show_time` toggle was removed).
   A run answered from the API cache prints a time near zero, which is not a speed measurement.
@@ -172,29 +239,36 @@ Columns are mentioned in curly braces:
   Animals Q10 is scored all-or-nothing (exact match against tied gold top stations); filter/list queries use precision, recall, F1; E-Commerce q3 uses the adjusted rand index.
 - Animals Q1 also writes `logs/animals_q1_mismatches.csv` (each wrong image, with the error type `false_positive` or `false_negative`);
   the `logs/` directory is already in `.gitignore`.
+- Every run uses a new, empty API cache (`USE_CACHE=1` reads the project cache instead) and appends one row
+  to `benchmark/csv/<name>.csv`; `RUN_LABEL` tags the row and `variant` separates plans of one query.
 - How to run one query (needs VPN and `.env`): `uv run --env-file .env python -m benchmark.movie_q1`.
 
 ## 8. Test suite (offline, no API cost)
 
-`uv run python -m pytest` → **189 tests pass** (17 files). Test groups:
+`uv run python -m pytest` → **222 tests pass** (20 files, run with the `siglip` extra installed). Without
+the extra, `test_prefilter.py` is skipped, as in CI. Test groups:
 
-| File                                              | Count | Checks                                                         |
-| ------------------------------------------------- | ----: | -------------------------------------------------------------- |
-| `test_dataset.py`                                 |    45 | `Dataset` methods, column names, errors before any call |
-| `test_filter_tablescan.py`                        |     6 | scan with `where`, filtering, count, early stop, named columns |
-| `test_parallel_filter.py`                         |     2 | output order, one call per row                                 |
-| `test_sem_filter_retry.py`                        |    13 | True/False parsing, retries, dropping a row with a warning     |
-| `test_sem_map.py`                                 |    20 | columns, JSON parsing, retries, `Limit`, images                |
-| `test_complete_json_retry.py`                     |     6 | retry conversation and cache keys                              |
-| `test_sem_classify.py`                            |    35 | label matching, retries, `None`, empty input, images           |
-| `test_join.py`                                    |    10 | single-label `Join` node                                       |
-| `test_sem_join.py`                                |    11 | nested `SemJoin`, empty sides, shared column names, strategies |
-| `test_sem_join_classify.py`                       |    10 | classify strategy, several labels per image, long label lists  |
-| `test_groupby_orderby.py`                         |     6 | `GroupBy`, `OrderBy`, the Q10 relational chain                 |
-| `test_image_columns.py`                           |    10 | image markers and errors                                       |
-| `test_check_image_columns.py`                     |     5 | validation before any call                                     |
-| `test_encode_image.py`, `test_image_downscale.py` |     6 | JPEG data URL and downscaling                                  |
-| `test_claim_text.py`                              |     1 | image column names stay out of the prompt                      |
-| `test_benchmark.py`                               |     3 | step order, printed time, scoring functions                    |
+| File                                              | Count | Checks                                                            |
+| ------------------------------------------------- | ----: | ----------------------------------------------------------------- |
+| `test_dataset.py`                                 |    45 | `Dataset` methods, column names, errors before any call           |
+| `test_sem_classify.py`                            |    35 | label matching, retries, `None`, empty input, images              |
+| `test_sem_map.py`                                 |    20 | columns, JSON parsing, retries, `Limit`, images                   |
+| `test_sem_join_classify.py`                       |    15 | classify strategy, several labels per image, long lists, `verify` |
+| `test_join.py`                                    |    13 | relational `Join` and `Dataset.join`                              |
+| `test_sem_filter_retry.py`                        |    13 | True/False parsing, retries, dropping a row with a warning        |
+| `test_sem_join.py`                                |    11 | nested `SemJoin`, empty sides, shared column names, strategies    |
+| `test_image_columns.py`                           |    10 | image markers and errors                                          |
+| `test_sem_join_prefilter.py`                      |     9 | prefilter inside the join, with a fake prefilter                  |
+| `test_benchmark.py`                               |     7 | step order, printed time, scoring functions, run records          |
+| `test_client_retry.py`                            |     7 | retry on connection errors                                        |
+| `test_complete_json_retry.py`                     |     6 | retry conversation and cache keys                                 |
+| `test_filter_tablescan.py`                        |     6 | scan with `where`, filtering, count, early stop, named columns    |
+| `test_groupby_orderby.py`                         |     6 | `GroupBy`, `OrderBy`, the Q10 relational chain                    |
+| `test_encode_image.py`, `test_image_downscale.py` |     6 | JPEG data URL and downscaling                                     |
+| `test_check_image_columns.py`                     |     5 | validation before any call                                        |
+| `test_prefilter.py`                               |     5 | SigLIP ranking logic with a fake model                            |
+| `test_parallel_filter.py`                         |     2 | output order, one call per row                                    |
+| `test_claim_text.py`                              |     1 | image column names stay out of the prompt                         |
 
 `FakeClient` (`tests/client/fake_client.py`) records every request and stands in for the real API.
+`conftest.py` turns the prefilter off in all tests, so no test loads the real model.

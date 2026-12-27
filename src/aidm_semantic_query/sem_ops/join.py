@@ -159,7 +159,7 @@ def sem_join(
     condition: str,
     client: LLMClient,
     strategy: JoinStrategy = JoinStrategy.AUTO,
-    verify: bool = False,
+    verify: bool = True,
 ) -> pd.DataFrame:
     """Return every pair of rows (left, right) for which ``condition`` holds."""
     strategy = JoinStrategy(strategy)  # also accepts "classify"; rejects typos
