@@ -20,9 +20,7 @@ from aidm_semantic_query.api.dataset import Dataset
 from aidm_semantic_query.benchmark import QueryBenchmark, precision_recall
 from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.sem_ops import ImagePrefilter
 from aidm_semantic_query.sem_ops.common import IMAGE_SUFFIXES
-from aidm_semantic_query.sem_ops.prefilter import SiglipPrefilter
 
 DATA: Path = PROJECT_ROOT / "SemBench/files/mmqa/data/sf_100"
 TAMPA_AIRPORT: Path = DATA / "tampa_international_airport.csv"
@@ -32,7 +30,6 @@ GROUND_TRUTH: Path = PROJECT_ROOT / "SemBench/files/mmqa/query/natural_language/
 def run_q7(
     airport_df: pd.DataFrame,
     client: LLMClient,
-    prefilter: ImagePrefilter | None = None,
 ) -> pd.DataFrame:
     """Plan: SemJoin(airline, image) -> Project(Airlines, uri).
 
@@ -58,7 +55,6 @@ def run_q7(
             join_prompt="Determine if the image shows the logo of the airline. "
             "Airline: {Airlines}, Image: {uri:image}",
             verify=True,
-            prefilter=prefilter,
         )
         .project("Airlines", "uri")
         .execute()
@@ -79,10 +75,7 @@ def evaluate(result: pd.DataFrame) -> tuple[float, float]:
 
 class MmqaQ7Benchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
     name = "mmqa_q7"
-    variant = "siglip_k5"
-
-    def __init__(self) -> None:
-        self.prefilter: SiglipPrefilter = SiglipPrefilter(top_k=5)
+    variant = "siglip_auto_no_europe"
 
     def scores(self, metrics: tuple[float, float]) -> dict[str, float]:
         precision, recall = metrics
@@ -92,7 +85,7 @@ class MmqaQ7Benchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
         return pd.read_csv(TAMPA_AIRPORT)
 
     def run_plan(self, data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
-        return run_q7(data, client, self.prefilter)
+        return run_q7(data, client)
 
     def evaluate(self, result: pd.DataFrame, data: pd.DataFrame) -> tuple[float, float]:
         return evaluate(result)

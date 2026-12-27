@@ -7,6 +7,7 @@ import pytest
 
 from aidm_semantic_query.api.dataset import Dataset
 from aidm_semantic_query.plan.node import SemJoin
+from aidm_semantic_query.sem_ops import join as join_module
 from aidm_semantic_query.sem_ops.join import JoinStrategy, sem_join
 from tests.client.fake_client import FakeClient
 from tests.test_sem_join_classify import (
@@ -17,6 +18,10 @@ from tests.test_sem_join_classify import (
     make_images,
     pairs,
 )
+
+
+#: Taken at import time, before the autouse fixture replaces it.
+REAL_LOAD = join_module._load_prefilter
 
 
 class FakePrefilter:
@@ -31,18 +36,21 @@ class FakePrefilter:
         return self.kept
 
 
-def test_only_kept_images_reach_the_llm(tmp_path: Path) -> None:
+def use_as_auto(monkeypatch: pytest.MonkeyPatch, prefilter: FakePrefilter) -> None:
+    monkeypatch.setattr(join_module, "_load_prefilter", lambda: prefilter)
+
+
+def test_only_kept_images_reach_the_llm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     images: list[str] = make_images(tmp_path, 3)
     # The LLM would also match images[2], but the prefilter drops it.
     client: LogoClient = make_client({images[0]: ["Delta"], images[2]: ["Saudia"]})
     prefilter: FakePrefilter = FakePrefilter({images[0]})
+    use_as_auto(monkeypatch, prefilter)
 
     result: pd.DataFrame = sem_join(
-        airlines("Delta", "Saudia"),
-        pd.DataFrame({"uri": images}),
-        CONDITION,
-        client,
-        prefilter=prefilter,
+        airlines("Delta", "Saudia"), pd.DataFrame({"uri": images}), CONDITION, client
     )
 
     assert pairs(result) == [("Delta", "logo_0.png")]
@@ -51,24 +59,21 @@ def test_only_kept_images_reach_the_llm(tmp_path: Path) -> None:
     assert prefilter.seen == [(["Delta", "Saudia"], images)]
 
 
-def test_dataset_passes_the_prefilter_down_to_the_join(tmp_path: Path) -> None:
+def test_a_dataset_join_is_prefiltered_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     images: list[str] = make_images(tmp_path, 3)
     client: LogoClient = make_client({images[1]: ["Delta"], images[2]: ["Delta"]})
-    prefilter: FakePrefilter = FakePrefilter({images[1]})
+    use_as_auto(monkeypatch, FakePrefilter({images[1]}))
 
     result: pd.DataFrame = (
         Dataset.from_frame(airlines("Delta", "Saudia"), client)
-        .sem_join(
-            Dataset.from_frame(pd.DataFrame({"uri": images}), client),
-            CONDITION,
-            prefilter=prefilter,
-        )
+        .sem_join(Dataset.from_frame(pd.DataFrame({"uri": images}), client), CONDITION)
         .execute()
     )
 
     assert pairs(result) == [("Delta", "logo_1.png")]
     assert client.stats.calls == 1
-    assert len(prefilter.seen) == 1
 
 
 def test_sem_join_node_does_not_verify_by_default() -> None:
@@ -77,13 +82,13 @@ def test_sem_join_node_does_not_verify_by_default() -> None:
     )
 
     assert node.verify is False
-    assert node.prefilter is None
 
 
 @pytest.mark.parametrize("strategy", list(JoinStrategy)[:3])  # auto, nested, classify
 def test_keeping_no_image_costs_no_request(
-    tmp_path: Path, strategy: JoinStrategy
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, strategy: JoinStrategy
 ) -> None:
+    use_as_auto(monkeypatch, FakePrefilter(set()))
     images: list[str] = make_images(tmp_path, 2)
     client: FakeClient = FakeClient()
 
@@ -94,25 +99,40 @@ def test_keeping_no_image_costs_no_request(
         client,
         strategy=strategy,
         verify=True,
-        prefilter=FakePrefilter(set()),
-    )
+        )
 
     assert result.empty
     assert result.columns.tolist() == ["Airline", "code", "uri"]
     assert client.stats.calls == 0
 
 
-def test_prefilter_on_a_text_join_raises_before_any_request() -> None:
-    client: FakeClient = FakeClient()
-    cities: pd.DataFrame = pd.DataFrame({"city": ["Berlin"]})
+def test_auto_does_not_load_the_model_for_a_text_join(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail() -> None:
+        raise AssertionError("a text join must not load SigLIP")
 
-    with pytest.raises(ValueError):
-        sem_join(
-            airlines("Delta"),
-            cities,
-            "{Airline} flies to {city}",
-            client,
-            prefilter=FakePrefilter(set()),
-        )
+    monkeypatch.setattr(join_module, "_load_prefilter", fail)
+    client: FakeClient = FakeClient(answer="True")
 
-    assert client.stats.calls == 0
+    result: pd.DataFrame = sem_join(
+        airlines("Delta"),
+        pd.DataFrame({"city": ["Berlin"]}),
+        "{Airline} flies to {city}",
+        client,
+    )
+
+    assert len(result) == 1
+
+
+@pytest.mark.parametrize("error", [ImportError("no torch"), OSError("no weights")])
+def test_a_model_that_cannot_load_means_no_prefilter(
+    monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    def fail() -> None:
+        raise error
+
+    monkeypatch.setattr(join_module, "SiglipPrefilter", fail)
+
+    # __wrapped__ skips the cache, so no result leaks into another test.
+    assert REAL_LOAD.__wrapped__() is None

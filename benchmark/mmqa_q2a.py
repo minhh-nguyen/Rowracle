@@ -19,7 +19,6 @@ from aidm_semantic_query.api.dataset import Dataset
 from aidm_semantic_query.benchmark import QueryBenchmark, precision_recall
 from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.sem_ops import prefilter
 
 #: SemBench's MMQA scale factor is the number of images (sf_100 = 100 images).
 #: The course says to start small to manage cost. The largest folder the generator
@@ -36,7 +35,6 @@ GROUND_TRUTH = Path(
 def run_q2a(
     ap_warrior_df: pd.DataFrame,
     client: LLMClient,
-    prefilter: prefilter.ImagePrefilter | None = None,
 ) -> pd.DataFrame:
     image_dir = DATA / "images"
     image_blob: list[dict[str, str | int]] = []
@@ -55,7 +53,6 @@ def run_q2a(
             + "Determine if the image shows the logo of the racetrack. "
             + "Racetrack: {Track}, Image: {uri:image}",
             verify=True,
-            prefilter=prefilter,
         )
         .project("ID", "uri")
         .execute()
@@ -80,10 +77,7 @@ def evaluate(result: pd.DataFrame) -> tuple[float, float]:
 
 class MmqaQ2aBenchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
     name = "mmqa_q2a"
-    variant = "siglip_k5"
-
-    def __init__(self):
-        self.prefilter: prefilter.SiglipPrefilter = prefilter.SiglipPrefilter(top_k=5)
+    variant = "siglip_auto"
 
     def scores(self, metrics: tuple[float, float]) -> dict[str, float]:
         precision, recall = metrics
@@ -98,7 +92,7 @@ class MmqaQ2aBenchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
         return pd.read_csv(AP_WARRIOR)
 
     def run_plan(self, data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
-        return run_q2a(data, client, self.prefilter)
+        return run_q2a(data, client)
 
     def evaluate(self, result: pd.DataFrame, data: pd.DataFrame) -> tuple[float, float]:
         return evaluate(result)

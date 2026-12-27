@@ -9,6 +9,8 @@ Two physical strategies answer the same condition:
 AUTO picks the strategy that needs fewer requests.
 """
 
+import functools
+import logging
 import math
 from collections.abc import Hashable
 from concurrent.futures import ThreadPoolExecutor
@@ -26,7 +28,7 @@ from aidm_semantic_query.sem_ops.common import (
     parse_bool_answer,
 )
 from aidm_semantic_query.sem_ops.filter import sem_filter
-from aidm_semantic_query.sem_ops.prefilter import ImagePrefilter
+from aidm_semantic_query.sem_ops.prefilter import ImagePrefilter, SiglipPrefilter
 
 
 class JoinStrategy(Enum):
@@ -70,6 +72,21 @@ def _classify_sides(
         ):
             return label_cols[0], item_cols
     return None
+
+
+logger: logging.Logger = logging.getLogger(__name__)
+
+
+@functools.cache
+def _load_prefilter() -> ImagePrefilter | None:
+    """Load SigLIP once per process; None if it cannot be loaded."""
+    try:
+        return SiglipPrefilter()
+    except (ImportError, OSError) as error:
+        # OSError: the weights are not downloaded and the hub cannot be reached.
+        # The prefilter only saves requests, so the join must still run.
+        logger.warning("SigLIP unavailable, joining without prefilter: %s", error)
+        return None
 
 
 def _sem_join_classify(
@@ -143,7 +160,6 @@ def sem_join(
     client: LLMClient,
     strategy: JoinStrategy = JoinStrategy.AUTO,
     verify: bool = False,
-    prefilter: ImagePrefilter | None = None,
 ) -> pd.DataFrame:
     """Return every pair of rows (left, right) for which ``condition`` holds."""
     strategy = JoinStrategy(strategy)  # also accepts "classify"; rejects typos
@@ -176,23 +192,28 @@ def sem_join(
     sides: tuple[str, list[str]] | None = _classify_sides(
         left_cols, right_cols, image_columns
     )
-    if prefilter is not None:
-        if sides is None:
-            raise ValueError("sides is none")
-        label_column, item_columns = sides
-        found_columns: list[str] = [c for c in item_columns if c in image_columns]
-        if len(found_columns) > 1:
-            raise ValueError("There are two or more image columns")
-        image_column: str = found_columns[0]
+    found_image_columns: list[str] = (
+        [c for c in sides[1] if c in image_columns] if sides is not None else []
+    )
+    # Only a join of one text column with one image column is prefiltered: SigLIP
+    # ranks images against names, so it has nothing to do on a text join.
+    prefilter: ImagePrefilter | None = (
+        _load_prefilter() if len(found_image_columns) == 1 else None
+    )
+
+    if sides is not None and prefilter is not None:
+        label_column: str = sides[0]
+        image_column: str = found_image_columns[0]
+
         labels: list[str] = (
             unique_pairs[label_column].dropna().astype(str).drop_duplicates().tolist()
         )
         paths: list[str] = (
             unique_pairs[image_column].dropna().drop_duplicates().tolist()
         )
-        kept_cols: set[str] = prefilter.keep(labels, paths)
+        kept_paths: set[str] = prefilter.keep(labels, paths)
         unique_pairs = unique_pairs.loc[
-            unique_pairs[image_column].isin(list(kept_cols))
+            unique_pairs[image_column].isin(list(kept_paths))
         ]
 
     if strategy == JoinStrategy.CLASSIFY and sides is None:
