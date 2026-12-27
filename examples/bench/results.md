@@ -168,6 +168,52 @@ a run the three policies share one empty cache, so they start from the same `lun
 - `RECALL` adds 1 to 2 true rows for 6.4 times the cost, since `luna` rejects about 113 of 120 rows.
 - Latency was not measured (cached first-stage answers).
 
+## Movie Q3: rating 1 to 5 instead of True / False (2026-12-27)
+
+`luna` rates every review from 1 (clearly not) to 5 (clearly yes) for the claim "The movie review is
+positive", so "clearly" becomes a threshold. The split of the instruction was done by hand. The plan was
+chosen on `joker_2019` and `star_wars_the_rise_of_skywalker` (94 reviews, one run) by the rule fixed
+beforehand: highest recall with precision at least 0.9. Then 3 runs on `taken_3`, empty caches.
+
+| Plan | Predicted | Precision | Recall | F1 | Rel. error | Cost (USD) |
+|---|---|---|---|---|---|---|
+| `luna`, `clearly_positive` (same session) | 7, 9, 7 | 0.96 | 0.52 | 0.68 | 0.45 | 0.0030 |
+| Rating = 5 | 7, 6, 7 | 0.86 | 0.40 | 0.55 | 0.52 | 0.0035 |
+| Rating >= 4 (**chosen on dev**) | 13, 12, 16 | 0.74 | 0.71 | 0.73 | 0.12 | 0.0035 |
+| Rating 5, `terra` re-checks the 4s | 12, 11, 13 | 0.84 | 0.71 | 0.77 | 0.14 | 0.0054 |
+
+Dev results: rating = 5 had precision 1.00 and recall 0.55, rating >= 4 had 1.00 and 0.88, the `terra`
+re-check 1.00 and 0.86.
+
+- The precision floor did not transfer: the chosen plan had 1.00 on dev and 0.74 on `taken_3`. A likely
+  cause (not tested) is the class balance: 60% of the dev reviews are positive against 12% of `taken_3`,
+  so the same false positive rate costs far more precision there.
+- The chosen plan has the lowest count error of these plans at about the cost of the plain filter. False
+  positives and misses offset each other in that number.
+- Against the hand-written cascade (P 0.91, R 0.71, F1 0.80, rel. error 0.21, $0.0102), the `terra`
+  re-check costs half as much, with lower precision.
+- Rating took 44 to 50 s per run for 120 reviews. One query only; a one-off script.
+
+## Animals Q1: rating 1 to 5 with a `terra` re-check (2026-12-27)
+
+Same rating prompt as on Movie Q3, unchanged. The main plan (rating 5, `terra` re-checks the 4s) was fixed
+before the run. 3 runs, empty caches, 200 images, gold count 11. Means:
+
+| Plan                              | Predicted  | Precision | Recall |   F1 | Rel. error | Cost (USD) |
+| --------------------------------- | ---------- | --------: | -----: | ---: | ---------: | ---------: |
+| `luna`, True / False (same run)   | 9, 11, 9   |      0.84 |   0.73 | 0.78 |       0.12 |     0.0157 |
+| Rating = 5                        | 8, 8, 8    |      1.00 |   0.73 | 0.84 |       0.27 |     0.0179 |
+| Rating >= 4                       | 11, 12, 13 |      0.67 |   0.73 | 0.70 |       0.09 |     0.0179 |
+| Rating 5, `terra` re-checks the 4s (**main**) | 8, 9, 10 | 0.90 | 0.73 | 0.80 | 0.18 | 0.0210 |
+
+- The main plan does not transfer well: F1 rises by about one image, the count error is worse than the plain
+  filter, and it costs 34% more.
+- No true zebra was rated 4 (rating >= 4 has the same recall as rating = 5), so every image `terra` accepted
+  was a false positive.
+- Every plan misses the same number of zebras (recall 0.73); see [animals-misses.md](animals-misses.md).
+- Rating = 5 had precision 1.00 in all 3 runs here, but lost precision and recall on Movie Q3 (0.86, 0.40).
+  No single threshold was good on both queries.
+
 ## Generic stance cascade: not worth it (2026-12-27)
 
 Same instruction as the benchmark, plus one generic sentence in the system prompt: `lenient` ("Answer
