@@ -7,7 +7,7 @@ Volcano model: Scan -> Filter -> Project -> Limit
 """
 
 import itertools
-from collections import Counter, defaultdict, deque
+from collections import Counter, deque
 from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
@@ -19,11 +19,11 @@ import pandas as pd
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.sem_ops import (
     JoinStrategy,
-    sem_classify,
     sem_filter,
     sem_join,
     sem_map,
 )
+from aidm_semantic_query.sem_ops.prefilter import ImagePrefilter
 
 Row = dict[str, Any]
 
@@ -114,37 +114,6 @@ class SemMap:
                 yield pending.popleft().result()
 
 
-# @dataclass
-# class Join:
-#     instruction: str  # e.g., "Which racetrack? {uri:image}"
-#     classified_child: Node
-#     label_child: Node
-#     label_column: str  # e.g., "Track"
-#     client: LLMClient
-
-#     def __iter__(self) -> Iterator[Row]:
-#         label_rows: list[Row] = list(self.label_child)
-#         image_rows: list[Row] = list(self.classified_child)
-
-#         if not label_rows or not image_rows:
-#             return  # nothing can match, so spend no request
-
-#         # Build side: one pass over label_rows, grouped by label.
-#         rows_by_label: dict[str, list[Row]] = defaultdict(list)
-#         for label_row in label_rows:
-#             rows_by_label[label_row[self.label_column]].append(label_row)
-
-#         labels: list[str] = list(rows_by_label)  #  distinct labels, in first-seen order
-
-#         df: pd.DataFrame = pd.DataFrame(image_rows)
-#         classified_df: pd.DataFrame = sem_classify(
-#             df, self.instruction, labels, self.client
-#         )
-#         for row in classified_df.to_dict(orient="records"):
-#             for label_row in rows_by_label.get(row["label"], []):
-#                 yield {**row, **label_row}
-
-
 @dataclass
 class SemJoin:
     """Yield {**l, **r} for every pair (l, r) that satisfies `condition`."""
@@ -155,6 +124,7 @@ class SemJoin:
     client: LLMClient
     strategy: JoinStrategy = JoinStrategy.AUTO
     verify: bool = False
+    prefilter: ImagePrefilter | None = None
 
     def __iter__(self) -> Iterator[Row]:
         # Blocking node: materialise each side once, so a sub-plan runs a single time.
@@ -170,6 +140,7 @@ class SemJoin:
             client=self.client,
             strategy=self.strategy,
             verify=self.verify,
+            prefilter=self.prefilter,
         )
 
         yield from joined_df.to_dict(orient="records")
