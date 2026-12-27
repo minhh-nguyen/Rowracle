@@ -24,6 +24,13 @@ existing plan nodes and working with pandas and DuckDB:
 emails = Dataset(source="enron-emails")
 emails = emails.filter("The email is not quoting from a news article")
 result = emails.execute(policy=MinimizeCost(min_quality=0.8))
+
+result: pd.DataFrame = (
+    reviews.where("id = 'taken_3'")
+    .sem_filter("The review is clearly positive: {reviewText}")
+    .count("positive_review_cnt")
+    .execute()
+)
 ```
 
 ## Current status
