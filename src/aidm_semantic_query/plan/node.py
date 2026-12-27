@@ -23,7 +23,6 @@ from aidm_semantic_query.sem_ops import (
     sem_join,
     sem_map,
 )
-from aidm_semantic_query.sem_ops.prefilter import ImagePrefilter
 
 Row = dict[str, Any]
 
@@ -124,7 +123,6 @@ class SemJoin:
     client: LLMClient
     strategy: JoinStrategy = JoinStrategy.AUTO
     verify: bool = False
-    prefilter: ImagePrefilter | None = None
 
     def __iter__(self) -> Iterator[Row]:
         # Blocking node: materialise each side once, so a sub-plan runs a single time.
@@ -140,7 +138,6 @@ class SemJoin:
             client=self.client,
             strategy=self.strategy,
             verify=self.verify,
-            prefilter=self.prefilter,
         )
 
         yield from joined_df.to_dict(orient="records")

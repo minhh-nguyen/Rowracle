@@ -16,7 +16,6 @@ from aidm_semantic_query.plan.node import (
     SemMap,
     TableScan,
 )
-from aidm_semantic_query.sem_ops import ImagePrefilter
 from aidm_semantic_query.sem_ops.common import COLUMN_PATTERN
 
 
@@ -94,7 +93,6 @@ class Dataset:
         join_data: Dataset,
         join_prompt: str,
         verify: bool = False,
-        prefilter: ImagePrefilter | None = None,
     ) -> Dataset:
         # SemJoin runs both sides before sem_join checks them, so check here.
         shared_columns: set[str] = set(self.columns) & set(join_data.columns)
@@ -121,7 +119,6 @@ class Dataset:
             condition=join_prompt,
             client=self.client,
             verify=verify,
-            prefilter=prefilter,
         )
 
         return Dataset(joined_node, self.client, (*self.columns, *join_data.columns))

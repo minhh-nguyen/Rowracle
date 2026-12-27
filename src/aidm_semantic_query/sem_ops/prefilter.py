@@ -20,7 +20,7 @@ def on_white(path: Path) -> Image.Image:
 
 
 class SiglipPrefilter:
-    def __init__(self, top_k: int = 10) -> None:
+    def __init__(self, top_k: int = 5) -> None:
         if top_k < 1:
             raise ValueError(f"top_k must be at least 1, got {top_k}")
 

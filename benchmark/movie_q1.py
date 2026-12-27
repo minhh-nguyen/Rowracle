@@ -11,10 +11,9 @@ from pathlib import Path
 import pandas as pd
 
 from aidm_semantic_query.api.dataset import Dataset
-from aidm_semantic_query.benchmark import QueryBenchmark, connect_with_tables
+from aidm_semantic_query.benchmark import QueryBenchmark
 from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.plan.node import Limit, Project, SemFilter, TableScan
 
 REVIEWS_CSV: Path = PROJECT_ROOT / "SemBench/files/movie/data/sf_2000/Reviews.csv"
 #: Small sample while developing: one LLM request per row costs real budget.
