@@ -101,9 +101,6 @@ strategy and the wording changed, so the precision gain cannot be credited to on
 7. Text-to-text joins always use `nested`: cost grows with rows × rows.
 8. `Join` (single-label) is no longer used by any benchmark and duplicates `SemJoin`.
 9. `sem_map` called directly (not through `SemMap`) is still sequential.
-10. No retry for HTTP errors or timeouts: one failed request aborts the query.
-11. With `LABELS_PER_CALL = 100` and `max_tokens: 1024`, the answer for a long label list could be cut
-    off, which counts as "no match" after the retries [estimate].
 
 ### Cleanup
 
