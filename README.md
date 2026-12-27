@@ -6,9 +6,14 @@ that executes [SemBench](https://sembench.github.io/SemBench/) queries with
 LLM-backed semantic operators, then to improve the trade-off between result
 quality, latency, and cost.
 
-All 9 handout queries in `docs/SemBench Queries.pdf` now have runnable plans in
-`benchmark/`. See [Current status](#current-status) and
-[docs/progress.md](docs/progress.md) for measured numbers and open issues.
+All 9 handout queries in `docs/SemBench Queries.pdf` have runnable plans in `benchmark/`.
+
+| Read this                                              | For                                |
+| ------------------------------------------------------ | ---------------------------------- |
+| [docs/progress.md](docs/progress.md)                   | status, open issues, next steps    |
+| [examples/bench/results.md](examples/bench/results.md) | measured quality, cost and latency |
+| [docs/features.md](docs/features.md)                   | what the engine does               |
+| [docs/edge-cases.md](docs/edge-cases.md)               | behaviour in special situations    |
 
 ## Goal
 
@@ -23,15 +28,15 @@ result = emails.execute(policy=MinimizeCost(min_quality=0.8))
 
 ## Current status
 
-| Area                                   | State                                                                                  |
-| -------------------------------------- | -------------------------------------------------------------------------------------- |
-| Semantic operators                     | `sem_filter`, `sem_map`, `sem_join`, `sem_classify` (text + image); `sem_score` is a stub |
-| Plan nodes (`plan/node.py`)            | `TableScan`, `SemFilter`, `SemMap`, `SemJoin`, `Join`, `Project`, `Limit`, `Count`, `GroupBy`, `OrderBy` |
-| Join strategies                        | `nested`, `classify`, `AUTO`; `embedding` not implemented                              |
-| `llm/client.py`                        | Thread-safe cost and token tracking; `cache: false` not supported                      |
-| `benchmark/`                           | All 9 handout queries; three of them run on a small sample                             |
-| Chainable Python API, optimizer, SQL   | Not started (empty placeholders)                                                       |
-| Tests                                  | **144 offline tests pass**                                                             |
+| Area                                 | State                                                                                                    |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| Semantic operators                   | `sem_filter`, `sem_map`, `sem_join`, `sem_classify` (text + image); `sem_score` is a stub                |
+| Plan nodes (`plan/node.py`)          | `TableScan`, `SemFilter`, `SemMap`, `SemJoin`, `Join`, `Project`, `Limit`, `Count`, `GroupBy`, `OrderBy` |
+| Join strategies                      | `nested`, `classify`, `AUTO`; `embedding` not implemented                                                |
+| `llm/client.py`                      | Thread-safe cost and token tracking; `cache: false` not supported                                        |
+| `benchmark/`                         | All 9 handout queries; three of them run on a small sample                                               |
+| Chainable Python API, optimizer, SQL | Not started (empty placeholders)                                                                         |
+| Tests                                | **144 offline tests pass**                                                                               |
 
 ## Requirements and setup
 
@@ -53,23 +58,13 @@ cp .env.example .env       # fresh clone only; then set AIDM_USER
 ## Usage
 
 ```bash
-uv run aidm-semantic-query                   # console script -> main()
-uv run python -m aidm_semantic_query.main    # module shim
-uv run --env-file .env python -m benchmark.movie_q1 # run a single benchmark query
+uv run --env-file .env python -m benchmark.movie_q1   # one benchmark query (real requests)
+uv run python -m pytest                               # offline tests
+sh scripts/usage.sh                                   # remaining monthly budget
 ```
 
-`python -m aidm_semantic_query` does **not** work: the package has no `__main__.py`.
-The console script only prints a greeting.
-
-Run the course API demo (makes real requests and spends budget):
-
-```bash
-uv run --env-file .env python -m aidm_semantic_query.utils.how_to_use_api_proxy
-```
-
-It checks the remaining monthly budget, sends chat-completion and embedding requests, and caches
-successful responses in `src/aidm_semantic_query/utils/openai_cache/` (git-ignored). `LLMClient` uses the
-same cache. `config.CACHE_DIR` points at another folder and is not used.
+`uv run aidm-semantic-query` only prints a greeting, and `python -m aidm_semantic_query` does not work
+(no `__main__.py`). The list of queries is in [benchmark/README.md](benchmark/README.md).
 
 ## API proxy and models
 
@@ -90,10 +85,10 @@ These are the prices in the course reference script. Cache writes are billed at
 1.25x the input price. Prompts above 272,000 tokens are billed at 2x input and
 1.5x output. Local models (for example SBERT embeddings) are allowed.
 
-Requests are cached by a SHA-256 hash of the request JSON, so identical requests
-are free after the first call. Deleting the cache forces new paid requests.
-Start with a small SemBench `scale_factor`, reuse the cache, and contact the
-course staff if the monthly budget runs out.
+Requests are cached by a SHA-256 hash of the request JSON in
+`src/aidm_semantic_query/utils/openai_cache/` (git-ignored), so identical requests are free after the
+first call. Deleting the cache forces new paid requests. The course reference script is
+`src/aidm_semantic_query/utils/how_to_use_api_proxy.py`.
 
 ## SemBench
 
@@ -215,7 +210,7 @@ tests/                       # 144 offline pytest tests (FakeClient)
 docs/                        # progress.md, features.md, edge-cases.md, API.md, PDFs
 benchmark/                   # 9 runnable SemBench queries (one file each)
 scripts/                     # runnable-only utilities (not shipped)
-examples/                    # saved benchmark runs (RESPONSE.md, bench/p1.md, p2.md)
+examples/                    # recorded runs (bench/results.md, bench/history.md)
 SemBench/                    # git submodule; do not edit
 ```
 
@@ -231,11 +226,9 @@ git-ignored reading list.
 uv run python -m pytest
 ```
 
-Use `python -m pytest` rather than `uv run pytest`: the `.venv/bin/pytest`
-shebang can point at an old checkout path and fail to spawn. Currently **144 offline tests** pass across
-16 files in `tests/` (using `FakeClient`, no API calls). GitHub Actions runs them with `flake8` on every
-push and pull request to `main`. If `uv` warns that `VIRTUAL_ENV` points to an old checkout, run
-`unset VIRTUAL_ENV`.
+**144 offline tests** (`FakeClient`, no API calls). GitHub Actions runs them with `flake8` on pushes and
+pull requests to `main`. Use `python -m pytest`, not `uv run pytest`: the `.venv/bin/pytest` shebang can
+point at an old checkout path. See [tests/README.md](tests/README.md).
 
 ## Optimization directions
 
@@ -256,5 +249,5 @@ processing engines (LOTUS, Palimpzest, ThalamusDB, and others).
 
 ## Ideas
 
-- Improve accuracy using `Few-shot learning` technique, declare some queries example so model can learn from that
-- Can RAG help us to improve precision ?
+- Few-shot examples in the prompt to improve accuracy.
+- Retrieval (embeddings) to narrow join candidates and to pick examples.
