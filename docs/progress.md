@@ -87,6 +87,8 @@ strategy and the wording changed, so the precision gain cannot be credited to on
    false positives, so Q10 picks the wrong station every time.
 3. **Movie Q3** finds 7 of 14 positive reviews in every run. Reasoning effort is not the cause; the likely
    cause is the wording "clearly positive" against the gold label.
+   An "overall verdict" wording reaches recall 0.71 but precision drops to 0.56 (F1 0.63 against 0.67),
+   so the wording alone does not fix it ([results.md](../examples/bench/results.md)).
 4. **Sample-only queries**: Movie Q1, E-comm q1 and q3 do not run on the full tables. The E-comm q1
    sample keeps every gold row, so its precision is optimistic. The testat needs full runs.
 

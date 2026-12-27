@@ -12,7 +12,7 @@ It sends real requests (VPN needed, spends budget); identical requests are answe
 | Name          | Query                                    | Operators                          |
 | ------------- | ---------------------------------------- | ---------------------------------- |
 | `movie_q1`    | 5 clearly positive reviews               | SemFilter, Project, Limit          |
-| `movie_q3`    | Number of positive reviews of `taken_3`  | TableScan(where), SemFilter, Count |
+| `movie_q3`    | Number of positive reviews of `taken_3`  | TableScan(where), SemFilter; runs two wordings |
 | `ecomm_q1`    | Reebok backpacks                         | SemFilter, Project                 |
 | `ecomm_q3`    | Brand of each product                    | SemMap, Project                    |
 | `mmqa_q1`     | Director of a movie with a given role    | relational join, SemMap            |
