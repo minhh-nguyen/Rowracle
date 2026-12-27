@@ -67,6 +67,7 @@ def run_q2a(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
             "Racetrack: {Track}. Image: {uri:image}"
         ),
         client=client,
+        verify=True,
     )
 
     projected = Project(columns=("ID", "uri"), child=sem_joined)

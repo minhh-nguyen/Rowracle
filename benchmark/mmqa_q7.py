@@ -72,6 +72,7 @@ def run_q7(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
             "Airline: {Airlines}, Image: {uri:image}"
         ),
         client=client,
+        verify=True,
     )
     projected: Project = Project(columns=("Airlines", "uri"), child=sem_joined)
     return pd.DataFrame(data=projected, columns=["Airlines", "uri"])

@@ -198,3 +198,21 @@ Three runs, each with an empty cache. The gold answer has 5 pairs.
 Over q2a and q7 (6 runs) the verify step removed every wrong pair and no true pair, for 1% to 5% of the
 join cost. Limits: only two distinct wrong images were seen, both gold sets have 5 pairs, and the step
 cannot add a pair that the join missed.
+
+## Self-disagreement cascade: not worth it (2026-12-27)
+
+`luna` answers the same filter twice (two empty caches); only rows where the answers differ go to
+`terra`. Unlike the cascade above, it needs no second wording. Means of 3 runs.
+
+| Query      | Plan            |   F1 | Rel. error | Cost (USD) | Time (s) |
+| ---------- | --------------- | ---: | ---------: | ---------: | -------: |
+| Movie Q3   | `luna` once     | 0.63 |       0.40 |     0.0031 |       48 |
+| Movie Q3   | cascade         | 0.65 |       0.45 |     0.0063 |      109 |
+| Animals Q1 | `luna` once     | 0.74 |       0.03 |     0.0160 |       82 |
+| Animals Q1 | cascade         | 0.75 |       0.06 |     0.0343 |      158 |
+
+- Only 0 to 4 rows per run differ between the two answers. `terra` judged 8 of those 10 rows correctly.
+- Of the 42 errors of the first `luna` pass (6 runs together), only 5 (12%) were on such rows. The other
+  88% were answered wrongly both times, so `terra` never saw them.
+- The cascade costs about twice as much for no clear gain, so it was not implemented. For these two
+  queries, asking the same question again is not a useful uncertainty signal.
