@@ -11,3 +11,5 @@ time,variant,label,model,seconds,calls,new_requests,prompt_tokens,completion_tok
 2026-12-27T18:21:38,siglip_k5,prefilter-check,gpt-6-luna,25.45,14,14,4989,1160,0.001079,1.0,1.0,13.0,1.47
 2026-12-27T18:26:57,default,prefilter-check,gpt-6-luna,47.09,104,104,41415,10934,0.009609,1.0,1.0,13.0,0.23
 2026-12-27T18:27:26,siglip_k5,prefilter-check,gpt-6-luna,24.49,14,14,4989,1232,0.001115,1.0,1.0,13.0,1.471
+2026-12-27T19:52:04,siglip_k5,,gpt-6-luna,24.99,14,14,5098,1282,0.001151,1.0,0.4,13.0,1.455
+2026-12-27T19:52:53,siglip_k5,,gpt-6-luna,29.81,13,13,4598,1364,0.001142,1.0,0.4,13.0,1.456
