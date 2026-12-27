@@ -82,6 +82,54 @@ used to choose it (94 reviews of `joker_2019` and `star_wars_the_rise_of_skywalk
 precision 1.00 and recall 0.91, against 1.00 and 0.68 for the old one. That gain did not carry over to
 `taken_3`, where most reviews are negative.
 
+## Movie Q3: models and a cascade (2026-12-27)
+
+Means of 3 runs, every filter on an empty cache, same session. Gold count 14. Arbiter wording for the
+cascade (`overall_verdict`) was fixed before the first cascade run.
+
+| Plan                        | Predicted (3 runs) | Precision | Recall |               F1 | Rel. error | Cost (USD) | Time (s) |
+| --------------------------- | ------------------ | --------: | -----: | ---------------: | ---------: | ---------: | -------: |
+| `luna`, `clearly_positive`  | 7, 9, 10           |      0.86 |   0.52 | 0.65 (0.61-0.67) |       0.38 |     0.0031 |       57 |
+| `luna`, `overall_verdict`   | 15, 16, 16         |      0.64 |   0.71 | 0.67 (0.67-0.69) |       0.12 |     0.0034 |       84 |
+| `terra`, `clearly_positive` | 7, 6, 7            |      1.00 |   0.48 | 0.64 (0.60-0.67) |       0.52 |     0.0184 |       10 |
+| `terra`, `overall_verdict`  | 10, 10, 13         |      0.86 |   0.67 | 0.75 (0.74-0.75) |       0.21 |     0.0209 |       10 |
+| Cascade                     | 12, 13, 11         |      0.84 |   0.71 | 0.77 (0.74-0.80) |       0.14 |     0.0098 |      143 |
+
+Cascade: `luna` runs both wordings; where they agree the answer is kept, and `terra` judges the rest
+(8 to 11 reviews). Its time is the three steps run one after another.
+
+- The cascade costs about half as much as `terra` on every review, with a similar F1 (the ranges
+  overlap). It is much slower.
+- `luna` with `clearly_positive` gave 7, 9 and 10 here, so the "7 of 14 every time" above does not
+  always hold.
+- The cascade is not part of the engine; it was measured with a one-off script outside the repository.
+
+## Generic stance cascade: not worth it (2026-12-27)
+
+Same instruction as the benchmark, plus one generic sentence in the system prompt: `lenient` ("Answer
+True if the claim holds at least partly or with reservations.") or `strict` ("Answer True only if the
+claim clearly holds."). Cascade: `luna` lenient, then `luna` strict on the accepted rows, then `terra`
+(no stance) on the rows where they differ. Means of 3 runs, empty caches.
+
+| Query      | Plan          |   F1 | Precision / recall | Rel. error | Cost (USD) | Time (s) |
+| ---------- | ------------- | ---: | ------------------ | ---------: | ---------: | -------: |
+| Movie Q3   | `luna`        | 0.62 | 0.88 / 0.48        |       0.45 |     0.0030 |       74 |
+| Movie Q3   | `terra`       | 0.68 | 1.00 / 0.52        |       0.48 |     0.0187 |        9 |
+| Movie Q3   | `luna` strict | 0.69 |                    |       0.40 |     0.0032 |          |
+| Movie Q3   | cascade       | 0.69 | 1.00 / 0.52        |       0.48 |     0.0042 |      131 |
+| Animals Q1 | `luna`        | 0.72 | 0.71 / 0.73        |       0.03 |     0.0157 |      191 |
+| Animals Q1 | `terra`       | 0.58 | 0.48 / 0.73        |       0.52 |     0.1543 |       46 |
+| Animals Q1 | `luna` strict | 0.81 |                    |       0.21 |     0.0158 |          |
+| Animals Q1 | cascade       | 0.78 | 0.84 / 0.73        |       0.12 |     0.0213 |      219 |
+
+- **One `strict` call per row is as good as the cascade or better, and cheaper**, so the cascade was not
+  implemented. The `luna` strict and lenient rows were scored from the cached answers of the same runs.
+- `lenient` alone scored lower (F1 0.66 and 0.67), so the gain comes from the `strict` sentence.
+- By Animals Q1's own metric (relative error on the count), plain `luna` is still best: its false
+  positives offset its misses.
+- `terra` is worse than `luna` on Animals Q1 (8 to 10 false positives).
+- Tried on these two queries only.
+
 ## How to reproduce
 
 ```bash
