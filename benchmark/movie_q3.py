@@ -81,9 +81,23 @@ def evaluate(kept_reviews: pd.DataFrame, reviews_df: pd.DataFrame) -> Q3Metrics:
 
 class MovieQ3Benchmark(QueryBenchmark[pd.DataFrame, Q3Metrics]):
     show_result: bool = False
+    name = "movie_q3"
 
     def __init__(self, wording: str) -> None:
         self.wording: str = wording
+        self.variant = wording
+
+    def scores(self, metrics: Q3Metrics) -> dict[str, float]:
+        return {
+            "precision": metrics.precision,
+            "recall": metrics.recall,
+            "predicted": metrics.predicted,
+            "gold": metrics.gold,
+            "relative_error": metrics.relative_error,
+        }
+
+    def input_rows(self, data: pd.DataFrame) -> int:
+        return len(data.loc[data["id"] == "taken_3"])
 
     def load_data(self) -> pd.DataFrame:
         # All rows are loaded into DuckDB; only the taken_3 rows reach the LLM.

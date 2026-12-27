@@ -102,6 +102,11 @@ class AnimalsQ10Metrics(NamedTuple):
 class AnimalsQ10Benchmark(QueryBenchmark[pd.DataFrame, AnimalsQ10Metrics]):
     """Find the station with the most zebra pictures."""
 
+    name = "animals_q10"
+
+    def scores(self, metrics: AnimalsQ10Metrics) -> dict[str, float]:
+        return {"correct": float(metrics.correct)}
+
     def load_data(self) -> pd.DataFrame:
         return pd.read_csv(IMAGE_DATA_CSV)
 

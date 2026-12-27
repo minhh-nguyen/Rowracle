@@ -51,6 +51,12 @@ def evaluate(result: pd.DataFrame, reviews: pd.DataFrame) -> tuple[float, float]
 
 
 class MovieQ1Benchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
+    name = "movie_q1"
+
+    def scores(self, metrics: tuple[float, float]) -> dict[str, float]:
+        precision, recall = metrics
+        return {"precision": precision, "recall": recall}
+
     def load_data(self) -> pd.DataFrame:
         return pd.read_csv(REVIEWS_CSV).head(SAMPLE_ROWS)
 
