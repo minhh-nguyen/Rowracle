@@ -32,7 +32,10 @@ from aidm_semantic_query.plan.node import (
     SemFilter,
     TableScan,
 )
-from aidm_semantic_query.sem_ops.common import IMAGE_COLUMN_PATTERN, validate_image_columns
+from aidm_semantic_query.sem_ops.common import (
+    IMAGE_COLUMN_PATTERN,
+    validate_image_columns,
+)
 
 IMAGE_DATA_CSV: Path = (
     PROJECT_ROOT / "SemBench/files/animals/data/sf_200/image_data.csv"
