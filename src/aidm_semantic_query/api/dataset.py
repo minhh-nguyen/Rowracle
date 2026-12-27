@@ -89,7 +89,10 @@ class Dataset:
         return Dataset(mapped_node, self.client, (*kept_columns, *output_columns))
 
     def sem_join(
-        self, join_data: Dataset, join_prompt: str, verify: bool = False
+        self,
+        join_data: Dataset,
+        join_prompt: str,
+        verify: bool = False,
     ) -> Dataset:
         # SemJoin runs both sides before sem_join checks them, so check here.
         shared_columns: set[str] = set(self.columns) & set(join_data.columns)

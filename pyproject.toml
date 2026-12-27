@@ -26,6 +26,15 @@ dependencies = [
 [project.scripts]
 aidm-semantic-query = "aidm_semantic_query:main"
 
+[project.optional-dependencies]
+siglip = [
+    "pillow>=13.0.0",
+    "protobuf>=7.37.0",
+    "sentencepiece>=0.2.3",
+    "torch>=2.16.0",
+    "transformers>=5.27.1",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8.3",
