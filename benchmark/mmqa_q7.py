@@ -14,13 +14,12 @@
 import json
 from pathlib import Path
 
-import duckdb
 import pandas as pd
 
+from aidm_semantic_query.api.dataset import Dataset
 from aidm_semantic_query.benchmark import QueryBenchmark, precision_recall
 from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.plan.node import Project, SemFilter, SemJoin, TableScan
 from aidm_semantic_query.sem_ops.common import IMAGE_SUFFIXES
 
 DATA: Path = PROJECT_ROOT / "SemBench/files/mmqa/data/sf_100"
@@ -28,15 +27,16 @@ TAMPA_AIRPORT: Path = DATA / "tampa_international_airport.csv"
 GROUND_TRUTH: Path = PROJECT_ROOT / "SemBench/files/mmqa/query/natural_language/q7.json"
 
 
-def run_q7(airport_df: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
-    """Plan: SemFilter(Europe) -> DISTINCT airlines -> SemJoin.
+def run_q7(
+    airport_df: pd.DataFrame,
+    client: LLMClient,
+) -> pd.DataFrame:
+    """Plan: SemJoin(airline, image) -> Project(Airlines, uri).
 
-    The SQL file has no Europe condition, but the question in q7.json and the
-    other SemBench runners do. It also removes rows before the expensive join.
+    The question in q7.json only asks about airlines with destinations in Europe.
+    This plan deliberately skips that filter, so non-European airlines with a
+    matching logo count as false positives and lower precision.
     """
-    connection: duckdb.DuckDBPyConnection = duckdb.connect()
-    connection.register("airport", airport_df)
-
     images_df: pd.DataFrame = pd.DataFrame(
         {
             "uri": [
@@ -46,36 +46,19 @@ def run_q7(airport_df: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
             ]
         }
     )
-    connection.register("images", images_df)
+    images_ds: Dataset = Dataset.from_frame(images_df, client)
+    airlines_ds: Dataset = Dataset.from_frame(airport_df, client)
 
-    # Text-only filter, one call per row.
-    eu_airlines_filtered = SemFilter(
-        instruction=(
-            "Given destinations '{Destinations}' of {Airlines}, "
-            "the airline has flights to Europe."
-        ),
-        child=TableScan(
-            connection=connection,
-            table="airport",
-            columns=("Airlines", "Destinations"),
-        ),
-        client=client,
+    return (
+        airlines_ds.sem_join(
+            join_data=images_ds,
+            join_prompt="Determine if the image shows the logo of the airline. "
+            "Airline: {Airlines}, Image: {uri:image}",
+            verify=True,
+        )
+        .project("Airlines", "uri")
+        .execute()
     )
-
-    image_scan = TableScan(connection, table="images", columns=("uri",))
-    sem_joined = SemJoin(
-        left_node=eu_airlines_filtered,
-        right_node=image_scan,
-        condition=(
-            "You will be provided with an airline name and an image. "
-            "Determine if the image shows the logo of the airline. "
-            "Airline: {Airlines}, Image: {uri:image}"
-        ),
-        client=client,
-        verify=True,
-    )
-    projected: Project = Project(columns=("Airlines", "uri"), child=sem_joined)
-    return pd.DataFrame(data=projected, columns=["Airlines", "uri"])
 
 
 def evaluate(result: pd.DataFrame) -> tuple[float, float]:
@@ -92,6 +75,7 @@ def evaluate(result: pd.DataFrame) -> tuple[float, float]:
 
 class MmqaQ7Benchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
     name = "mmqa_q7"
+    variant = "siglip_auto_no_europe"
 
     def scores(self, metrics: tuple[float, float]) -> dict[str, float]:
         precision, recall = metrics
