@@ -26,6 +26,7 @@ from aidm_semantic_query.sem_ops.common import (
     parse_bool_answer,
 )
 from aidm_semantic_query.sem_ops.filter import sem_filter
+from aidm_semantic_query.sem_ops.prefilter import ImagePrefilter
 
 
 class JoinStrategy(Enum):
@@ -131,6 +132,7 @@ def _sem_join_classify(
     ]
     # Selecting rows (instead of building a new frame) keeps the column dtypes,
     # so the merge back onto the inputs also works when nothing matched.
+    #
     return unique_pairs.loc[mask]
 
 
@@ -141,6 +143,7 @@ def sem_join(
     client: LLMClient,
     strategy: JoinStrategy = JoinStrategy.AUTO,
     verify: bool = False,
+    prefilter: ImagePrefilter | None = None,
 ) -> pd.DataFrame:
     """Return every pair of rows (left, right) for which ``condition`` holds."""
     strategy = JoinStrategy(strategy)  # also accepts "classify"; rejects typos
@@ -173,6 +176,25 @@ def sem_join(
     sides: tuple[str, list[str]] | None = _classify_sides(
         left_cols, right_cols, image_columns
     )
+    if prefilter is not None:
+        if sides is None:
+            raise ValueError("sides is none")
+        label_column, item_columns = sides
+        found_columns: list[str] = [c for c in item_columns if c in image_columns]
+        if len(found_columns) > 1:
+            raise ValueError("There are two or more image columns")
+        image_column: str = found_columns[0]
+        labels: list[str] = (
+            unique_pairs[label_column].dropna().astype(str).drop_duplicates().tolist()
+        )
+        paths: list[str] = (
+            unique_pairs[image_column].dropna().drop_duplicates().tolist()
+        )
+        kept_cols: set[str] = prefilter.keep(labels, paths)
+        unique_pairs = unique_pairs.loc[
+            unique_pairs[image_column].isin(list(kept_cols))
+        ]
+
     if strategy == JoinStrategy.CLASSIFY and sides is None:
         raise ValueError(
             "classify needs one text column on one side and an image column on the other"
