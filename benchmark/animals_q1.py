@@ -8,18 +8,19 @@
 from pathlib import Path
 from typing import NamedTuple, cast
 
-import duckdb
 import pandas as pd
 
+from aidm_semantic_query.api.dataset import Dataset
 from aidm_semantic_query.benchmark import (
     QueryBenchmark,
-    connect_with_tables,
     relative_error,
 )
 from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.plan.node import SemFilter, TableScan
-from aidm_semantic_query.sem_ops.common import IMAGE_COLUMN_PATTERN, check_image_columns
+from aidm_semantic_query.sem_ops.common import (
+    IMAGE_COLUMN_PATTERN,
+    validate_image_columns,
+)
 
 MISMATCH_LOG: Path = PROJECT_ROOT / "logs" / "animals_q1_mismatches.csv"
 
@@ -32,19 +33,18 @@ def run_q1(images_df: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
         str(PROJECT_ROOT / "SemBench/files/animals/data/sf_200"),
         regex=False,
     )
-
-    connection: duckdb.DuckDBPyConnection = connect_with_tables({"images": images_df})
-
     instruction: str = "Does this image contain a zebra? {ImagePath:image}"
-    image_columns: frozenset[str] = frozenset(IMAGE_COLUMN_PATTERN.findall(instruction))
-    check_image_columns(
-        images_df, image_columns
-    )  # validate entire column before send to LLM
-    scan = TableScan(connection=connection, table="images", columns=("ImagePath",))
+    # Validate the entire column before anything is sent to the LLM.
+    validate_image_columns(
+        images_df, frozenset(IMAGE_COLUMN_PATTERN.findall(instruction))
+    )
 
-    filtered = SemFilter(instruction=instruction, child=scan, client=client)
-    # Keep the kept rows, not just a count, so the mismatch log can name the images.
-    return pd.DataFrame(data=filtered, columns=["ImagePath"])
+    return (
+        Dataset.from_frame(images_df, client)
+        .sem_filter(instruction)
+        .project("ImagePath")
+        .execute()
+    )
 
 
 def gold_mask(images_df: pd.DataFrame) -> pd.Series:

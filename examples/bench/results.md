@@ -204,15 +204,42 @@ cannot add a pair that the join missed.
 `luna` answers the same filter twice (two empty caches); only rows where the answers differ go to
 `terra`. Unlike the cascade above, it needs no second wording. Means of 3 runs.
 
-| Query      | Plan            |   F1 | Rel. error | Cost (USD) | Time (s) |
-| ---------- | --------------- | ---: | ---------: | ---------: | -------: |
-| Movie Q3   | `luna` once     | 0.63 |       0.40 |     0.0031 |       48 |
-| Movie Q3   | cascade         | 0.65 |       0.45 |     0.0063 |      109 |
-| Animals Q1 | `luna` once     | 0.74 |       0.03 |     0.0160 |       82 |
-| Animals Q1 | cascade         | 0.75 |       0.06 |     0.0343 |      158 |
+| Query      | Plan        |   F1 | Rel. error | Cost (USD) | Time (s) |
+| ---------- | ----------- | ---: | ---------: | ---------: | -------: |
+| Movie Q3   | `luna` once | 0.63 |       0.40 |     0.0031 |       48 |
+| Movie Q3   | cascade     | 0.65 |       0.45 |     0.0063 |      109 |
+| Animals Q1 | `luna` once | 0.74 |       0.03 |     0.0160 |       82 |
+| Animals Q1 | cascade     | 0.75 |       0.06 |     0.0343 |      158 |
 
 - Only 0 to 4 rows per run differ between the two answers. `terra` judged 8 of those 10 rows correctly.
 - Of the 42 errors of the first `luna` pass (6 runs together), only 5 (12%) were on such rows. The other
   88% were answered wrongly both times, so `terra` never saw them.
 - The cascade costs about twice as much for no clear gain, so it was not implemented. For these two
   queries, asking the same question again is not a useful uncertainty signal.
+
+## Movie Q1 with the Dataset API (2026-12-27)
+
+`benchmark.movie_q1` rewritten with the chainable `Dataset` API: `sem_filter` -> `project` -> `limit(5)`.
+One run on branch `feature/cascade-optimize` (commit `a79cb80` plus the uncommitted rewrite). The cache was
+not necessarily empty, so the time is not comparable with the table above.
+
+| Returned `reviewId`                         |    P |    R | Calls | Prompt tok. | Completion tok. | Cost (USD) | Time (s) |
+| ------------------------------------------- | ---: | ---: | ----: | ----------: | --------------: | ---------: | -------: |
+| 2655994, 2610735, 2519431, 2617930, 2607017 | 1.00 | 1.00 |    20 |       1,961 |             856 |   0.000624 |     23.5 |
+
+Quality, calls and prompt tokens are the same as in the hand-built plan (P 1.00, R 1.00, 20 calls,
+1,961 prompt tokens).
+
+## Animals Q1 with the Dataset API (2026-12-27)
+
+`benchmark.animals_q1` rewritten: `sem_filter` -> `project("ImagePath")`. One run on branch
+`feature/cascade-optimize` (commit `a79cb80` plus the uncommitted rewrite).
+
+| Predicted (gold 11) | Rel. error | TP / FP / FN |    P |    R |   F1 | Calls | Prompt tok. | Completion tok. | Cost (USD) | Time (s) |
+| ------------------: | ---------: | ------------ | ---: | ---: | ---: | ----: | ----------: | --------------: | ---------: | -------: |
+|                  12 |       0.09 | 8 / 4 / 3    | 0.67 | 0.73 | 0.70 |   200 |     133,488 |           5,445 |   0.016071 |    193.9 |
+
+- Same prompt tokens as the hand-built plan (133,488), so the requests have the same size.
+- The 3 false negatives are again the three images in [animals-misses.md](animals-misses.md).
+- False positives (4): `2021-12-23-18-25-55` (`WATERBUCK`), `2021-12-24-07-31-15` (`IMPALA`),
+  `2021-12-08-15-11-58` and `2021-10-21-17-46-24` (both `WARTHOG`).
