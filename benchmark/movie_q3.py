@@ -53,6 +53,7 @@ class Q3Metrics:
 
 def run_q3(reviews: pd.DataFrame, client: LLMClient, instruction: str) -> pd.DataFrame:
     """Return the taken_3 reviews that satisfy ``instruction``."""
+
     return (
         Dataset.from_frame(reviews, client)
         .where("id = 'taken_3'")
@@ -61,11 +62,11 @@ def run_q3(reviews: pd.DataFrame, client: LLMClient, instruction: str) -> pd.Dat
     )
 
 
-def evaluate(kept_reviews: pd.DataFrame, reviews: pd.DataFrame) -> Q3Metrics:
+def evaluate(kept_reviews: pd.DataFrame, reviews_df: pd.DataFrame) -> Q3Metrics:
     """Compare the kept reviews with the gold positive reviews of taken_3."""
     # The label scoreSentiment is used only here, never sent to the model.
-    gold_positive: pd.DataFrame = reviews.loc[
-        (reviews["id"] == "taken_3") & (reviews["scoreSentiment"] == "POSITIVE")
+    gold_positive: pd.DataFrame = reviews_df.loc[
+        (reviews_df["id"] == "taken_3") & (reviews_df["scoreSentiment"] == "POSITIVE")
     ]
     precision, recall = precision_recall(
         set(kept_reviews["reviewId"]), set(gold_positive["reviewId"])

@@ -28,14 +28,14 @@ TAMPA_AIRPORT: Path = DATA / "tampa_international_airport.csv"
 GROUND_TRUTH: Path = PROJECT_ROOT / "SemBench/files/mmqa/query/natural_language/q7.json"
 
 
-def run_q7(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
+def run_q7(airport_df: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     """Plan: SemFilter(Europe) -> DISTINCT airlines -> SemJoin.
 
     The SQL file has no Europe condition, but the question in q7.json and the
     other SemBench runners do. It also removes rows before the expensive join.
     """
     connection: duckdb.DuckDBPyConnection = duckdb.connect()
-    connection.register("airport", data)
+    connection.register("airport", airport_df)
 
     images_df: pd.DataFrame = pd.DataFrame(
         {

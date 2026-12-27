@@ -33,7 +33,7 @@ GROUND_TRUTH = Path(
 )
 
 
-def run_q2a(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
+def run_q2a(ap_warrior_df: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     connection: duckdb.DuckDBPyConnection = duckdb.connect()
 
     image_dir = DATA / "images"
@@ -45,7 +45,7 @@ def run_q2a(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     images_blob: pd.DataFrame = pd.DataFrame(image_blob)
 
     connection.register("images", images_blob)  # blob from images
-    connection.register("ap_warrior", data)  # ap_warrior.csv
+    connection.register("ap_warrior", ap_warrior_df)  # ap_warrior.csv
 
     track_scan = TableScan(
         connection=connection,
