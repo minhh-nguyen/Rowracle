@@ -38,10 +38,10 @@ def description_of(descriptors: dict[str, Any] | None) -> str:
     return descriptors["description"].get("value") or ""
 
 
-def gold_mask(products: pd.DataFrame) -> pd.Series:
+def gold_mask(products_df: pd.DataFrame) -> pd.Series:
     """Rows selected by q1's ground truth (used only for scoring)."""
-    return (products["brandName"] == "Reebok") & (
-        products["articleType"].str.get("typeName") == "Backpacks"
+    return (products_df["brandName"] == "Reebok") & (
+        products_df["articleType"].str.get("typeName") == "Backpacks"
     )
 
 
@@ -57,11 +57,11 @@ def stratified_sample(products: pd.DataFrame) -> pd.DataFrame:
     return pd.concat([products[mask], negatives]).sample(frac=1, random_state=SEED)  # pyright: ignore[reportReturnType]
 
 
-def run_q1(products: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
+def run_q1(products_df: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     """Plan: TableScan -> SemFilter -> Project(id)."""
     # Register only the columns the engine needs, with a plain-text description.
-    table: pd.DataFrame = products[["id", "productDisplayName"]].assign(
-        description=products["productDescriptors"].map(description_of)
+    table: pd.DataFrame = products_df[["id", "productDisplayName"]].assign(
+        description=products_df["productDescriptors"].map(description_of)
     )
     connection: duckdb.DuckDBPyConnection = connect_with_tables({"styles": table})
     scan = TableScan(

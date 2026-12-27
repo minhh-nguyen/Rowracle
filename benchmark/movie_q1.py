@@ -22,11 +22,11 @@ SAMPLE_ROWS: int = 20
 LIMIT: int = 5
 
 
-def run_q1(reviews: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
+def run_q1(reviews_df: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     """Semantic part in Python, relational part (projection + LIMIT) in DuckDB."""
 
     return (
-        Dataset.from_frame(frame=reviews, client=client)
+        Dataset.from_frame(frame=reviews_df, client=client)
         .sem_filter(
             instruction="Determine if the following movie review is clearly positive. Review: {reviewText}"
         )

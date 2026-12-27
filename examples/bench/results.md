@@ -243,3 +243,35 @@ Quality, calls and prompt tokens are the same as in the hand-built plan (P 1.00,
 - The 3 false negatives are again the three images in [animals-misses.md](animals-misses.md).
 - False positives (4): `2021-12-23-18-25-55` (`WATERBUCK`), `2021-12-24-07-31-15` (`IMPALA`),
   `2021-12-08-15-11-58` and `2021-10-21-17-46-24` (both `WARTHOG`).
+
+## Temperature 0 with no reasoning (2026-12-27)
+
+`gpt-6-luna` accepts `temperature` 0 only with `reasoning_effort="none"`, so both change together and
+their effects cannot be separated. "Current" is temperature 1 with effort chosen by prompt length.
+All 9 queries, 3 runs per setting, empty caches, same session. Quality is the mean of 3 runs.
+"Unstable rows" counts result rows that appear in some runs but not in all, over all rows seen.
+
+| Query       | Metric     | Current | `temp0` | Unstable rows, current / `temp0` | Cost (USD), current / `temp0` |
+| ----------- | ---------- | ------: | ------: | -------------------------------- | ----------------------------- |
+| movie_q1    | F1         |    1.00 |    1.00 | 0/5 / 0/5                        | 0.00059 / 0.00024             |
+| movie_q3    | F1         |    0.65 |    0.65 | 5/12 / 1/7                       | 0.0031 / 0.0014               |
+| movie_q3    | rel. error |    0.38 |    0.52 |                                  |                               |
+| ecomm_q1    | F1         |    1.00 |    1.00 | 0/7 / 0/7                        | 0.00070 / 0.00060             |
+| ecomm_q3    | ARI        |    1.00 |    1.00 | 0/20 / 0/20                      | 0.00093 / 0.00072             |
+| mmqa_q1     | F1         |    1.00 |    1.00 | 0/1 / 0/1                        | 0.00002 / 0.00002             |
+| mmqa_q2a    | P / R      | 0.50 / 1.00 | 1.00 / **0.40** | 0/10 / 0/2            | 0.0094 / 0.0063               |
+| mmqa_q7     | F1         |    0.94 |    1.00 | 3/8 / 0/5                        | 0.0202 / 0.0097               |
+| animals_q1  | F1         |    0.75 |    0.84 | 3/12 / 0/8                       | 0.0158 / 0.0138               |
+| animals_q1  | rel. error |    0.12 |    0.27 |                                  |                               |
+| animals_q10 | correct    |  1 of 3 |  0 of 3 | 3/3 / 0/1                        | 0.0158 / 0.0138               |
+
+One pass over the 9 queries: **$0.066 current, $0.046 `temp0`** (30% less), with about the same time
+(560 s).
+
+- **`temp0` is much more stable:** 1 unstable row across all queries against 14. It is still not fully
+  deterministic (movie_q3).
+- **It is cheaper**, most on mmqa_q7 (half).
+- **It is more reluctant to say yes:** precision goes up, but q2a loses 3 of its 5 gold pairs in every run,
+  the count metrics of movie_q3 and animals_q1 get worse and animals_q10 is never right. `verify` cannot
+  bring back a pair the join missed.
+- Not made the default. It is a candidate setting for a low-cost or reproducible policy.
