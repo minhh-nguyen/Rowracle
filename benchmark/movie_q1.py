@@ -8,7 +8,6 @@ BigQuery original (SemBench/files/movie/query/bigquery/Q1.sql):
 
 from pathlib import Path
 
-import duckdb
 import pandas as pd
 
 from aidm_semantic_query.api.dataset import Dataset
