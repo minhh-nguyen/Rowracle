@@ -191,3 +191,107 @@ def test_answer_values_that_are_not_true_do_not_match(tmp_path: Path) -> None:
     )
 
     assert result.empty
+
+
+class RejectingClient(LogoClient):
+    """Classifies like LogoClient; in the verify step it rejects United."""
+
+    def complete(self, messages: list[Message]) -> str:
+        if "Candidates: " in messages[0]["content"]:
+            return super().complete(messages)  # classify question
+        FakeClient.complete(self, messages)  # verify question: only record it
+        question: str = messages[1]["content"][0]["text"]
+        return "False" if "«United»" in question else "True"
+
+
+def make_rejecting_client(shown: dict[str, list[str]]) -> RejectingClient:
+    return RejectingClient(make_client(shown).airlines_by_image)
+
+
+def verify_questions(client: FakeClient) -> list[str]:
+    """Return the text of every verify request the client received."""
+    return [
+        messages[1]["content"][0]["text"]
+        for messages in client.requests
+        if "Candidates: " not in messages[0]["content"]
+    ]
+
+
+def test_verify_drops_the_rejected_pair(tmp_path: Path) -> None:
+    images: list[str] = make_images(tmp_path, 2)
+    client: RejectingClient = make_rejecting_client(
+        {images[0]: ["Delta", "United"], images[1]: ["Saudia"]}
+    )
+
+    result: pd.DataFrame = sem_join(
+        airlines("Delta", "Saudia", "United"),
+        pd.DataFrame({"uri": images}),
+        CONDITION,
+        client,
+        verify=True,
+    )
+
+    assert pairs(result) == [("Delta", "logo_0.png"), ("Saudia", "logo_1.png")]
+    assert client.stats.calls == 5  # 2 classify requests + 3 matched pairs
+
+
+def test_verify_asks_only_about_matched_pairs(tmp_path: Path) -> None:
+    images: list[str] = make_images(tmp_path, 3)
+    client: RejectingClient = make_rejecting_client({images[0]: ["Delta"]})
+
+    sem_join(
+        airlines("Delta", "Saudia"),
+        pd.DataFrame({"uri": images}),
+        CONDITION,
+        client,
+        verify=True,
+    )
+
+    questions: list[str] = verify_questions(client)
+    assert len(questions) == 1
+    assert "«Delta»" in questions[0]
+
+
+def test_without_verify_no_pair_is_asked_again(tmp_path: Path) -> None:
+    images: list[str] = make_images(tmp_path, 1)
+    client: RejectingClient = make_rejecting_client({images[0]: ["United"]})
+
+    result: pd.DataFrame = sem_join(
+        airlines("Delta", "United"), pd.DataFrame({"uri": images}), CONDITION, client
+    )
+
+    assert pairs(result) == [("United", "logo_0.png")]
+    assert verify_questions(client) == []
+
+
+def test_verify_after_no_match_sends_nothing_more(tmp_path: Path) -> None:
+    images: list[str] = make_images(tmp_path, 2)
+    client: RejectingClient = make_rejecting_client({})
+
+    result: pd.DataFrame = sem_join(
+        airlines("Delta", "Saudia"),
+        pd.DataFrame({"uri": images}),
+        CONDITION,
+        client,
+        verify=True,
+    )
+
+    assert result.empty
+    assert list(result.columns) == ["Airline", "code", "uri"]
+    assert client.stats.calls == 2
+
+
+def test_verify_does_not_add_requests_to_the_nested_strategy(tmp_path: Path) -> None:
+    images: list[str] = make_images(tmp_path, 3)
+    client: FakeClient = FakeClient("True")
+
+    sem_join(
+        airlines("Delta", "Saudia"),
+        pd.DataFrame({"uri": images}),
+        CONDITION,
+        client,
+        strategy=JoinStrategy.NESTED,
+        verify=True,
+    )
+
+    assert client.stats.calls == 6

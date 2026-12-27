@@ -1,6 +1,6 @@
 # Project progress
 
-Updated: 2026-12-27 (commit `e963191`). Compiled from the code, `git log` and `examples/bench/`. Labels:
+Updated: 2026-12-27 (commit `7a1e218` plus uncommitted `Dataset` checks). Compiled from the code, `git log` and `examples/bench/`. Labels:
 
 - **[code]** read in the code or covered by the offline tests.
 - **[run]** measured in a real API run.
@@ -10,7 +10,7 @@ See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 
 ## 1. Health check (2026-12-27)
 
-- `uv run python -m pytest`: **144 passed** [code].
+- `uv run python -m pytest`: **189 passed** [code].
 - All 9 benchmarks ran 3 times each against the real API without errors [run].
 - CI on GitHub passed for `59df6f8` [run].
 
@@ -28,7 +28,7 @@ See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 | `ORDER BY`          | Done            | One column; fails on `None` values                                                      |
 | `COUNT`, `LIMIT`    | Done            |                                                                                         |
 | Composable plans    | Done            | Volcano-style nodes                                                                     |
-| Python query API    | **Not started** | No chainable dataset API; each query is a hand-written script                           |
+| Python query API    | **Partial**     | `Dataset` over the plan nodes; DataFrame input only; benchmarks do not use it yet       |
 | Cost/quality policy | **Not started** | One model (`gpt-6-luna`) for everything                                                 |
 
 ## 3. The 9 handout queries (`docs/SemBench Queries.pdf`)
@@ -76,6 +76,7 @@ strategy and the wording changed, so the precision gain cannot be credited to on
 10. `sem_join` / `SemJoin` with deduplication, strategy choice and multi-label classification.
 11. A lock per request, so two threads never pay for the same request.
 12. Operator modules renamed to `filter.py`, `map.py`, `join.py`, `classify.py`, `score.py`.
+13. Chainable `Dataset` API (`data/dataset.py`), checking column names before any request.
 
 ## 6. Open issues, by priority
 
@@ -86,19 +87,20 @@ strategy and the wording changed, so the precision gain cannot be credited to on
    false positives, so Q10 picks the wrong station every time.
 3. **Movie Q3** finds 7 of 14 positive reviews in every run. Reasoning effort is not the cause; the likely
    cause is the wording "clearly positive" against the gold label.
+   An "overall verdict" wording reaches recall 0.71 but precision drops to 0.56 (F1 0.63 against 0.67),
+   so the wording alone does not fix it. A `luna` to `terra` cascade reached F1 0.77 (3 runs) at half the
+   cost of `terra` alone, but it used hand-written wordings. The generic version (lenient/strict stance) is
+   no better than one `strict` call per row, so no cascade was implemented ([results.md](../examples/bench/results.md)).
 4. **Sample-only queries**: Movie Q1, E-comm q1 and q3 do not run on the full tables. The E-comm q1
    sample keeps every gold row, so its precision is optimistic. The testat needs full runs.
 
 ### Engine
 
-5. No chainable Python API, so a held-out query needs a new script with manual data loading.
+5. `Dataset` takes a DataFrame only (no data loader), and the benchmarks do not use it yet.
 6. No relational filter or join node; `GroupBy` has no `SUM`/`AVG`; `sem_score` is an empty stub.
 7. Text-to-text joins always use `nested`: cost grows with rows × rows.
 8. `Join` (single-label) is no longer used by any benchmark and duplicates `SemJoin`.
 9. `sem_map` called directly (not through `SemMap`) is still sequential.
-10. No retry for HTTP errors or timeouts: one failed request aborts the query.
-11. With `LABELS_PER_CALL = 100` and `max_tokens: 1024`, the answer for a long label list could be cut
-    off, which counts as "no match" after the retries [estimate].
 
 ### Cleanup
 
@@ -110,7 +112,8 @@ strategy and the wording changed, so the precision gain cannot be credited to on
 
 ## 7. Suggested next steps
 
-1. Build the data loader and the chainable Python API; this matters most for the held-out queries.
+1. Rewrite Movie Q3 and MMQA q7 with `Dataset` (call counts must stay 120 and 200), then build the data
+   loader; this matters most for the held-out queries.
 2. Run Movie Q1 and both E-comm queries on larger data, estimating cost first.
 3. Improve one weak query with before/after numbers: a model cascade for Animals, or `sem_score` with a
    threshold for Movie Q3, tuned on other movies.

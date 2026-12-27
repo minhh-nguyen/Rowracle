@@ -36,11 +36,11 @@ def description_of(descriptors: dict[str, Any] | None) -> str:
     return descriptors["description"].get("value") or ""
 
 
-def run_q3(products: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
+def run_q3(products_df: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     """Plan: TableScan -> SemMap -> Project(id, category)."""
     # Register only the columns the engine needs, with a plain-text description.
-    table: pd.DataFrame = products[["id", "productDisplayName"]].assign(
-        description=products["productDescriptors"].map(description_of)
+    table: pd.DataFrame = products_df[["id", "productDisplayName"]].assign(
+        description=products_df["productDescriptors"].map(description_of)
     )
     connection: duckdb.DuckDBPyConnection = connect_with_tables({"styles": table})
     scan = TableScan(
@@ -106,6 +106,11 @@ PARQUET_COLUMNS: list[str] = [
 
 
 class EcommQ3Benchmark(QueryBenchmark[pd.DataFrame, float]):
+    name = "ecomm_q3"
+
+    def scores(self, metrics: float) -> dict[str, float]:
+        return {"ari": metrics}
+
     def load_data(self) -> pd.DataFrame:
         return brand_sample(
             pd.read_parquet(STYLES_DETAILS_PARQUET, columns=PARQUET_COLUMNS)

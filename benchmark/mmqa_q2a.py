@@ -33,7 +33,7 @@ GROUND_TRUTH = Path(
 )
 
 
-def run_q2a(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
+def run_q2a(ap_warrior_df: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     connection: duckdb.DuckDBPyConnection = duckdb.connect()
 
     image_dir = DATA / "images"
@@ -45,7 +45,7 @@ def run_q2a(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     images_blob: pd.DataFrame = pd.DataFrame(image_blob)
 
     connection.register("images", images_blob)  # blob from images
-    connection.register("ap_warrior", data)  # ap_warrior.csv
+    connection.register("ap_warrior", ap_warrior_df)  # ap_warrior.csv
 
     track_scan = TableScan(
         connection=connection,
@@ -67,6 +67,7 @@ def run_q2a(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
             "Racetrack: {Track}. Image: {uri:image}"
         ),
         client=client,
+        verify=True,
     )
 
     projected = Project(columns=("ID", "uri"), child=sem_joined)
@@ -90,6 +91,12 @@ def evaluate(result: pd.DataFrame) -> tuple[float, float]:
 
 
 class MmqaQ2aBenchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
+    name = "mmqa_q2a"
+
+    def scores(self, metrics: tuple[float, float]) -> dict[str, float]:
+        precision, recall = metrics
+        return {"precision": precision, "recall": recall}
+
     def load_data(self) -> pd.DataFrame:
         if not DATA.is_dir():
             raise FileNotFoundError(
