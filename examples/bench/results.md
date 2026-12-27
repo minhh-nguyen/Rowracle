@@ -130,6 +130,32 @@ claim clearly holds."). Cascade: `luna` lenient, then `luna` strict on the accep
 - `terra` is worse than `luna` on Animals Q1 (8 to 10 false positives).
 - Tried on these two queries only.
 
+## Generic `strict` stance on the queries that filter or join (2026-12-27)
+
+`strict` adds "Answer True only if the claim clearly holds." to the filter prompt, and "Answer true for a
+candidate only if the claim clearly holds." to the join classify prompt. 3 runs each, empty caches.
+`ecomm_q3` and `mmqa_q1` only use `SemMap`, so their requests do not change and they were not run.
+
+| Query       | Metric     | Current (3 runs)   | `strict` (3 runs) |
+| ----------- | ---------- | ------------------ | ----------------- |
+| movie_q1    | F1         | 1.00, 1.00, 1.00   | 1.00, 1.00, 1.00  |
+| ecomm_q1    | F1         | 1.00, 1.00, 1.00   | 1.00, 1.00, 1.00  |
+| movie_q3    | F1         | 0.61, 0.64, 0.64   | 0.73, 0.67, 0.67  |
+| movie_q3    | rel. error | 0.36, 0.43, 0.43   | 0.43, 0.50, 0.50  |
+| animals_q1  | F1         | 0.70, 0.80, failed | 0.84, 0.80, 0.80  |
+| animals_q1  | rel. error | 0.09, 0.18, failed | 0.27, 0.18, 0.18  |
+| animals_q10 | correct    | 1 of 3             | 0 of 3            |
+| mmqa_q2a    | F1         | 0.83, 0.67, 1.00   | 0.33, 1.00, 0.83  |
+| mmqa_q7     | F1         | failed, 0.91, 0.83 | 1.00, 0.91, 0.91  |
+
+Cost and calls are about the same for both.
+
+- **`strict` is not made the default.** It removes false positives (F1 up on movie_q3, animals_q1 and
+  mmqa_q7), but the count metrics of movie_q3 and animals_q1 get worse and animals_q10 is never right.
+- Run-to-run variation is large, above all for mmqa_q2a, so 3 runs do not settle that query.
+- Two runs failed. mmqa_q7: the proxy returned HTTP 400 "max_tokens or model output limit was reached",
+  which aborts the whole query. animals_q1: connection reset by the server.
+
 ## How to reproduce
 
 ```bash

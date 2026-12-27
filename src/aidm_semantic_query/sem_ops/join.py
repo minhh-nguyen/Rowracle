@@ -37,7 +37,7 @@ class JoinStrategy(Enum):
 
 #: Longer candidate lists are split over several requests per image.
 #: A guess: measure where accuracy starts to drop.
-LABELS_PER_CALL: int = 100
+LABELS_PER_CALL: int = 50
 
 
 def _pick_strategy(
