@@ -19,7 +19,6 @@ from tests.test_sem_join_classify import (
     pairs,
 )
 
-
 #: Taken at import time, before the autouse fixture replaces it.
 REAL_LOAD = join_module._load_prefilter
 
@@ -50,7 +49,11 @@ def test_only_kept_images_reach_the_llm(
     use_as_auto(monkeypatch, prefilter)
 
     result: pd.DataFrame = sem_join(
-        airlines("Delta", "Saudia"), pd.DataFrame({"uri": images}), CONDITION, client
+        airlines("Delta", "Saudia"),
+        pd.DataFrame({"uri": images}),
+        CONDITION,
+        client,
+        verify=False,
     )
 
     assert pairs(result) == [("Delta", "logo_0.png")]
@@ -68,7 +71,11 @@ def test_a_dataset_join_is_prefiltered_too(
 
     result: pd.DataFrame = (
         Dataset.from_frame(airlines("Delta", "Saudia"), client)
-        .sem_join(Dataset.from_frame(pd.DataFrame({"uri": images}), client), CONDITION)
+        .sem_join(
+            Dataset.from_frame(pd.DataFrame({"uri": images}), client),
+            CONDITION,
+            verify=False,
+        )
         .execute()
     )
 
@@ -76,12 +83,12 @@ def test_a_dataset_join_is_prefiltered_too(
     assert client.stats.calls == 1
 
 
-def test_sem_join_node_does_not_verify_by_default() -> None:
+def test_sem_join_node_verifies_by_default() -> None:
     node: SemJoin = SemJoin(
         left_node=[], right_node=[], condition=CONDITION, client=FakeClient()
     )
 
-    assert node.verify is False
+    assert node.verify is True
 
 
 @pytest.mark.parametrize("strategy", list(JoinStrategy)[:3])  # auto, nested, classify
@@ -99,7 +106,7 @@ def test_keeping_no_image_costs_no_request(
         client,
         strategy=strategy,
         verify=True,
-        )
+    )
 
     assert result.empty
     assert result.columns.tolist() == ["Airline", "code", "uri"]

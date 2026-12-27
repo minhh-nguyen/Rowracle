@@ -77,3 +77,19 @@ Gold is 11 zebra images. "v2" is "Does this image show a zebra animal?", "v3" is
 | `none`              | 7.2 (6-9)                 |     6.2 |     0.8 |             0.0014 |
 
 The gap is within the noise; effort is not why half of the positive reviews are missed.
+
+## Phase 4: `verify=True`, before the image prefilter (2026-12-27)
+
+The q2a and q7 rows that [results.md](results.md) listed as current until the SigLIP prefilter. Commit
+`427f77b`, 3 runs each, empty caches. **The conditions differ from today's:** q2a used a stricter wording,
+and q7 filtered European airlines first (`SemFilter` → `SemJoin`).
+
+| Query    | Run | Result         | Time (s) | Calls | Prompt tok. | Completion tok. | Cost (USD) |
+| -------- | --: | -------------- | -------: | ----: | ----------: | --------------: | ---------: |
+| mmqa_q2a |   1 | P 1.00, R 1.00 |     57.0 |   104 |      41,517 |          10,266 |   0.009285 |
+| mmqa_q2a |   2 | P 1.00, R 1.00 |     68.4 |   104 |      41,415 |          10,547 |   0.009415 |
+| mmqa_q2a |   3 | P 1.00, R 1.00 |     56.7 |   104 |      41,415 |          10,886 |   0.009584 |
+| mmqa_q7  |   1 | P 1.00, R 1.00 |    184.6 |   205 |      59,973 |          30,150 |   0.021125 |
+| mmqa_q7  |   2 | P 1.00, R 1.00 |    146.8 |   206 |      59,230 |          31,736 |   0.021843 |
+| mmqa_q7  |   3 | P 1.00, R 1.00 |    170.5 |   206 |      59,046 |          28,704 |   0.020308 |
+

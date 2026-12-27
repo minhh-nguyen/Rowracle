@@ -7,6 +7,7 @@ from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.plan.node import (
     Count,
     GroupBy,
+    Join,
     Limit,
     Node,
     OrderBy,
@@ -92,7 +93,7 @@ class Dataset:
         self,
         join_data: Dataset,
         join_prompt: str,
-        verify: bool = False,
+        verify: bool = True,
     ) -> Dataset:
         # SemJoin runs both sides before sem_join checks them, so check here.
         shared_columns: set[str] = set(self.columns) & set(join_data.columns)
@@ -122,6 +123,33 @@ class Dataset:
         )
 
         return Dataset(joined_node, self.client, (*self.columns, *join_data.columns))
+
+    def join(self, other_ds: Dataset, left_on: str, right_on: str) -> Dataset:
+        # left_on is a colimn in self, right_on is a column in other
+        self._check_columns(left_on)
+        other_ds._check_columns(right_on)
+
+        # remove a duplicate column between 2 ds
+        shared: set[str] = set(self.columns) & set(other_ds.columns)
+        if left_on == right_on:
+            shared.discard(left_on)
+        if shared:
+            raise ValueError(f"column {shared} duplicate between two tables")
+
+        joined_node: Join = Join(
+            left_node=self.node,
+            right_node=other_ds.node,
+            left_on=left_on,
+            right_on=right_on,
+        )
+
+        # join columns (from both tables)
+        joined_columns: tuple[str, ...] = (
+            *self.columns,
+            *(c for c in other_ds.columns if c not in self.columns),
+        )
+
+        return Dataset(joined_node, self.client, joined_columns)
 
     def project(self, *columns: str) -> Dataset:
         if not columns:
