@@ -112,6 +112,47 @@ Cascade: `luna` runs both wordings; where they agree the answer is kept, and `te
   always hold.
 - The cascade is not part of the engine; it was measured with a one-off script outside the repository.
 
+## Movie Q3: cascade, second measurement (2026-12-27)
+
+Same cascade as above (wordings unchanged), 3 new runs on empty caches, after the engine was refactored.
+
+| Run      | Predicted | Precision | Recall |   F1 | Rel. error | `terra` rows | Cost (USD) |
+| -------- | --------: | --------: | -----: | ---: | ---------: | -----------: | ---------: |
+| 1        |        11 |      0.91 |   0.71 | 0.80 |       0.21 |           10 |     0.0096 |
+| 2        |        11 |      0.91 |   0.71 | 0.80 |       0.21 |           10 |     0.0100 |
+| 3        |        11 |      0.91 |   0.71 | 0.80 |       0.21 |           11 |     0.0110 |
+| **Mean** |        11 |      0.91 |   0.71 | 0.80 |       0.21 |              |     0.0102 |
+
+- F1 is higher than in the first measurement (0.77) although the wordings did not change. The two
+  sessions are not directly comparable, so read the difference as run-to-run or session noise.
+- Against `terra` on every review with `overall_verdict` (F1 0.75, $0.0209, first session) the cascade is
+  at least as good at about half the cost. That `terra` baseline was not re-run.
+- Measured on one query only. The cascade is still a one-off script, not part of the engine.
+- Q3 is a count query, so SemBench scores it by relative error, not F1. On that metric the cascade (0.21)
+  does not beat plain `luna` with `overall_verdict` (0.12 in the first session, 0.24 in the benchmark runs of
+  this day, per run 0.36, 0.21, 0.14) at a third of the cost.
+
+## Movie Q3: rubric and few-shot examples from `terra`: no gain (2026-12-27)
+
+`terra` is called once with the `clearly_positive` instruction and 8 unlabelled reviews of `taken_3`
+(seed 0) and writes a rubric plus 4 examples (under 250 words). `luna` then judges every review with the
+rubric in front of the same instruction. The meta prompt is generic and was fixed before the first run.
+3 runs, empty caches.
+
+| Plan                              | Predicted | Precision | Recall |               F1 | Rel. error | Cost (USD) |
+| --------------------------------- | --------- | --------: | -----: | ---------------: | ---------: | ---------: |
+| `luna`, `clearly_positive`        |           |      0.96 |   0.52 |             0.68 |       0.45 |     0.0031 |
+| Rubric + examples, then `luna`    | 9, 8, 6   |      0.96 |   0.52 | 0.68 (0.60-0.73) |       0.45 |     0.0069 |
+
+The first row is the plain instruction from the benchmark runs of the same day.
+
+- The means are equal and the cost is 2.2 times higher.
+- All three rubrics send mixed or balanced reviews to False. That follows the instruction ("clearly
+  positive") faithfully, while the gold label is the critic's verdict. A rubric written from the
+  instruction alone cannot know this.
+- The rubric differs between runs, which adds variance (recall 0.43 to 0.57).
+- Measured on one query. It was a one-off script, not part of the engine.
+
 ## Generic stance cascade: not worth it (2026-12-27)
 
 Same instruction as the benchmark, plus one generic sentence in the system prompt: `lenient` ("Answer
