@@ -4,7 +4,7 @@ import duckdb
 import pandas as pd
 import pytest
 
-from aidm_semantic_query.data.dataset import Dataset
+from aidm_semantic_query.api.dataset import Dataset
 from tests.client.fake_client import FakeClient
 
 PEOPLE: pd.DataFrame = pd.DataFrame(
