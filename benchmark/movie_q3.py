@@ -12,17 +12,15 @@ BigQuery original (SemBench/files/movie/query/bigquery/Q3.sql):
 
 from pathlib import Path
 
-import duckdb
 import pandas as pd
 
 from aidm_semantic_query.benchmark import (
     QueryBenchmark,
-    connect_with_tables,
     relative_error,
 )
 from aidm_semantic_query.config import PROJECT_ROOT
+from aidm_semantic_query.data.dataset import Dataset
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.plan.node import Count, SemFilter, TableScan
 
 REVIEWS_CSV: Path = PROJECT_ROOT / "SemBench/files/movie/data/sf_2000/Reviews.csv"
 INSTRUCTION: str = (
@@ -32,13 +30,14 @@ INSTRUCTION: str = (
 
 def run_q3(reviews: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     """Return one row with the number of clearly positive taken_3 reviews."""
-    table_name = "reviews"
-    connection: duckdb.DuckDBPyConnection = connect_with_tables({table_name: reviews})
 
-    scan = TableScan(connection, table_name, ("reviewText",), where="id = 'taken_3'")
-    filtered = SemFilter(instruction=INSTRUCTION, child=scan, client=client)
-    count = Count(child=filtered, output_column="positive_review_cnt")
-    return pd.DataFrame(data=count, columns=["positive_review_cnt"])
+    return (
+        Dataset.from_frame(reviews, client)
+        .where("id = 'taken_3'")
+        .sem_filter(INSTRUCTION)
+        .count("positive_review_cnt")
+        .execute()
+    )
 
 
 def evaluate(result: pd.DataFrame, reviews: pd.DataFrame) -> tuple[int, int, float]:
