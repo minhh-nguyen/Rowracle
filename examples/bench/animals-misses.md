@@ -72,6 +72,30 @@ A crop is far more zoomed than a tile of a 2x2 grid, so this is close to the bes
 at most be expected to recover the easiest image, at several calls per image and a higher price
 (estimate). Tiling is dropped.
 
+## Probe: tight crops around each animal (2026-12-27)
+
+Boxes were drawn by hand around all 23 animals in the three missed images and the two controls, padded by
+6 px, upscaled so that the longest side is 512 px, and asked about with the Q1 prompt. One run.
+
+All 23 crops, named `<time>_<animal number, left to right>` (the first three images are the zebra images,
+`17-26-07` and `17-37-03` are the controls). `17-28-33_7` is the only one `terra` called a zebra.
+
+![the 23 tight crops](images/tight-crops-sheet.jpg)
+
+| Model           | Animals called zebra (of 23)        | Cost (USD) |
+| --------------- | ----------------------------------- | ---------: |
+| `gpt-6-luna`    | none                                |     0.0012 |
+| `gpt-6.1-terra` | 1: the striped animal in `17-28-33` |     0.0102 |
+
+- This is the best case for tiling: a real plan does not know where the animals are. `luna` still sees no
+  zebra, so grid tiling with `luna` cannot help.
+- `terra` finds the same single image as with the wider crop, with no false positive on the other 22 crops.
+  `17-30-30` and `17-31-31` stay invisible to both.
+- For Q10 (counts of the last logged run): finding `17-30-30` alone would make `Eldoret/Station_A` win, but
+  neither model can. Finding `17-28-33` helps only if the 4 false positives are also removed; then
+  `Kisumu/Station_A` wins alone. That needs a `terra` grid over all 200 images plus a re-check of the
+  positives; neither was measured, and the grid would cost far more than the query does now.
+
 ## Ideas to try (not measured, except as noted above)
 
 - **Tiling:** split each image into overlapping tiles, ask about each, and keep the image if any tile
