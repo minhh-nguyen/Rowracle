@@ -175,12 +175,12 @@ positive", so "clearly" becomes a threshold. The split of the instruction was do
 chosen on `joker_2019` and `star_wars_the_rise_of_skywalker` (94 reviews, one run) by the rule fixed
 beforehand: highest recall with precision at least 0.9. Then 3 runs on `taken_3`, empty caches.
 
-| Plan | Predicted | Precision | Recall | F1 | Rel. error | Cost (USD) |
-|---|---|---|---|---|---|---|
-| `luna`, `clearly_positive` (same session) | 7, 9, 7 | 0.96 | 0.52 | 0.68 | 0.45 | 0.0030 |
-| Rating = 5 | 7, 6, 7 | 0.86 | 0.40 | 0.55 | 0.52 | 0.0035 |
-| Rating >= 4 (**chosen on dev**) | 13, 12, 16 | 0.74 | 0.71 | 0.73 | 0.12 | 0.0035 |
-| Rating 5, `terra` re-checks the 4s | 12, 11, 13 | 0.84 | 0.71 | 0.77 | 0.14 | 0.0054 |
+| Plan                                      | Predicted  | Precision | Recall | F1   | Rel. error | Cost (USD) |
+| ----------------------------------------- | ---------- | --------- | ------ | ---- | ---------- | ---------- |
+| `luna`, `clearly_positive` (same session) | 7, 9, 7    | 0.96      | 0.52   | 0.68 | 0.45       | 0.0030     |
+| Rating = 5                                | 7, 6, 7    | 0.86      | 0.40   | 0.55 | 0.52       | 0.0035     |
+| Rating >= 4 (**chosen on dev**)           | 13, 12, 16 | 0.74      | 0.71   | 0.73 | 0.12       | 0.0035     |
+| Rating 5, `terra` re-checks the 4s        | 12, 11, 13 | 0.84      | 0.71   | 0.77 | 0.14       | 0.0054     |
 
 Dev results: rating = 5 had precision 1.00 and recall 0.55, rating >= 4 had 1.00 and 0.88, the `terra`
 re-check 1.00 and 0.86.
@@ -199,12 +199,12 @@ re-check 1.00 and 0.86.
 Same rating prompt as on Movie Q3, unchanged. The main plan (rating 5, `terra` re-checks the 4s) was fixed
 before the run. 3 runs, empty caches, 200 images, gold count 11. Means:
 
-| Plan                              | Predicted  | Precision | Recall |   F1 | Rel. error | Cost (USD) |
-| --------------------------------- | ---------- | --------: | -----: | ---: | ---------: | ---------: |
-| `luna`, True / False (same run)   | 9, 11, 9   |      0.84 |   0.73 | 0.78 |       0.12 |     0.0157 |
-| Rating = 5                        | 8, 8, 8    |      1.00 |   0.73 | 0.84 |       0.27 |     0.0179 |
-| Rating >= 4                       | 11, 12, 13 |      0.67 |   0.73 | 0.70 |       0.09 |     0.0179 |
-| Rating 5, `terra` re-checks the 4s (**main**) | 8, 9, 10 | 0.90 | 0.73 | 0.80 | 0.18 | 0.0210 |
+| Plan                                          | Predicted  | Precision | Recall |   F1 | Rel. error | Cost (USD) |
+| --------------------------------------------- | ---------- | --------: | -----: | ---: | ---------: | ---------: |
+| `luna`, True / False (same run)               | 9, 11, 9   |      0.84 |   0.73 | 0.78 |       0.12 |     0.0157 |
+| Rating = 5                                    | 8, 8, 8    |      1.00 |   0.73 | 0.84 |       0.27 |     0.0179 |
+| Rating >= 4                                   | 11, 12, 13 |      0.67 |   0.73 | 0.70 |       0.09 |     0.0179 |
+| Rating 5, `terra` re-checks the 4s (**main**) | 8, 9, 10   |      0.90 |   0.73 | 0.80 |       0.18 |     0.0210 |
 
 - The main plan does not transfer well: F1 rises by about one image, the count error is worse than the plain
   filter, and it costs 34% more.
@@ -308,6 +308,25 @@ Three runs, each with an empty cache. The gold answer has 5 pairs.
 Over q2a and q7 (6 runs) the verify step removed every wrong pair and no true pair, for 1% to 5% of the
 join cost. Limits: only two distinct wrong images were seen, both gold sets have 5 pairs, and the step
 cannot add a pair that the join missed.
+
+## `verify` on and off, same session (2026-12-27)
+
+All 9 queries with the benchmark code (`verify=True` in the two joins), and mmqa_q2a and mmqa_q7 again with
+`verify=False`. 3 runs each, empty cache per run; the two settings are independent runs, so their joins can
+differ. The `verify=False` runs came from a one-off wrapper and are not in `benchmark/csv/`.
+
+| Query    | `verify` | Precision (3 runs) | Mean | Recall | Calls | Time (s) | Cost (USD) |
+| -------- | -------- | ------------------ | ---- | ------ | ----- | -------- | ---------- |
+| mmqa_q2a | off      | 0.50, 0.50, 0.71   | 0.57 | 1.00   | 100   | 47       | 0.0091     |
+| mmqa_q2a | on       | 1.00, 1.00, 0.63   | 0.88 | 1.00   | 103   | 51       | 0.0096     |
+| mmqa_q7  | off      | 0.63, 1.00, 1.00   | 0.88 | 1.00   | 200   | 160      | 0.0205     |
+| mmqa_q7  | on       | 1.00, 1.00, 1.00   | 1.00 | 1.00   | 205   | 200      | 0.0202     |
+
+- `verify` raises precision without losing recall, but it is not certain: in the third mmqa_q2a run it
+  confirmed all the wrong pairs.
+- The other 7 queries have no join, so `verify` cannot change them.
+- The time difference on mmqa_q7 is larger than the earlier measured verify step (2 to 16 s) and is
+  likely latency noise (not tested).
 
 ## Self-disagreement cascade: not worth it (2026-12-27)
 
