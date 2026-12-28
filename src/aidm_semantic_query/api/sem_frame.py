@@ -1,4 +1,4 @@
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 import duckdb
 import pandas as pd
@@ -17,6 +17,8 @@ from aidm_semantic_query.plan.operators import (
     SemMap,
     TableScan,
 )
+from aidm_semantic_query.plan.operators.relational import Filter
+from aidm_semantic_query.plan.optimizer import optimize, referenced_columns
 from aidm_semantic_query.sem_ops.common import COLUMN_PATTERN
 from aidm_semantic_query.sem_ops.join import JoinStrategy
 
@@ -62,22 +64,7 @@ class SemFrame:
     def sem_filter(self, instruction: str) -> SemFrame:
         self._check_instruction(instruction)
         filtered: SemFilter = SemFilter(instruction, self.node, self.client)
-
         return SemFrame(filtered, self.client, self.columns)  # filter keeps columns
-
-    def execute(self) -> pd.DataFrame:
-        return pd.DataFrame(list(self.node), columns=list(self.columns))
-
-    def where(self, condition: str) -> SemFrame:
-        if not isinstance(self.node, TableScan):
-            raise TypeError("where() must come before every other operator")
-
-        combined: str = (
-            f"({self.node.where}) AND ({condition})" if self.node.where else condition
-        )
-        scan: TableScan = replace(self.node, where=combined)
-
-        return SemFrame(scan, self.client, self.columns)
 
     def sem_map(self, instruction: str, output_columns: dict[str, str]) -> SemFrame:
         self._check_instruction(instruction)
@@ -87,7 +74,6 @@ class SemFrame:
         kept_columns: tuple[str, ...] = tuple(
             column for column in self.columns if column not in output_columns
         )
-
         return SemFrame(mapped_node, self.client, (*kept_columns, *output_columns))
 
     def sem_join(
@@ -158,21 +144,17 @@ class SemFrame:
         if not columns:
             raise ValueError("project() needs at least one column")
         self._check_columns(*columns)
-
         projected: Project = Project(columns=columns, child=self.node)
-
         return SemFrame(projected, self.client, columns)
 
     def limit(self, num_rows: int) -> SemFrame:
         if num_rows < 0:
             raise ValueError(f"limit() needs num_rows >= 0, got {num_rows}")
-
         return SemFrame(
             Limit(num_rows=num_rows, child=self.node), self.client, columns=self.columns
         )
 
     def count(self, output_column: str = "count") -> SemFrame:
-
         return SemFrame(
             Count(output_column=output_column, child=self.node),
             self.client,
@@ -184,7 +166,6 @@ class SemFrame:
             raise ValueError("group_by() needs at least one column")
         self._check_columns(*group_columns)
         grouped_by: GroupBy = GroupBy(group_columns, child=self.node)
-
         return SemFrame(
             grouped_by, self.client, (*group_columns, grouped_by.row_count_column)
         )
@@ -192,5 +173,19 @@ class SemFrame:
     def order_by(self, sort_column: str, *, descending: bool = False) -> SemFrame:
         self._check_columns(sort_column)
         ordered: OrderBy = OrderBy(sort_column, child=self.node, descending=descending)
-
         return SemFrame(ordered, self.client, self.columns)
+
+    def where(self, condition: str) -> SemFrame:
+        # SQL ignores the case of column names, unlike _check_columns.
+        known_columns: set[str] = {name.casefold() for name in self.columns}
+        missing_columns: set[str] = referenced_columns(condition) - known_columns
+        if missing_columns:
+            raise ValueError(
+                f"columns {sorted(missing_columns)} not in SemFrame columns "
+                f"{list(self.columns)}"
+            )
+        filter_node: Filter = Filter(condition, self.node)
+        return SemFrame(filter_node, self.client, self.columns)
+
+    def execute(self) -> pd.DataFrame:
+        return pd.DataFrame(list(optimize(self.node)), columns=list(self.columns))

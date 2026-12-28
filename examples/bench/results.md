@@ -13,7 +13,88 @@ ran one after another, by a one-off script outside the repository. `time` covers
 loading). Cost is computed from the `usage` of the responses. Server-side prompt caching, if any, is not
 controlled.
 
-## Summary (mean of 3 runs)
+## Current results (2026-12-28, 6 runs per plan)
+
+Two sessions of `bash benchmark/run_all.sh`, at about 21:00 and 23:00, 3 rounds each, empty API cache per run,
+`gpt-6-luna`. The second session ran after predicate pushdown was merged; call counts of these plans did not
+change. Source: the unlabelled rows of `benchmark/csv/` from 2026-12-28 21:00 on.
+
+![Precision, recall, F1, cost and time per query](../../benchmark/plot/overview.png)
+
+| Query                        | Quality                         | Calls | Cost (USD) | Time (s) |
+| ---------------------------- | ------------------------------- | ----: | ---------: | -------: |
+| movie_q1                     | P 1.00, R 1.00                  |    20 |    0.00059 |        4 |
+| movie_q3                     | P 1.00, R 0.54, rel. error 0.46 |   120 |    0.00316 |       21 |
+| movie_q3 (`overall_verdict`) | P 0.60, R 0.71, rel. error 0.20 |   120 |    0.00353 |       23 |
+| ecomm_q1 (20-row sample)     | F1 1.00                         |    20 |    0.00069 |        4 |
+| ecomm_q3 (20-row sample)     | ARI 1.00                        |    20 |    0.00094 |        3 |
+| mmqa_q1                      | P 1.00, R 1.00                  |     1 |    0.00002 |        1 |
+| mmqa_q2a                     | P 1.00, R 0.90 (one run 0.40)   |   104 |    0.00666 |       38 |
+| mmqa_q7                      | P 1.00, R 0.97 (one run 0.80)   |   111 |    0.01310 |       37 |
+| animals_q1                   | P 0.75, R 0.73, rel. error 0.06 |   200 |    0.01563 |       64 |
+| animals_q10                  | right station in 1 of 6 runs    |   200 |    0.01571 |       68 |
+
+### Session against session
+
+| Query                        | 21:00 quality | 23:00 quality | 21:00 time (s) | 23:00 time (s) |
+| ---------------------------- | ------------- | ------------- | -------------: | -------------: |
+| movie_q3 rel. error          | 0.45          | 0.48          |             17 |             26 |
+| movie_q3 (`overall_verdict`) | 0.17          | 0.24          |             17 |             29 |
+| mmqa_q2a recall              | 1.00          | 0.80          |             28 |             48 |
+| mmqa_q7 recall               | 0.93          | 1.00          |             30 |             43 |
+| animals_q1 rel. error        | 0.03          | 0.09          |             61 |             67 |
+| animals_q10 correct runs     | 0 of 3        | 1 of 3        |             63 |             74 |
+
+Movie Q1, E-commerce and MMQA Q1 scored 1.00 in both sessions. The quality differences are within the range of
+single runs, so none is evidence of a change in the engine. Time is different: the second session was clearly
+slower (q2a, q7, Movie Q3) with about the same calls, which points to the proxy.
+
+### Evaluation
+
+- **Stable:** Movie Q1, E-commerce Q1 and Q3, MMQA Q1 (1.00 in all 6 runs). Three of them use a small sample
+  or one call, so they say little.
+- **Image joins:** precision 1.00 in all 12 runs. Recall is not stable: one q2a run found 2 of 5 pairs and one
+  q7 run 4 of 5. The run records keep only the scores, so the failing step (caption, match or verify) is not
+  known. Both queries were also used to tune `image_caption`.
+- **Movie Q3:** the literal wording returned no wrong review in these runs but misses about half. The second wording
+  halves the count error and loses precision, so its better number is partly errors cancelling out.
+- **Animals Q1:** rel. error 0.06 looks good, but F1 is 0.74: false positives replace the zebra images that
+  are missed.
+- **Animals Q10:** the weakest query. It is an arg-max over counts, so a few false positives change the answer.
+
+### Against the published SemBench results
+
+![Quality, cost and time against LOTUS, Palimpzest, ThalamusDB and BigQuery](../../benchmark/plot/prior_work.png)
+
+Theirs: means of the published repeats with `gemini-2.5-flash` (`SemBench/files/<scenario>/metrics/`), at the
+scale factor used here. Ours: the 6 runs above. Drawn by `python -m benchmark.plot.compare_prior`.
+
+| Query (metric)          | This engine | LOTUS | Palimpzest | ThalamusDB | BigQuery |
+| ----------------------- | ----------: | ----: | ---------: | ---------: | -------: |
+| Movie Q1 (F1)           |        1.00 |  1.00 |       1.00 |       0.95 |     1.00 |
+| Movie Q3 (rel. error)   |        0.46 |  0.57 |       0.57 |       0.36 |     0.57 |
+| E-commerce Q1 (F1)      |        1.00 |  1.00 |       1.00 |       1.00 |     0.59 |
+| MMQA Q1 (F1)            |        1.00 |  1.00 |       1.00 |          - |     1.00 |
+| MMQA Q2a (F1)           |        0.93 |  0.91 |       0.91 |       0.57 |     0.00 |
+| MMQA Q7 (F1)            |        0.98 |  0.83 |       0.50 |       0.67 |     0.00 |
+| Animals Q1 (rel. error) |        0.06 |  0.27 |       0.27 |       0.27 |     0.27 |
+| Animals Q10 (F1)        |        0.17 |  1.00 |       0.00 |       0.00 |     0.17 |
+
+E-commerce Q3 is left out: we report ARI, SemBench reports accuracy.
+
+What can be claimed, and what cannot:
+
+- Quality is at least level with the published systems on Movie Q1, E-commerce Q1 and MMQA Q1, and higher on
+  MMQA Q7 and Animals Q1. On q2a it is about level with LOTUS (0.93 against 0.91, less than our own spread
+  between runs). It is clearly behind LOTUS on Animals Q10, and behind ThalamusDB on Movie Q3.
+- On the image joins our cost per run is far lower (q7: 0.013 USD against 0.08 to 3.6 USD). This mixes the
+  plan with a cheaper model, so it does not isolate the effect of the engine.
+- Movie Q1 and both E-commerce queries run on 20 rows here: their cost and time are **not** comparable.
+- The q7 prompt has no Europe condition (as `q7.sql` and the handout), and `top_k`, the caption prompt and
+  the 500-pair limit were tuned on q2a and q7. The published systems were not tuned that way.
+- A fair comparison needs the same model for every system. That has not been run.
+
+## Summary of 2026-12-27 (mean of 3 runs)
 
 | Query                        | Data                          | Quality                                  | Calls | Cost (USD) | Time (s) | Previous (`e963191`)              |
 | ---------------------------- | ----------------------------- | ---------------------------------------- | ----: | ---------: | -------: | --------------------------------- |
@@ -593,8 +674,8 @@ changed, every run had a new empty cache, SigLIP was on, and no run logged a war
 
 ### Join strategy and model, q2a
 
-| Strategy | Model        | Precision (every run) | Recall (3 runs) | Calls | Mean cost (USD) | Seconds |
-| -------- | ------------ | --------------------: | --------------- | ----: | --------------: | ------- |
+| Strategy | Model        | Precision (every run) | Recall (3 runs)  | Calls | Mean cost (USD) | Seconds |
+| -------- | ------------ | --------------------: | ---------------- | ----: | --------------: | ------- |
 | classify | `gpt-6-luna` |                  1.00 | 0.40, 0.40, 0.40 |    13 |          0.0011 | 11-13   |
 | classify | `terra`      |                  1.00 | 0.40, 0.40, 0.40 |    13 |          0.0085 | 7-8     |
 | nested   | `gpt-6-luna` |                  1.00 | 1.00, 0.40, 1.00 |    72 |          0.0034 | 13-15   |
@@ -607,10 +688,10 @@ changed, every run had a new empty cache, SigLIP was on, and no run logged a war
 
 ### Join strategy, q7 (`gpt-6-luna`)
 
-| Strategy | Precision (3 runs) | Recall (3 runs)  |  Calls | Mean cost (USD) | Seconds |
-| -------- | ------------------ | ---------------- | -----: | --------------: | ------- |
-| classify | 0.80, 0.71, 0.62   | 0.80, 1.00, 1.00 |  ~104  |           0.023 | 46-54   |
-| nested   | 0.24, 0.24, 0.21   | 1.00, 1.00, 1.00 |   3936 |           0.209 | 435-513 |
+| Strategy | Precision (3 runs) | Recall (3 runs)  | Calls | Mean cost (USD) | Seconds |
+| -------- | ------------------ | ---------------- | ----: | --------------: | ------- |
+| classify | 0.80, 0.71, 0.62   | 0.80, 1.00, 1.00 |  ~104 |           0.023 | 46-54   |
+| nested   | 0.24, 0.24, 0.21   | 1.00, 1.00, 1.00 |  3936 |           0.209 | 435-513 |
 
 - Asked pair by pair, a few images are accepted for many airlines. Nested helps q2a and hurts q7, so
   classify stays the default.
@@ -639,13 +720,13 @@ embeddings (thresholds 0.50 to 0.90 in steps of 0.05), and by a string rule that
 word of the read name is a word of the label, ignoring case. Embedding 131 texts with both models cost
 0.00007 USD.
 
-| Match step                    | q2a precision / recall | q7 precision / recall |
-| ----------------------------- | ---------------------- | --------------------- |
-| LLM per pair (above)          | 1.00 / 1.00            | 0.33-0.62 / 1.00      |
-| `3-small` >= 0.65             | 1.00 / 1.00            | 0.44 / 0.80           |
-| `3-small` >= 0.80             | 1.00 / 0.40            | 1.00 / 0.60           |
-| `3-large` >= 0.70 or 0.75     | 1.00 / 1.00            | 1.00 / 0.60           |
-| every word of name in label   | 1.00 / 1.00            | 1.00 / 1.00           |
+| Match step                  | q2a precision / recall | q7 precision / recall |
+| --------------------------- | ---------------------- | --------------------- |
+| LLM per pair (above)        | 1.00 / 1.00            | 0.33-0.62 / 1.00      |
+| `3-small` >= 0.65           | 1.00 / 1.00            | 0.44 / 0.80           |
+| `3-small` >= 0.80           | 1.00 / 0.40            | 1.00 / 0.60           |
+| `3-large` >= 0.70 or 0.75   | 1.00 / 1.00            | 1.00 / 0.60           |
+| every word of name in label | 1.00 / 1.00            | 1.00 / 1.00           |
 
 - **No embedding threshold keeps both precision and recall at 1.00 on q7.** The best setting, `3-large` at
   0.70, solves q2a but loses 2 of the 5 q7 pairs.
@@ -660,9 +741,9 @@ The 21 distinct pairs accepted by the 3 extract-then-match runs (7 correct, 14 w
 original image: once with the one-word True/False prompt of `sem_filter`, once asking for a JSON object that
 first says what the image shows (`logo_seen`) and then `match`. `gpt-6-luna`, effort low, 3 runs per arm.
 
-| Verify          | Correct pairs kept | Wrong pairs accepted | q7 precision / recall after verify | Cost, 21 pairs (USD) |
-| --------------- | ------------------ | -------------------- | ---------------------------------- | -------------------: |
-| one word        | 7/7 in every run   | 1 in one run of 3    | 0.83-1.00 / 1.00                   |               0.0009 |
+| Verify           | Correct pairs kept | Wrong pairs accepted | q7 precision / recall after verify | Cost, 21 pairs (USD) |
+| ---------------- | ------------------ | -------------------- | ---------------------------------- | -------------------: |
+| one word         | 7/7 in every run   | 1 in one run of 3    | 0.83-1.00 / 1.00                   |               0.0009 |
 | chain-of-thought | 7/7 in every run   | 0                    | 1.00 / 1.00                        |               0.0016 |
 
 - The verify step itself removes the false positives of the name match. Chain-of-thought adds almost nothing
@@ -716,16 +797,16 @@ Same setup as above (top 10, effort low, `unknown` dropped), so 3 runs in total.
 `sem_join` strategy `image_caption`: caption each SigLIP survivor (`top_k=10`) once, match captions with
 labels as text, verify on the image. All runs: `gpt-6-luna`, empty API cache, means of the runs.
 
-| Query | Plan                              | Runs | Precision | Recall |  Calls | Cost (USD) | Seconds |
-| ----- | --------------------------------- | ---: | --------: | -----: | -----: | ---------: | ------: |
-| q2a   | classify (2026-12-27)             |    3 |      1.00 |   0.40 |     14 |     0.0012 |      18 |
-| q2a   | caption, match pair by pair       |    7 |      1.00 |   0.94 |    149 |     0.0093 |      30 |
-| q2a   | caption, match always batched     |    3 |      1.00 |   0.40 |     51 |     0.0053 |      25 |
-| q2a   | **strict caption, hybrid match**  |    3 |  **1.00** | **1.00** |  106 |     0.0066 |      25 |
-| q7    | classify (2026-12-27)             |    3 |      0.65 |   1.00 |    104 |     0.0230 |      63 |
-| q7    | caption, match pair by pair       |    3 |      0.50 |   1.00 |   4047 |     0.1375 |     313 |
-| q7    | caption, match always batched     |    3 |      0.83 |   1.00 |    178 |     0.0283 |      45 |
-| q7    | **strict caption, hybrid match**  |    3 |  **1.00** | **1.00** |  104 |     0.0116 |      26 |
+| Query | Plan                             | Runs | Precision |   Recall | Calls | Cost (USD) | Seconds |
+| ----- | -------------------------------- | ---: | --------: | -------: | ----: | ---------: | ------: |
+| q2a   | classify (2026-12-27)            |    3 |      1.00 |     0.40 |    14 |     0.0012 |      18 |
+| q2a   | caption, match pair by pair      |    7 |      1.00 |     0.94 |   149 |     0.0093 |      30 |
+| q2a   | caption, match always batched    |    3 |      1.00 |     0.40 |    51 |     0.0053 |      25 |
+| q2a   | **strict caption, hybrid match** |    3 |  **1.00** | **1.00** |   106 |     0.0066 |      25 |
+| q7    | classify (2026-12-27)            |    3 |      0.65 |     1.00 |   104 |     0.0230 |      63 |
+| q7    | caption, match pair by pair      |    3 |      0.50 |     1.00 |  4047 |     0.1375 |     313 |
+| q7    | caption, match always batched    |    3 |      0.83 |     1.00 |   178 |     0.0283 |      45 |
+| q7    | **strict caption, hybrid match** |    3 |  **1.00** | **1.00** |   104 |     0.0116 |      26 |
 
 Seconds from different days are not comparable: the latency of unchanged queries also dropped several times.
 
