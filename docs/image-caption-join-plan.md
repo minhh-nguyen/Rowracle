@@ -1,5 +1,8 @@
 # Plan: the `image_caption` semantic join strategy
 
+**Status (2026-12-28): implemented and merged.** This is the plan as written; names in the code may differ
+(see `sem_ops/join/image_caption.py` and [features.md](features.md)).
+
 Branch `feature/extract-join`. Goal: a third physical join strategy that raises precision and recall on
 text-to-image joins (mmqa_q2a, mmqa_q7). `AUTO` picks it for one text column
 against one image column, although it costs more than classify.

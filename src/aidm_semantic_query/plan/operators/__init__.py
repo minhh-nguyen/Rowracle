@@ -11,6 +11,7 @@ Volcano model: Scan -> Filter -> Project -> Limit
 from aidm_semantic_query.plan.operators.base import Node, Row
 from aidm_semantic_query.plan.operators.relational import (
     Count,
+    Filter,
     GroupBy,
     Join,
     Limit,
@@ -22,6 +23,7 @@ from aidm_semantic_query.plan.operators.semantic import SemFilter, SemJoin, SemM
 
 __all__ = [
     "Count",
+    "Filter",
     "GroupBy",
     "Join",
     "Limit",

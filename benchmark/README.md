@@ -24,8 +24,8 @@ bash benchmark/run_all.sh
 | `ecomm_q3`        | Brand of each product                   | SemMap, Project                                |
 | `mmqa_q1`         | Director of a movie with a given role   | DuckDB view (join), SemMap                     |
 | `mmqa_q1_reljoin` | The same query with the engine's join   | TableScan(where), Join, SemMap, Project        |
-| `mmqa_q2a`        | Racetracks matched to logo images       | SemJoin (SigLIP, classify, verify)             |
-| `mmqa_q7`         | Airlines matched to logo images         | SemJoin (SigLIP, classify, verify)             |
+| `mmqa_q2a`        | Racetracks matched to logo images       | SemJoin (SigLIP, image_caption, verify)        |
+| `mmqa_q7`         | Airlines matched to logo images         | SemJoin (SigLIP, image_caption, verify)        |
 | `animals_q1`      | Number of zebra images                  | SemFilter on images                            |
 | `animals_q10`     | Station with the most zebra images      | SemFilter, GroupBy, OrderBy, Limit             |
 
@@ -44,8 +44,15 @@ RUN_LABEL=my_experiment uv run --env-file .env python -m benchmark.mmqa_q7
 Charts:
 
 ```bash
-uv run python -m benchmark.plot.plot_runs     # plot/overview.png: every query: precision, recall, F1, cost, time
+uv run python -m benchmark.plot.plot_runs       # plot/overview.png: the current engine, every query
+uv run python -m benchmark.plot.compare_prior   # plot/prior_work.png: against SemBench's published systems
 ```
+
+Both read only unlabelled runs made after `CURRENT_SINCE` (in `plot_runs.py`). Raise that time after a change
+that moves the results; older runs stay in `csv/`.
+
+The next two charts show experiments of 2026-12-27 on the `classify` join, not the current `image_caption`
+join.
 
 How much SigLIP and `verify` change time, cost and quality of the joins, as factors (no API request).
 Prints the tables and writes `plot/config_factors.png` (the image joins) and
