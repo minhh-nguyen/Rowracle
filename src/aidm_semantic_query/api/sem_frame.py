@@ -176,7 +176,14 @@ class SemFrame:
         return SemFrame(ordered, self.client, self.columns)
 
     def where(self, condition: str) -> SemFrame:
-        self._check_columns(*referenced_columns(condition))
+        # SQL ignores the case of column names, unlike _check_columns.
+        known_columns: set[str] = {name.casefold() for name in self.columns}
+        missing_columns: set[str] = referenced_columns(condition) - known_columns
+        if missing_columns:
+            raise ValueError(
+                f"columns {sorted(missing_columns)} not in SemFrame columns "
+                f"{list(self.columns)}"
+            )
         filter_node: Filter = Filter(condition, self.node)
         return SemFrame(filter_node, self.client, self.columns)
 

@@ -57,8 +57,8 @@ Count(positive_review_cnt)
        └─ TableScan(where id = 'taken_3')  relational filter runs in DuckDB, free
 ```
 
-`where()` is pushed into the scan, so rows are dropped before any request. It must therefore come before
-every other operator.
+`where()` may be called anywhere: the optimizer pushes it as far down as the result allows, so rows are
+dropped before they cost a request.
 
 ### Operators
 
@@ -66,7 +66,8 @@ Every node is an iterator of rows (the Volcano model), so nodes compose freely.
 
 | Node                          | `SemFrame` method                | Rows                                 | Requests                           |
 | ----------------------------- | -------------------------------- | ------------------------------------ | ---------------------------------- |
-| `TableScan`                   | `from_frame`, `where`            | streams                              | none                               |
+| `TableScan`                   | `from_frame`                     | streams                              | none                               |
+| `Filter`                      | `where(condition)`               | streams                              | none                               |
 | `SemFilter`                   | `sem_filter(instruction)`        | streams, up to 20 requests in flight | one per row                        |
 | `SemMap`                      | `sem_map(instruction, outputs)`  | streams, up to 20 requests in flight | one per row, any number of columns |
 | `SemJoin`                     | `sem_join(other, condition)`     | waits for both inputs                | depends on the strategy            |
@@ -163,7 +164,8 @@ so it pays for its requests; set `USE_CACHE=1` to reuse the project cache.
 | Semantic operators                  | filter, map, join, and `sem_classify` (no plan node); `sem_score` is a stub |
 | Chainable Python API (`SemFrame`)   | DataFrame input only, no file loader; used by 5 of the 9 handout queries    |
 | Weak queries                        | Animals Q10 (wrong station), Movie Q3 (low recall)                          |
-| Cost/quality policy, optimizer, SQL | Not started                                                                 |
+| Optimizer                           | Predicate pushdown only                                                     |
+| Cost/quality policy, SQL            | Not started                                                                 |
 
 Numbers per query are in [examples/bench/results.md](examples/bench/results.md).
 
@@ -315,8 +317,9 @@ src/aidm_semantic_query/
     api/sem_frame.py         # SemFrame: the user-facing query API
     plan/operators/
         base.py              # Row and the Node interface
-        relational/          # TableScan, Join, Project, Limit, Count, GroupBy, OrderBy
+        relational/          # TableScan, Filter, Join, Project, Limit, Count, GroupBy, OrderBy
         semantic/            # SemFilter, SemMap, SemJoin
+    plan/optimizer.py        # predicate pushdown
     plan/type.py             # JoinType enum
     sem_ops/
         common.py            # {col} / {col:image} parsing, image encoding, answer retries

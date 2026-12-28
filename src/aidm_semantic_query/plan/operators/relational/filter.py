@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import duckdb
 import pandas as pd
 
-from aidm_semantic_query.plan.operators import Node, Row
+from aidm_semantic_query.plan.operators.base import Node, Row
 
 
 @dataclass
