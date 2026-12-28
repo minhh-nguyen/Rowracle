@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from aidm_semantic_query.api.dataset import Dataset
+from aidm_semantic_query.api.sem_data import SemData
 from aidm_semantic_query.benchmark import QueryBenchmark, precision_recall
 from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
@@ -37,8 +37,8 @@ GROUND_TRUTH = PROJECT_ROOT / "SemBench/files/mmqa/query/natural_language/q1.jso
 
 def run_q1(texts_df: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     """Plan: Scan(roles) -> where -> Join(texts) -> SemMap -> Project(director)."""
-    roles: Dataset = Dataset.from_frame(pd.read_csv(BEN_PIAZZA_DATA), client)
-    texts: Dataset = Dataset.from_frame(texts_df, client)
+    roles: SemData = SemData.from_frame(pd.read_csv(BEN_PIAZZA_DATA), client)
+    texts: SemData = SemData.from_frame(texts_df, client)
 
     return (
         # Filter before the join, so only Bob Whitewood's movies reach the model.
