@@ -4,7 +4,7 @@ import duckdb
 import pandas as pd
 
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.plan.node import (
+from aidm_semantic_query.plan.operators import (
     Count,
     GroupBy,
     Join,

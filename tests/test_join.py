@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from aidm_semantic_query.api.sem_data import SemData
-from aidm_semantic_query.plan.node import Join, Limit, Row
+from aidm_semantic_query.plan.operators import Join, Limit, Row
 from tests.client.fake_client import FakeClient
 
 

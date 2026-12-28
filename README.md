@@ -40,7 +40,7 @@ A cost/quality policy for `execute()` is planned, **not implemented yet**.
 | Area                                | State                                                                                                        |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Semantic operators                  | `sem_filter`, `sem_map`, `sem_join`, `sem_classify` (text + image); `sem_score` is a stub                    |
-| Plan nodes (`plan/node.py`)         | `TableScan`, `SemFilter`, `SemMap`, `SemJoin`, `Join`, `Project`, `Limit`, `Count`, `GroupBy`, `OrderBy`     |
+| Plan operators (`plan/operators/`)  | `TableScan`, `SemFilter`, `SemMap`, `SemJoin`, `Join`, `Project`, `Limit`, `Count`, `GroupBy`, `OrderBy`     |
 | Semantic join                       | `nested`, `classify`, `image_caption`, `AUTO`, `verify` on by default; local SigLIP prefilter for image joins; no `embedding` |
 | Relational join                     | Inner hash join on one key (`SemData.join`)                                                                  |
 | `llm/client.py`                     | Thread-safe cost and token tracking; `cache: false` not supported                                            |
@@ -206,7 +206,7 @@ src/aidm_semantic_query/
     llm/client.py            # LLMClient, LLMStats (thread-safe, cost & token tracking)
     llm/pricing.py           # pricing re-export / TODO
     llm/type.py              # EFFORT enum
-    plan/node.py             # the plan nodes listed above
+    plan/operators/          # the operators above: relational/ and semantic/
     plan/executer.py         # planned: plan execution
     plan/optimizer.py        # planned: plan rewrites
     plan/type.py             # JoinType enum
