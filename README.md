@@ -158,16 +158,21 @@ so it pays for its requests; set `USE_CACHE=1` to reuse the project cache.
 
 ## Current status
 
-| Area                                | State                                                                       |
-| ----------------------------------- | --------------------------------------------------------------------------- |
-| Handout queries                     | All 9 have plans; three run on a small sample                               |
-| Semantic operators                  | filter, map, join, and `sem_classify` (no plan node); `sem_score` is a stub |
-| Chainable Python API (`SemFrame`)   | DataFrame input only, no file loader; used by 5 of the 9 handout queries    |
-| Weak queries                        | Animals Q10 (wrong station), Movie Q3 (low recall)                          |
-| Optimizer                           | Predicate pushdown only                                                     |
-| Cost/quality policy, SQL            | Not started                                                                 |
+| Area                              | State                                                                       |
+| --------------------------------- | --------------------------------------------------------------------------- |
+| Handout queries                   | All 9 have plans; three run on a small sample                               |
+| Semantic operators                | filter, map, join, and `sem_classify` (no plan node); `sem_score` is a stub |
+| Chainable Python API (`SemFrame`) | DataFrame input only, no file loader; used by 5 of the 9 handout queries    |
+| Weak queries                      | Animals Q10 (wrong station), Movie Q3 (low recall)                          |
+| Optimizer                         | Predicate pushdown only                                                     |
+| Cost/quality policy, SQL          | Not started                                                                 |
 
-Numbers per query are in [examples/bench/results.md](examples/bench/results.md).
+![Precision, recall, F1, cost and time per query](benchmark/plot/overview.png)
+
+Means of 6 runs per plan (2026-12-28, `gpt-6-luna`, empty cache). The image joins reach F1 0.93 (q2a) and
+0.98 (q7); the weak queries are Animals Q10 (right station in 1 of 6 runs) and Movie Q3 (recall 0.54).
+Numbers, evaluation and a comparison with LOTUS, Palimpzest, ThalamusDB and BigQuery are in
+[examples/bench/results.md](examples/bench/results.md).
 
 ## Requirements and setup
 

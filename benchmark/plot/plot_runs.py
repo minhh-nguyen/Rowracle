@@ -1,10 +1,11 @@
-"""One overview of all queries: precision, recall, F1, cost and time side by side.
+"""One overview of the current engine: precision, recall, F1, cost and time side by side.
 
     uv run python -m benchmark.plot.plot_runs
 
-Reads benchmark/csv/<query>.csv and writes benchmark/plot/overview.png. Each row is a
-query; a query with several plans gets one row per plan, so they can be compared. A
-bar is the mean over the runs and the thin line goes from the lowest to the highest.
+Reads benchmark/csv/<query>.csv and writes benchmark/plot/overview.png. Only runs of the
+current engine count (no RUN_LABEL, started after CURRENT_SINCE); older experiments stay in
+the CSV files. A query with several plans gets one row per plan. A bar is the mean over the
+runs and the thin line goes from the lowest to the highest.
 """
 
 from dataclasses import dataclass
@@ -36,6 +37,11 @@ MUTED: str = "#666666"
 GRID: str = "#e6e6e6"
 #: Empty space between two scenarios, in rows.
 SCENARIO_GAP: float = 0.9
+
+
+#: Runs from this time on were made with the current engine. Raise it when a change
+#: moves the results, so that old and new code are not averaged together.
+CURRENT_SINCE: str = "2026-12-28T21:00"
 
 
 #: Below this share of really-sent requests a run was mostly answered by the cache.
@@ -87,6 +93,15 @@ def f1_per_run(runs: pd.DataFrame) -> pd.Series:
     return f1.fillna(0.0)
 
 
+def current_runs(path: Path) -> pd.DataFrame:
+    """The unlabelled runs of one query that were made with the current engine."""
+    runs: pd.DataFrame = pd.read_csv(path, keep_default_na=False, na_values=[""])
+    is_current: pd.Series = column(runs, "label").isna() & (
+        column(runs, "time") >= CURRENT_SINCE
+    )
+    return rows_where(runs, is_current).copy()
+
+
 def plan_names(runs: pd.DataFrame) -> list[str]:
     """For each run, the name of its plan: its wording and label, else its model."""
     names: list[str] = []
@@ -104,7 +119,7 @@ def plan_names(runs: pd.DataFrame) -> list[str]:
 
 def load_plans(path: Path) -> list[Plan]:
     """Read one query's runs; return one Plan per plan."""
-    runs: pd.DataFrame = pd.read_csv(path, keep_default_na=False, na_values=[""])
+    runs: pd.DataFrame = current_runs(path)
     runs["plan"] = plan_names(runs)
 
     plans: list[Plan] = []
