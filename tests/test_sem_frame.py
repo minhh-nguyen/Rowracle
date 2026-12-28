@@ -1,6 +1,5 @@
 """Specification of the chainable ``SemFrame`` API, checked offline with ``FakeClient``."""
 
-import duckdb
 import pandas as pd
 import pytest
 
@@ -76,9 +75,15 @@ def test_two_where_calls_are_combined_with_and() -> None:
     assert result["id"].tolist() == [2]
 
 
-def test_where_after_another_operator_raises() -> None:
-    with pytest.raises(TypeError):
-        make_people(FakeClient()).sem_filter("Valid? {name}").where("id = 1")
+def test_where_after_sem_filter_runs_before_the_model() -> None:
+    client: FakeClient = FakeClient(answer="True")
+
+    result: pd.DataFrame = (
+        make_people(client).sem_filter("Valid? {name}").where("id = 1").execute()
+    )
+
+    assert result["id"].tolist() == [1]
+    assert client.stats.calls == 1
 
 
 def test_where_alone_sends_no_request() -> None:
@@ -141,26 +146,28 @@ def test_where_branches_do_not_affect_each_other() -> None:
     assert people.execute()["id"].tolist() == [1, 2, 3, 4, 5]
 
 
-def test_where_with_unknown_column_fails_on_execute() -> None:
+def test_where_with_unknown_column_fails_while_building() -> None:
     client: FakeClient = FakeClient()
-    # Building the plan stays lazy: DuckDB only sees the condition on execute.
-    people: SemFrame = (
-        make_people(client).where("salary > 0").sem_filter("Valid? {name}")
-    )
 
-    with pytest.raises(duckdb.BinderException):
-        people.execute()
+    with pytest.raises(ValueError, match="salary"):
+        make_people(client).where("salary > 0")
 
     assert client.stats.calls == 0
 
 
-def test_where_after_sem_map_raises() -> None:
-    mapped: SemFrame = make_people(FakeClient()).sem_map(
-        "Language of {name}?", {"language": "the language"}
+def test_where_on_a_mapped_column_stays_above_sem_map() -> None:
+    client: FakeClient = FakeClient(answer='{"language": "German"}')
+
+    result: pd.DataFrame = (
+        make_people(client)
+        .sem_map("Language of {name}?", {"language": "the language"})
+        .where("language = 'German'")
+        .execute()
     )
 
-    with pytest.raises(TypeError):
-        mapped.where("id = 1")
+    # The column exists only after the map, so every row is still mapped.
+    assert result["id"].tolist() == [1, 2, 3, 4, 5]
+    assert client.stats.calls == 5
 
 
 # --- sem_filter ----------------------------------------------------------------
