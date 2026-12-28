@@ -44,8 +44,15 @@ RUN_LABEL=my_experiment uv run --env-file .env python -m benchmark.mmqa_q7
 Charts:
 
 ```bash
-uv run python -m benchmark.plot.plot_runs     # plot/overview.png: every query: precision, recall, F1, cost, time
+uv run python -m benchmark.plot.plot_runs       # plot/overview.png: the current engine, every query
+uv run python -m benchmark.plot.compare_prior   # plot/prior_work.png: against SemBench's published systems
 ```
+
+Both read only unlabelled runs made after `CURRENT_SINCE` (in `plot_runs.py`). Raise that time after a change
+that moves the results; older runs stay in `csv/`.
+
+The next two charts show experiments of 2026-12-27 on the `classify` join, not the current `image_caption`
+join.
 
 How much SigLIP and `verify` change time, cost and quality of the joins, as factors (no API request).
 Prints the tables and writes `plot/config_factors.png` (the image joins) and

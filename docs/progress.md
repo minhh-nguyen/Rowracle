@@ -18,52 +18,52 @@ See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 
 ## 2. Assignment requirements (`part-2-instructions.md`)
 
-| Requirement         | State           | Notes                                                                                  |
-| ------------------- | --------------- | -------------------------------------------------------------------------------------- |
-| Semantic filter     | Done            | `sem_filter` / `SemFilter`, text and image                                             |
-| Semantic map        | Done            | `sem_map` / `SemMap`, text and image                                                   |
-| Semantic join       | Done            | `nested`, `classify`, `image_caption`, `verify`, SigLIP prefilter; no `embedding`      |
-| Projection          | Done            | `Project`                                                                              |
-| Relational filter   | Done            | `Filter` / `SemFrame.where`, pushed below semantic operators by `plan/optimizer.py`    |
-| Relational join     | Done            | `Join` / `SemFrame.join`: inner hash join on one key                                    |
-| `GROUP BY`          | **Partial**     | `COUNT(*)` only                                                                        |
-| `ORDER BY`          | Done            | One column; fails on `None` values                                                     |
-| `COUNT`, `LIMIT`    | Done            |                                                                                        |
-| Composable plans    | Done            | Volcano-style nodes                                                                    |
-| Python query API    | **Partial**     | `SemFrame`; DataFrame input only; 5 of the 9 benchmarks use it                          |
-| Cost/quality policy | **Not started** | One model (`gpt-6-luna`) for everything                                                |
+| Requirement         | State           | Notes                                                                               |
+| ------------------- | --------------- | ----------------------------------------------------------------------------------- |
+| Semantic filter     | Done            | `sem_filter` / `SemFilter`, text and image                                          |
+| Semantic map        | Done            | `sem_map` / `SemMap`, text and image                                                |
+| Semantic join       | Done            | `nested`, `classify`, `image_caption`, `verify`, SigLIP prefilter; no `embedding`   |
+| Projection          | Done            | `Project`                                                                           |
+| Relational filter   | Done            | `Filter` / `SemFrame.where`, pushed below semantic operators by `plan/optimizer.py` |
+| Relational join     | Done            | `Join` / `SemFrame.join`: inner hash join on one key                                |
+| `GROUP BY`          | **Partial**     | `COUNT(*)` only                                                                     |
+| `ORDER BY`          | Done            | One column; fails on `None` values                                                  |
+| `COUNT`, `LIMIT`    | Done            |                                                                                     |
+| Composable plans    | Done            | Volcano-style nodes                                                                 |
+| Python query API    | **Partial**     | `SemFrame`; DataFrame input only; 5 of the 9 benchmarks use it                      |
+| Cost/quality policy | **Not started** | One model (`gpt-6-luna`) for everything                                             |
 
 ## 3. The 9 handout queries (`docs/SemBench Queries.pdf`)
 
-Means of the last 3 rounds of all queries, 2026-12-28 about 21:00, empty cache [run]
+Means of 6 runs per plan, two sessions on 2026-12-28 (about 21:00 and 23:00), empty cache [run]
 ([results.md](../examples/bench/results.md)).
 
-| Query       | Plan                                                 | Data                  | Quality                          | Calls | Cost (USD) | Time (s) |
-| ----------- | ---------------------------------------------------- | --------------------- | -------------------------------- | ----: | ---------: | -------: |
-| Movie Q1    | `SemFrame`: sem_filter → project → limit(5)           | **first 20 reviews**  | P 1.00, R 1.00                   |    20 |    0.00062 |        4 |
-| Movie Q3    | `SemFrame`: where → sem_filter                        | 120 `taken_3` reviews | P 1.00, R 0.55, rel. error 0.45  |   120 |    0.00314 |       17 |
-| E-comm q1   | TableScan → SemFilter → Project                       | **20-row sample**     | F1 1.00                          |    20 |    0.00070 |        2 |
-| E-comm q3   | TableScan → SemMap → Project                          | **20-row sample**     | ARI 1.00                         |    20 |    0.00093 |        3 |
-| MMQA q1     | DuckDB view → SemMap (or `SemFrame.join`, same calls) | full                  | P 1.00, R 1.00                   |     1 |    0.00002 |        2 |
-| MMQA q2a    | `SemFrame`: sem_join(images) → project                | 100 images            | P 1.00, R 1.00                   |   100 |    0.00634 |       28 |
-| MMQA q7     | `SemFrame`: sem_join(images) → project                | 100 rows, 100 images  | P 1.00, R 0.93                   |   110 |    0.01277 |       30 |
-| Animals Q1  | `SemFrame`: sem_filter(image) → project               | 200 images            | P 0.75, R 0.73, rel. error 0.03  |   200 |    0.01561 |       61 |
-| Animals Q10 | TableScan → SemFilter → GroupBy → OrderBy → Limit(1)  | 200 images            | **wrong station** in 3 of 3 runs |   200 |    0.01577 |       63 |
+| Query       | Plan                                                  | Data                  | Quality                          | Calls | Cost (USD) | Time (s) |
+| ----------- | ----------------------------------------------------- | --------------------- | -------------------------------- | ----: | ---------: | -------: |
+| Movie Q1    | `SemFrame`: sem_filter → project → limit(5)           | **first 20 reviews**  | P 1.00, R 1.00                   |    20 |    0.00059 |        4 |
+| Movie Q3    | `SemFrame`: where → sem_filter                        | 120 `taken_3` reviews | P 1.00, R 0.54, rel. error 0.46  |   120 |    0.00316 |       21 |
+| E-comm q1   | TableScan → SemFilter → Project                       | **20-row sample**     | F1 1.00                          |    20 |    0.00069 |        4 |
+| E-comm q3   | TableScan → SemMap → Project                          | **20-row sample**     | ARI 1.00                         |    20 |    0.00094 |        3 |
+| MMQA q1     | DuckDB view → SemMap (or `SemFrame.join`, same calls) | full                  | P 1.00, R 1.00                   |     1 |    0.00002 |        1 |
+| MMQA q2a    | `SemFrame`: sem_join(images) → project                | 100 images            | P 1.00, R 0.90                   |   104 |    0.00666 |       38 |
+| MMQA q7     | `SemFrame`: sem_join(images) → project                | 100 rows, 100 images  | P 1.00, R 0.97                   |   111 |    0.01310 |       37 |
+| Animals Q1  | `SemFrame`: sem_filter(image) → project               | 200 images            | P 0.75, R 0.73, rel. error 0.06  |   200 |    0.01563 |       64 |
+| Animals Q10 | TableScan → SemFilter → GroupBy → OrderBy → Limit(1)  | 200 images            | **right station** in 1 of 6 runs |   200 |    0.01571 |       68 |
 
-Movie Q3 numbers are for the `clearly_positive` wording; `overall_verdict` had rel. error 0.17 in the same
-rounds. Latency depends on the load of the proxy: compare seconds only inside one session.
+Movie Q3 numbers are for the `clearly_positive` wording; `overall_verdict` had rel. error 0.20 in the same
+runs. Latency depends on the load of the proxy: compare seconds only inside one session.
 
 ## 4. Join optimizations
 
-`image_caption` is what `AUTO` picks now for one text column against one image column (means of 3 runs,
+`image_caption` is what `AUTO` picks now for one text column against one image column (means of 6 runs,
 2026-12-28) [run]:
 
 | Query | Plan            | Precision | Recall | Calls | Cost (USD) |
 | ----- | --------------- | --------: | -----: | ----: | ---------: |
 | q2a   | `classify`      |      1.00 |   0.40 |    14 |     0.0012 |
-| q2a   | `image_caption` |      1.00 |   1.00 |   100 |     0.0063 |
+| q2a   | `image_caption` |      1.00 |   0.90 |   104 |     0.0067 |
 | q7    | `classify`      |      0.65 |   1.00 |   104 |     0.0230 |
-| q7    | `image_caption` |      1.00 |   0.93 |   110 |     0.0128 |
+| q7    | `image_caption` |      1.00 |   0.97 |   111 |     0.0131 |
 
 The caption prompt, `top_k = 10` and the limit of 500 pairs were chosen after seeing these two queries,
 so this is not evidence of generalisation.
@@ -112,9 +112,10 @@ answers were known.
 
 ### Correctness and results
 
-1. **The image join is tuned on q2a and q7 only**: `image_caption` has not been tried on any other query.
+1. **The image join is tuned on q2a and q7 only**: `image_caption` has not been tried on any other query, and
+   recall fell to 0.40 in one of 6 q2a runs.
 2. **MMQA q7 gold and SQL disagree**: `q7.json` asks for European airlines, `q7.sql` and the handout do
-   not. Recall was 0.80 in one of the last 3 runs. Ask the course staff which one counts.
+   not. Recall was 0.80 in one of 6 runs. Ask the course staff which one counts.
 3. **Animals Q1/Q10**: the same three `IMPALA, ZEBRA` images are missed in every run, and false positives
    make Q10 pick the wrong station.
 4. **Movie Q3** finds about half of the positive reviews. The likely cause is the wording "clearly
