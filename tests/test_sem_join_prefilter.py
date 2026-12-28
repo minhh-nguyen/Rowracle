@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from aidm_semantic_query.api.dataset import Dataset
+from aidm_semantic_query.api.sem_data import SemData
 from aidm_semantic_query.plan.node import SemJoin
 from aidm_semantic_query.sem_ops import join as join_module
 from aidm_semantic_query.sem_ops.join import JoinStrategy, sem_join
@@ -70,9 +70,9 @@ def test_a_dataset_join_is_prefiltered_too(
     use_as_auto(monkeypatch, FakePrefilter({images[1]}))
 
     result: pd.DataFrame = (
-        Dataset.from_frame(airlines("Delta", "Saudia"), client)
+        SemData.from_frame(airlines("Delta", "Saudia"), client)
         .sem_join(
-            Dataset.from_frame(pd.DataFrame({"uri": images}), client),
+            SemData.from_frame(pd.DataFrame({"uri": images}), client),
             CONDITION,
             verify=False,
         )

@@ -21,7 +21,7 @@ from aidm_semantic_query.sem_ops.common import COLUMN_PATTERN
 
 
 @dataclass(frozen=True)
-class Dataset:
+class SemData:
     """A lazy query plan; every method checks its arguments and returns a new one.
 
     A wrong column name raises while the plan is built, so it costs no request.
@@ -32,7 +32,7 @@ class Dataset:
     columns: tuple[str, ...]
 
     @classmethod
-    def from_frame(cls, frame: pd.DataFrame, client: LLMClient) -> Dataset:
+    def from_frame(cls, frame: pd.DataFrame, client: LLMClient) -> SemData:
         connection: duckdb.DuckDBPyConnection = duckdb.connect()
         connection.register("input_table", frame)
         column_names: tuple[str, ...] = tuple(frame.columns)
@@ -48,7 +48,7 @@ class Dataset:
 
         if missing_columns:
             raise ValueError(
-                f"columns {missing_columns} not in Dataset columns {list(self.columns)}"
+                f"columns {missing_columns} not in SemData columns {list(self.columns)}"
             )
 
     def _check_instruction(self, instruction: str) -> None:
@@ -58,16 +58,16 @@ class Dataset:
             raise ValueError(f"instruction names no column: {instruction!r}")
         self._check_columns(*named_columns)
 
-    def sem_filter(self, instruction: str) -> Dataset:
+    def sem_filter(self, instruction: str) -> SemData:
         self._check_instruction(instruction)
         filtered: SemFilter = SemFilter(instruction, self.node, self.client)
 
-        return Dataset(filtered, self.client, self.columns)  # filter keeps columns
+        return SemData(filtered, self.client, self.columns)  # filter keeps columns
 
     def execute(self) -> pd.DataFrame:
         return pd.DataFrame(list(self.node), columns=list(self.columns))
 
-    def where(self, condition: str) -> Dataset:
+    def where(self, condition: str) -> SemData:
         if not isinstance(self.node, TableScan):
             raise TypeError("where() must come before every other operator")
 
@@ -76,9 +76,9 @@ class Dataset:
         )
         scan: TableScan = replace(self.node, where=combined)
 
-        return Dataset(scan, self.client, self.columns)
+        return SemData(scan, self.client, self.columns)
 
-    def sem_map(self, instruction: str, output_columns: dict[str, str]) -> Dataset:
+    def sem_map(self, instruction: str, output_columns: dict[str, str]) -> SemData:
         self._check_instruction(instruction)
         mapped_node: SemMap = SemMap(
             instruction, self.node, self.client, output_columns
@@ -87,14 +87,14 @@ class Dataset:
             column for column in self.columns if column not in output_columns
         )
 
-        return Dataset(mapped_node, self.client, (*kept_columns, *output_columns))
+        return SemData(mapped_node, self.client, (*kept_columns, *output_columns))
 
     def sem_join(
         self,
-        join_data: Dataset,
+        join_data: SemData,
         join_prompt: str,
         verify: bool = True,
-    ) -> Dataset:
+    ) -> SemData:
         # SemJoin runs both sides before sem_join checks them, so check here.
         shared_columns: set[str] = set(self.columns) & set(join_data.columns)
         if shared_columns:
@@ -122,9 +122,9 @@ class Dataset:
             verify=verify,
         )
 
-        return Dataset(joined_node, self.client, (*self.columns, *join_data.columns))
+        return SemData(joined_node, self.client, (*self.columns, *join_data.columns))
 
-    def join(self, other_ds: Dataset, left_on: str, right_on: str) -> Dataset:
+    def join(self, other_ds: SemData, left_on: str, right_on: str) -> SemData:
         # left_on is a colimn in self, right_on is a column in other
         self._check_columns(left_on)
         other_ds._check_columns(right_on)
@@ -149,45 +149,45 @@ class Dataset:
             *(c for c in other_ds.columns if c not in self.columns),
         )
 
-        return Dataset(joined_node, self.client, joined_columns)
+        return SemData(joined_node, self.client, joined_columns)
 
-    def project(self, *columns: str) -> Dataset:
+    def project(self, *columns: str) -> SemData:
         if not columns:
             raise ValueError("project() needs at least one column")
         self._check_columns(*columns)
 
         projected: Project = Project(columns=columns, child=self.node)
 
-        return Dataset(projected, self.client, columns)
+        return SemData(projected, self.client, columns)
 
-    def limit(self, num_rows: int) -> Dataset:
+    def limit(self, num_rows: int) -> SemData:
         if num_rows < 0:
             raise ValueError(f"limit() needs num_rows >= 0, got {num_rows}")
 
-        return Dataset(
+        return SemData(
             Limit(num_rows=num_rows, child=self.node), self.client, columns=self.columns
         )
 
-    def count(self, output_column: str = "count") -> Dataset:
+    def count(self, output_column: str = "count") -> SemData:
 
-        return Dataset(
+        return SemData(
             Count(output_column=output_column, child=self.node),
             self.client,
             columns=(output_column,),
         )
 
-    def group_by(self, *group_columns: str) -> Dataset:
+    def group_by(self, *group_columns: str) -> SemData:
         if not group_columns:
             raise ValueError("group_by() needs at least one column")
         self._check_columns(*group_columns)
         grouped_by: GroupBy = GroupBy(group_columns, child=self.node)
 
-        return Dataset(
+        return SemData(
             grouped_by, self.client, (*group_columns, grouped_by.row_count_column)
         )
 
-    def order_by(self, sort_column: str, *, descending: bool = False) -> Dataset:
+    def order_by(self, sort_column: str, *, descending: bool = False) -> SemData:
         self._check_columns(sort_column)
         ordered: OrderBy = OrderBy(sort_column, child=self.node, descending=descending)
 
-        return Dataset(ordered, self.client, self.columns)
+        return SemData(ordered, self.client, self.columns)
