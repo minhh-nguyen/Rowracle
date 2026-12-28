@@ -64,16 +64,16 @@ every other operator.
 
 Every node is an iterator of rows (the Volcano model), so nodes compose freely.
 
-| Node        | `SemFrame` method                    | Rows                                  | Requests                        |
-| ----------- | ------------------------------------ | ------------------------------------- | ------------------------------- |
-| `TableScan` | `from_frame`, `where`                | streams                               | none                            |
-| `SemFilter` | `sem_filter(instruction)`            | streams, up to 20 requests in flight  | one per row                     |
-| `SemMap`    | `sem_map(instruction, outputs)`      | streams, up to 20 requests in flight  | one per row, any number of columns |
-| `SemJoin`   | `sem_join(other, condition)`         | waits for both inputs                 | depends on the strategy         |
-| `Join`      | `join(other, left_on, right_on)`     | relational hash join on one key       | none                            |
-| `Project`   | `project(*columns)`                  | streams                               | none                            |
-| `Limit`     | `limit(n)`                           | stops pulling after `n` rows          | none                            |
-| `Count`, `GroupBy`, `OrderBy` | `count`, `group_by`, `order_by` | wait for their input   | none                            |
+| Node                          | `SemFrame` method                | Rows                                 | Requests                           |
+| ----------------------------- | -------------------------------- | ------------------------------------ | ---------------------------------- |
+| `TableScan`                   | `from_frame`, `where`            | streams                              | none                               |
+| `SemFilter`                   | `sem_filter(instruction)`        | streams, up to 20 requests in flight | one per row                        |
+| `SemMap`                      | `sem_map(instruction, outputs)`  | streams, up to 20 requests in flight | one per row, any number of columns |
+| `SemJoin`                     | `sem_join(other, condition)`     | waits for both inputs                | depends on the strategy            |
+| `Join`                        | `join(other, left_on, right_on)` | relational hash join on one key      | none                               |
+| `Project`                     | `project(*columns)`              | streams                              | none                               |
+| `Limit`                       | `limit(n)`                       | stops pulling after `n` rows         | none                               |
+| `Count`, `GroupBy`, `OrderBy` | `count`, `group_by`, `order_by`  | wait for their input                 | none                               |
 
 Instructions name columns in braces: `{text}` for a text value and `{uri:image}` for an image path.
 Because `SemFilter` keeps up to 20 rows in flight, a `limit` after it may pay for a few rows that it then
@@ -82,27 +82,48 @@ does not use.
 ### Semantic join
 
 `sem_join` compares only the distinct values that the condition reads, then merges the matches back into
-the full tables.
+the full tables. `AUTO` chooses a path by which side holds images:
 
 ```mermaid
 flowchart TB
-    IN["left rows, right rows, condition"] --> PAIRS["distinct value pairs"]
-    PAIRS --> PICK{"strategy<br/>AUTO unless given"}
-    PICK --> PRE["image joins: SigLIP keeps<br/>the top images per label"]
-    PRE --> NESTED["nested<br/>one request per pair"]
-    PRE --> CLASSIFY["classify<br/>per item: which of these labels?"]
-    PRE --> CAPTION["image_caption<br/>caption each image once,<br/>then match captions with labels"]
-    CLASSIFY --> VERIFY["verify: ask again on the<br/>original pair (on by default)"]
-    CAPTION --> VERIFY
-    NESTED --> OUT["merge with both tables"]
+    IN["sem_join(left, right, condition)"] --> PAIRS["distinct value pairs"]
+    PAIRS --> KIND{"which sides<br/>hold images?"}
+
+    KIND -- "none: text x text" --> TT["nested<br/>one text request per pair"]
+    KIND -- "both: image x image" --> II["nested<br/>two images per request"]
+    KIND -- "one: text x image" --> PRE["SigLIP keeps the<br/>top images per label"]
+
+    PRE -- "one image column" --> CAP["image_caption<br/>caption each image,<br/>then match captions with labels"]
+    PRE -- "several item columns,<br/>2+ labels" --> CLS["classify<br/>per item: which of these labels?"]
+    PRE -- "several item columns,<br/>1 label" --> ONE["nested<br/>one request per pair"]
+
+    CAP --> VERIFY["verify<br/>ask again on the original pair"]
+    CLS --> VERIFY
+
+    TT --> OUT["merge with both tables"]
+    II --> OUT
+    ONE --> OUT
     VERIFY --> OUT
 ```
 
-| Join shape                                                   | `AUTO` picks    |
-| ------------------------------------------------------------ | --------------- |
-| one text column against one image column                     | `image_caption` |
-| one text column against several item columns with an image, two or more labels | `classify` |
-| anything else, for example text against text                 | `nested`        |
+| Condition reads                                                 | `AUTO` picks    | SigLIP                   | Verify | Requests (N, M = distinct values)       |
+| --------------------------------------------------------------- | --------------- | ------------------------ | ------ | --------------------------------------- |
+| text x text                                                     | `nested`        | no                       | no     | N x M                                   |
+| image x image                                                   | `nested`        | no                       | no     | N x M, two images each                  |
+| one text column x one image column                              | `image_caption` | yes                      | yes    | images + match + matched pairs          |
+| one text column x several item columns with an image, 2+ labels | `classify`      | yes, if one image column | yes    | per item and 50 labels, + matched pairs |
+| one text column x several item columns with an image, 1 label   | `nested`        | yes, if one image column | no     | one per item                            |
+| anything else, e.g. two text columns x one image column         | `nested`        | no                       | no     | N x M                                   |
+
+"Text x image" means that one side is exactly one text column (the labels).
+
+Limits:
+
+- `nested` grows with N x M: 100 x 100 distinct values are 10,000 requests. The `embedding` strategy that
+  would narrow text pairs is not implemented.
+- In an image x image join the column names are removed from the claim, so the model is not told which
+  attached image is which. A symmetric condition ("same animal?") is less affected than an ordered one
+  ("is the first larger?").
 
 `image_caption` in three steps:
 
@@ -136,13 +157,13 @@ so it pays for its requests; set `USE_CACHE=1` to reuse the project cache.
 
 ## Current status
 
-| Area                                | State                                                                            |
-| ----------------------------------- | -------------------------------------------------------------------------------- |
-| Handout queries                     | All 9 have plans; three run on a small sample                                    |
-| Semantic operators                  | filter, map, join, and `sem_classify` (no plan node); `sem_score` is a stub      |
-| Chainable Python API (`SemFrame`)   | DataFrame input only, no file loader; used by 5 of the 9 handout queries         |
-| Weak queries                        | Animals Q10 (wrong station), Movie Q3 (low recall)                               |
-| Cost/quality policy, optimizer, SQL | Not started                                                                      |
+| Area                                | State                                                                       |
+| ----------------------------------- | --------------------------------------------------------------------------- |
+| Handout queries                     | All 9 have plans; three run on a small sample                               |
+| Semantic operators                  | filter, map, join, and `sem_classify` (no plan node); `sem_score` is a stub |
+| Chainable Python API (`SemFrame`)   | DataFrame input only, no file loader; used by 5 of the 9 handout queries    |
+| Weak queries                        | Animals Q10 (wrong station), Movie Q3 (low recall)                          |
+| Cost/quality policy, optimizer, SQL | Not started                                                                 |
 
 Numbers per query are in [examples/bench/results.md](examples/bench/results.md).
 
