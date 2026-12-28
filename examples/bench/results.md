@@ -15,18 +15,18 @@ controlled.
 
 ## Summary (mean of 3 runs)
 
-| Query                        | Data                           | Quality                                  | Calls | Cost (USD) | Time (s) | Previous (`e963191`)     |
-| ---------------------------- | ------------------------------ | ---------------------------------------- | ----: | ---------: | -------: | ------------------------ |
-| movie_q1                     | first 20 reviews               | P 1.00, R 1.00                           |    20 |    0.00058 |     18.6 | P 1.00, R 1.00           |
-| movie_q3                     | 120 `taken_3` reviews          | P 0.93, R 0.50, F1 0.65, rel. error 0.45 |   120 |    0.00308 |     94.0 | 7 of 14                  |
-| movie_q3 (`overall_verdict`) | 120 `taken_3` reviews          | P 0.68, R 0.76, F1 0.72, rel. error 0.12 |   120 |    0.00354 |    117.5 | -                        |
-| ecomm_q1                     | 20-row sample                  | F1 1.00                                  |    20 |    0.00068 |     12.4 | F1 1.00                  |
-| ecomm_q3                     | 20-row sample                  | ARI 1.00                                 |    20 |    0.00096 |     22.9 | ARI 1.00                 |
-| mmqa_q1                      | full (1 row after the filter)  | P 1.00, R 1.00                           |     1 |    0.00002 |      6.0 | P 1.00, R 1.00           |
-| mmqa_q2a                     | 100 images, SigLIP + `verify`  | P 1.00, R 0.40                           |    13 |    0.00107 |     35.5 | P 1.00, R 1.00 (stricter wording) |
-| mmqa_q7                      | 100 × 100, SigLIP + `verify`   | P 0.65, R 1.00                           |   104 |    0.02301 |     90.7 | P 1.00, R 1.00 (Europe filter) |
-| animals_q1                   | 200 images                     | P 0.80, R 0.73, F1 0.76, rel. error 0.09 |   200 |    0.01568 |    185.1 | F1 0.75, rel. error 0.21 |
-| animals_q10                  | 200 images                     | wrong station in 3 of 3                  |   200 |    0.01560 |    183.0 | wrong station            |
+| Query                        | Data                          | Quality                                  | Calls | Cost (USD) | Time (s) | Previous (`e963191`)              |
+| ---------------------------- | ----------------------------- | ---------------------------------------- | ----: | ---------: | -------: | --------------------------------- |
+| movie_q1                     | first 20 reviews              | P 1.00, R 1.00                           |    20 |    0.00058 |     18.6 | P 1.00, R 1.00                    |
+| movie_q3                     | 120 `taken_3` reviews         | P 0.93, R 0.50, F1 0.65, rel. error 0.45 |   120 |    0.00308 |     94.0 | 7 of 14                           |
+| movie_q3 (`overall_verdict`) | 120 `taken_3` reviews         | P 0.68, R 0.76, F1 0.72, rel. error 0.12 |   120 |    0.00354 |    117.5 | -                                 |
+| ecomm_q1                     | 20-row sample                 | F1 1.00                                  |    20 |    0.00068 |     12.4 | F1 1.00                           |
+| ecomm_q3                     | 20-row sample                 | ARI 1.00                                 |    20 |    0.00096 |     22.9 | ARI 1.00                          |
+| mmqa_q1                      | full (1 row after the filter) | P 1.00, R 1.00                           |     1 |    0.00002 |      6.0 | P 1.00, R 1.00                    |
+| mmqa_q2a                     | 100 images, SigLIP + `verify` | P 1.00, R 0.40                           |    13 |    0.00107 |     35.5 | P 1.00, R 1.00 (stricter wording) |
+| mmqa_q7                      | 100 × 100, SigLIP + `verify`  | P 0.65, R 1.00                           |   104 |    0.02301 |     90.7 | P 1.00, R 1.00 (Europe filter)    |
+| animals_q1                   | 200 images                    | P 0.80, R 0.73, F1 0.76, rel. error 0.09 |   200 |    0.01568 |    185.1 | F1 0.75, rel. error 0.21          |
+| animals_q10                  | 200 images                    | wrong station in 3 of 3                  |   200 |    0.01560 |    183.0 | wrong station                     |
 
 One full pass over the 9 queries costs about **$0.061** (without the second Movie Q3 wording; the rows
 come from two sessions).
@@ -115,30 +115,30 @@ SigLIP and ranking the images. Gold answers have 5 pairs per query. Rows in `ben
 
 | Query    | SigLIP | `verify` | Run | Result         | Time (s) | Calls | Prompt tok. | Completion tok. | Cost (USD) |
 | -------- | ------ | -------- | --: | -------------- | -------: | ----: | ----------: | --------------: | ---------: |
-| mmqa_q2a | off | off | 1 | P 0.07, R 0.40 | 52.5 | 100 | 38,865 | 14,232 | 0.011002 |
-| mmqa_q2a | off | off | 2 | P 0.10, R 0.40 | 43.6 | 100 | 38,865 | 14,657 | 0.011215 |
-| mmqa_q2a | off | off | 3 | P 0.08, R 0.40 | 60.0 | 100 | 38,865 | 12,692 | 0.010232 |
-| mmqa_q2a | off | on | 1 | P 0.17, R 0.40 | 72.9 | 109 | 40,562 | 14,294 | 0.011203 |
-| mmqa_q2a | off | on | 2 | P 0.29, R 0.40 | 74.3 | 109 | 40,607 | 15,634 | 0.011878 |
-| mmqa_q2a | off | on | 3 | P 0.20, R 0.40 | 71.5 | 107 | 40,345 | 15,612 | 0.011841 |
-| mmqa_q2a | on | off | 1 | P 0.33, R 0.40 | 39.6 | 12 | 4,490 | 1,484 | 0.001191 |
-| mmqa_q2a | on | off | 2 | P 1.00, R 0.40 | 23.5 | 12 | 4,490 | 1,345 | 0.001122 |
-| mmqa_q2a | on | off | 3 | P 0.33, R 0.40 | 23.5 | 12 | 4,490 | 1,247 | 0.001072 |
-| mmqa_q2a | on | on | 1 | P 1.00, R 0.40 | 23.9 | 13 | 4,598 | 1,252 | 0.001086 |
-| mmqa_q2a | on | on | 2 | P 1.00, R 0.40 | 37.0 | 13 | 4,598 | 1,241 | 0.001080 |
-| mmqa_q2a | on | on | 3 | P 1.00, R 0.40 | 45.4 | 13 | 4,598 | 1,155 | 0.001037 |
-| mmqa_q7  | off | off | 1 | P 0.36, R 1.00 | 201.7 | 200 | 107,430 | 73,293 | 0.047658 |
-| mmqa_q7  | off | off | 2 | P 0.42, R 1.00 | 152.9 | 200 | 107,430 | 67,873 | 0.043712 |
-| mmqa_q7  | off | off | 3 | P 0.31, R 1.00 | 127.6 | 200 | 107,430 | 69,008 | 0.044279 |
-| mmqa_q7  | off | on | 1 | P 0.56, R 1.00 | 131.9 | 212 | 110,474 | 73,372 | 0.046766 |
-| mmqa_q7  | off | on | 2 | P 0.50, R 1.00 | 123.5 | 215 | 111,185 | 70,314 | 0.045308 |
-| mmqa_q7  | off | on | 3 | P 0.42, R 1.00 | 121.1 | 217 | 111,442 | 75,325 | 0.047839 |
-| mmqa_q7  | on | off | 1 | P 0.56, R 1.00 | 69.4 | 96 | 51,780 | 33,604 | 0.021789 |
-| mmqa_q7  | on | off | 2 | P 0.50, R 1.00 | 77.0 | 96 | 51,780 | 37,628 | 0.023801 |
-| mmqa_q7  | on | off | 3 | P 0.62, R 1.00 | 77.9 | 96 | 51,780 | 35,253 | 0.022614 |
-| mmqa_q7  | on | on | 1 | P 0.71, R 1.00 | 102.2 | 103 | 53,526 | 35,350 | 0.022837 |
-| mmqa_q7  | on | on | 2 | P 0.62, R 1.00 | 96.8 | 106 | 53,832 | 36,678 | 0.023531 |
-| mmqa_q7  | on | on | 3 | P 0.62, R 1.00 | 73.0 | 104 | 53,672 | 34,947 | 0.022650 |
+| mmqa_q2a | off    | off      |   1 | P 0.07, R 0.40 |     52.5 |   100 |      38,865 |          14,232 |   0.011002 |
+| mmqa_q2a | off    | off      |   2 | P 0.10, R 0.40 |     43.6 |   100 |      38,865 |          14,657 |   0.011215 |
+| mmqa_q2a | off    | off      |   3 | P 0.08, R 0.40 |     60.0 |   100 |      38,865 |          12,692 |   0.010232 |
+| mmqa_q2a | off    | on       |   1 | P 0.17, R 0.40 |     72.9 |   109 |      40,562 |          14,294 |   0.011203 |
+| mmqa_q2a | off    | on       |   2 | P 0.29, R 0.40 |     74.3 |   109 |      40,607 |          15,634 |   0.011878 |
+| mmqa_q2a | off    | on       |   3 | P 0.20, R 0.40 |     71.5 |   107 |      40,345 |          15,612 |   0.011841 |
+| mmqa_q2a | on     | off      |   1 | P 0.33, R 0.40 |     39.6 |    12 |       4,490 |           1,484 |   0.001191 |
+| mmqa_q2a | on     | off      |   2 | P 1.00, R 0.40 |     23.5 |    12 |       4,490 |           1,345 |   0.001122 |
+| mmqa_q2a | on     | off      |   3 | P 0.33, R 0.40 |     23.5 |    12 |       4,490 |           1,247 |   0.001072 |
+| mmqa_q2a | on     | on       |   1 | P 1.00, R 0.40 |     23.9 |    13 |       4,598 |           1,252 |   0.001086 |
+| mmqa_q2a | on     | on       |   2 | P 1.00, R 0.40 |     37.0 |    13 |       4,598 |           1,241 |   0.001080 |
+| mmqa_q2a | on     | on       |   3 | P 1.00, R 0.40 |     45.4 |    13 |       4,598 |           1,155 |   0.001037 |
+| mmqa_q7  | off    | off      |   1 | P 0.36, R 1.00 |    201.7 |   200 |     107,430 |          73,293 |   0.047658 |
+| mmqa_q7  | off    | off      |   2 | P 0.42, R 1.00 |    152.9 |   200 |     107,430 |          67,873 |   0.043712 |
+| mmqa_q7  | off    | off      |   3 | P 0.31, R 1.00 |    127.6 |   200 |     107,430 |          69,008 |   0.044279 |
+| mmqa_q7  | off    | on       |   1 | P 0.56, R 1.00 |    131.9 |   212 |     110,474 |          73,372 |   0.046766 |
+| mmqa_q7  | off    | on       |   2 | P 0.50, R 1.00 |    123.5 |   215 |     111,185 |          70,314 |   0.045308 |
+| mmqa_q7  | off    | on       |   3 | P 0.42, R 1.00 |    121.1 |   217 |     111,442 |          75,325 |   0.047839 |
+| mmqa_q7  | on     | off      |   1 | P 0.56, R 1.00 |     69.4 |    96 |      51,780 |          33,604 |   0.021789 |
+| mmqa_q7  | on     | off      |   2 | P 0.50, R 1.00 |     77.0 |    96 |      51,780 |          37,628 |   0.023801 |
+| mmqa_q7  | on     | off      |   3 | P 0.62, R 1.00 |     77.9 |    96 |      51,780 |          35,253 |   0.022614 |
+| mmqa_q7  | on     | on       |   1 | P 0.71, R 1.00 |    102.2 |   103 |      53,526 |          35,350 |   0.022837 |
+| mmqa_q7  | on     | on       |   2 | P 0.62, R 1.00 |     96.8 |   106 |      53,832 |          36,678 |   0.023531 |
+| mmqa_q7  | on     | on       |   3 | P 0.62, R 1.00 |     73.0 |   104 |      53,672 |          34,947 |   0.022650 |
 
 ### Earlier sessions, same day
 
@@ -169,16 +169,16 @@ its own airline (next table).
 
 Which images does the top K keep? Ranking time is for all 100 images; the model loads in about 1.3 s.
 
-| Query (labels) | K  | Images kept (of 100) | Gold pairs whose image is kept | Gold logo within the top K of its own label | Ranking (s) |
-| -------------- | -: | -------------------: | ------------------------------ | ------------------------------------------- | ----------: |
-| q2a (6)        |  1 |                    3 | 5/5                            | 3/5                                         |         4.9 |
-| q2a (6)        |  3 |                    5 | 5/5                            | 5/5                                         |         3.4 |
-| q2a (6)        |  5 |                   12 | 5/5                            | 5/5                                         |         3.7 |
-| q2a (6)        | 10 |                   29 | 5/5                            | 5/5                                         |         3.5 |
-| q7 (82)        |  1 |                   18 | 5/5                            | 5/5                                         |         7.9 |
-| q7 (82)        |  3 |                   38 | 5/5                            | 5/5                                         |         8.1 |
-| q7 (82)        |  5 |                   48 | 5/5                            | 5/5                                         |         8.1 |
-| q7 (82)        | 10 |                   68 | 5/5                            | 5/5                                         |         8.0 |
+| Query (labels) |   K | Images kept (of 100) | Gold pairs whose image is kept | Gold logo within the top K of its own label | Ranking (s) |
+| -------------- | --: | -------------------: | ------------------------------ | ------------------------------------------- | ----------: |
+| q2a (6)        |   1 |                    3 | 5/5                            | 3/5                                         |         4.9 |
+| q2a (6)        |   3 |                    5 | 5/5                            | 5/5                                         |         3.4 |
+| q2a (6)        |   5 |                   12 | 5/5                            | 5/5                                         |         3.7 |
+| q2a (6)        |  10 |                   29 | 5/5                            | 5/5                                         |         3.5 |
+| q7 (82)        |   1 |                   18 | 5/5                            | 5/5                                         |         7.9 |
+| q7 (82)        |   3 |                   38 | 5/5                            | 5/5                                         |         8.1 |
+| q7 (82)        |   5 |                   48 | 5/5                            | 5/5                                         |         8.1 |
+| q7 (82)        |  10 |                   68 | 5/5                            | 5/5                                         |         8.0 |
 
 - On these two queries a smaller K (3) would keep every gold image with fewer LLM calls. K = 5 was chosen
   after the answers were known, and it was **not** tuned on held-out data.
@@ -191,10 +191,10 @@ Which images does the top K keep? Ranking time is for all 100 images; the model 
 The engine prefilters joins only. This run used a one-off script: SigLIP keeps the 20 images closest to
 "zebra", and only they are asked. Gold count 11, 3 runs each, label `prefilter-check`.
 
-| Plan             | Predicted  | Precision | Recall |   F1 | Rel. error | Calls | Cost (USD) | Time (s) |
-| ---------------- | ---------- | --------: | -----: | ---: | ---------: | ----: | ---------: | -------: |
-| filter all 200   | 10, 10, 11 |      0.78 |   0.73 | 0.75 |       0.06 |   200 |     0.0158 |      205 |
-| SigLIP top 20    | 9, 9, 9    |      0.89 |   0.73 | 0.80 |       0.18 |    20 |     0.0015 |       32 |
+| Plan           | Predicted  | Precision | Recall |   F1 | Rel. error | Calls | Cost (USD) | Time (s) |
+| -------------- | ---------- | --------: | -----: | ---: | ---------: | ----: | ---------: | -------: |
+| filter all 200 | 10, 10, 11 |      0.78 |   0.73 | 0.75 |       0.06 |   200 |     0.0158 |      205 |
+| SigLIP top 20  | 9, 9, 9    |      0.89 |   0.73 | 0.80 |       0.18 |    20 |     0.0015 |       32 |
 
 - 10 times cheaper and higher precision, but **worse on the metric SemBench uses for this query** (relative
   error of the count).
@@ -206,10 +206,10 @@ The engine prefilters joins only. This run used a one-off script: SigLIP keeps t
 `benchmark.mmqa_q1_reljoin` replaces the DuckDB view of q1 with `SemData.join`. It sends the same single
 request.
 
-| Plan                          | Runs | Precision | Recall | Calls | Cost (USD) | Time (s)         |
-| ----------------------------- | ---: | --------: | -----: | ----: | ---------: | ---------------- |
-| DuckDB view (`mmqa_q1`)       |    6 |      1.00 |   1.00 |     1 |    0.00002 | 1.3 to 19.4      |
-| `Join` (`mmqa_q1_reljoin`)    |    3 |      1.00 |   1.00 |     1 |    0.00002 | 12.9, 1.5, 14.1  |
+| Plan                       | Runs | Precision | Recall | Calls | Cost (USD) | Time (s)        |
+| -------------------------- | ---: | --------: | -----: | ----: | ---------: | --------------- |
+| DuckDB view (`mmqa_q1`)    |    6 |      1.00 |   1.00 |     1 |    0.00002 | 1.3 to 19.4     |
+| `Join` (`mmqa_q1_reljoin`) |    3 |      1.00 |   1.00 |     1 |    0.00002 | 12.9, 1.5, 14.1 |
 
 The relational join changes neither quality nor cost here; it moves the join into the plan. Time is the wait
 for one request.
@@ -544,3 +544,43 @@ One pass over the 9 queries: **$0.066 current, $0.046 `temp0`** (30% less), with
   the count metrics of movie_q3 and animals_q1 get worse and animals_q10 is never right. `verify` cannot
   bring back a pair the join missed.
 - Not made the default. It is a candidate setting for a low-cost or reproducible policy.
+
+## MMQA q2a: three generic fixes for the missed pairs: no gain (2026-12-28)
+
+The join misses 3 of the 5 gold pairs of q2a: the model does not accept the "Santa Anita Park" logo for
+"Oak Tree at Santa Anita Park". Three generic changes were tried, on q2a and on q7 as a control. Commit
+`592dcb4`, `gpt-6-luna`, `verify` and SigLIP on, a new empty cache per run. All three were one-off scripts
+outside the repository; `src/` was not changed. The baseline is the 3 runs of the unchanged join from the
+same day.
+
+1. **Canonical names:** one request per 40 labels asks for the common canonical name of each label. A label
+   whose name changed is joined under both names, so no original candidate is lost.
+2. **Resolve within the column** (after the `resolve` operator of DocETL): one request groups the column
+   values that would give the same answer, and a match is shared inside a group. It changes no join request,
+   so it was applied to the baseline results (5 requests per query).
+3. **Matching rule in the prompt**, added to both the classify and the `verify` prompt: "Match by the entity
+   shown, not by exact wording: a candidate that names the same entity under a longer or more specific name
+   also matches." Before the run the criterion was fixed: keep it only if q2a recall goes up and the
+   precision of q2a and q7 does not go down.
+
+| Query | Change                  | Precision (3 runs) | Mean P | Recall (every run) | Mean cost (USD) |
+| ----- | ----------------------- | ------------------ | -----: | -----------------: | --------------: |
+| q2a   | none (baseline)         | 1.00, 1.00, 1.00   |   1.00 |               0.40 |          0.0011 |
+| q2a   | canonical names         | 1.00, 1.00, 1.00   |   1.00 |               0.40 |          0.0016 |
+| q2a   | resolve within column   | 1.00, 1.00, 1.00   |   1.00 |               0.40 |         +0.0001 |
+| q2a   | matching rule in prompt | 1.00, 1.00, 1.00   |   1.00 |               0.40 |          0.0012 |
+| q7    | none (baseline)         | 0.62, 0.62, 0.71   |   0.65 |               1.00 |          0.0236 |
+| q7    | canonical names         | 0.62, 0.71, 0.62   |   0.65 |               1.00 |          0.0248 |
+| q7    | resolve within column   | 0.62, 0.62, 0.71   |   0.65 |               1.00 |         +0.0003 |
+| q7    | matching rule in prompt | 0.50, 0.83, 0.56   |   0.63 |               1.00 |          0.0267 |
+
+- **None is in the engine.** No change recovered a missed pair.
+- **Canonical names:** for q2a the model rewrote the label to "Oak Tree Racing Association", the organiser,
+  in 2 runs and left it unchanged in 1. For q7 it only changed spellings ("LATAM Brasil" to "LATAM Airlines
+  Brasil", "Flynas" to "flynas", "Air Do" to "AIRDO").
+- **Resolve:** the model returned no group in any of the 10 requests.
+- **Matching rule:** the q7 difference is small against the spread between runs, so it shows no gain rather
+  than a clear loss.
+- The reading "the model takes the condition literally" is an inference; the model gives no reasons.
+- All three ideas came after seeing the q2a failure, and were tried on these two queries only. Not tried: a
+  stronger model (`terra`) for the join or for the resolve step.
