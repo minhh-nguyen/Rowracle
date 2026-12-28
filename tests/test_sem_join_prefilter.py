@@ -6,9 +6,9 @@ import pandas as pd
 import pytest
 
 from aidm_semantic_query.api.sem_data import SemData
-from aidm_semantic_query.plan.node import SemJoin
-from aidm_semantic_query.sem_ops.join import core as join_core
+from aidm_semantic_query.plan.operators import SemJoin
 from aidm_semantic_query.sem_ops.join import JoinStrategy, sem_join
+from aidm_semantic_query.sem_ops.join import core as join_core
 from tests.client.fake_client import FakeClient
 from tests.test_sem_join_classify import (
     CONDITION,

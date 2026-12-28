@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from aidm_semantic_query.llm.client import Message
-from aidm_semantic_query.plan.node import Limit, SemMap, TableScan
+from aidm_semantic_query.plan.operators import Limit, SemMap, TableScan
 from aidm_semantic_query.sem_ops.common import MAX_RETRIES
 from aidm_semantic_query.sem_ops.map import sem_map
 from tests.client.double_client import DoublingClient

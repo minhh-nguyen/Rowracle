@@ -2,7 +2,13 @@ import duckdb
 import pandas as pd
 
 # from fake_client import FakeClient
-from aidm_semantic_query.plan.node import Count, Limit, Project, SemFilter, TableScan
+from aidm_semantic_query.plan.operators import (
+    Count,
+    Limit,
+    Project,
+    SemFilter,
+    TableScan,
+)
 from tests.client.fake_client import FakeClient
 
 table: pd.DataFrame = pd.DataFrame(

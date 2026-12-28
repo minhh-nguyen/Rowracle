@@ -17,7 +17,7 @@ TableScan  →  SemFilter  →  Project  →  Limit        (for example Movie Q1
 The relational part runs on DuckDB (or pandas); the semantic part calls the LLM through `LLMClient`.
 The interface is Python: the `SemData` class (section 2.1); there is no separate query language.
 
-## 2. Plan nodes (`plan/node.py`)
+## 2. Plan operators (`plan/operators/`: `relational/` and `semantic/`)
 
 | Node                                                                             | What it does                                                                                | Notes                                                                                                                                                                |
 | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
