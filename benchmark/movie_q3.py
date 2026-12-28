@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from aidm_semantic_query.api.sem_data import SemData
+from aidm_semantic_query.api.sem_frame import SemFrame
 from aidm_semantic_query.benchmark import (
     QueryBenchmark,
     precision_recall,
@@ -55,7 +55,7 @@ def run_q3(reviews: pd.DataFrame, client: LLMClient, instruction: str) -> pd.Dat
     """Return the taken_3 reviews that satisfy ``instruction``."""
 
     return (
-        SemData.from_frame(reviews, client)
+        SemFrame.from_frame(reviews, client)
         .where("id = 'taken_3'")
         .sem_filter(instruction)
         .execute()

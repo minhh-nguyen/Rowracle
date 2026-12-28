@@ -15,7 +15,7 @@ TableScan  →  SemFilter  →  Project  →  Limit        (for example Movie Q1
 ```
 
 The relational part runs on DuckDB (or pandas); the semantic part calls the LLM through `LLMClient`.
-The interface is Python: the `SemData` class (section 2.1); there is no separate query language.
+The interface is Python: the `SemFrame` class (section 2.1); there is no separate query language.
 
 ## 2. Plan operators (`plan/operators/`: `relational/` and `semantic/`)
 
@@ -34,14 +34,14 @@ The interface is Python: the `SemData` class (section 2.1); there is no separate
 
 `sem_score` is an empty stub, and the `embedding` join strategy is not implemented.
 
-### 2.1 `SemData` (`api/sem_data.py`)
+### 2.1 `SemFrame` (`api/sem_frame.py`)
 
 A frozen dataclass holding a plan node, the client and the output column names. Every method wraps the
-node and returns a new `SemData`, so nothing runs until `execute()` (lazy evaluation).
+node and returns a new `SemFrame`, so nothing runs until `execute()` (lazy evaluation).
 
 ```python
 result: pd.DataFrame = (
-    SemData.from_frame(reviews, client)
+    SemFrame.from_frame(reviews, client)
     .where("id = 'taken_3'")
     .sem_filter("The review is clearly positive: {reviewText}")
     .count("positive_review_cnt")
@@ -59,7 +59,7 @@ result: pd.DataFrame = (
 - An empty result keeps its column names.
 - Limits: input is a DataFrame only (no file loader); no cost/quality policy.
 
-### 2.2 Relational join (`Join`, `SemData.join`)
+### 2.2 Relational join (`Join`, `SemFrame.join`)
 
 An inner equi-join, run as a **hash join**: read the right side once into a dictionary `key -> rows`
 (build), then stream the left side and look each key up (probe).
@@ -80,7 +80,7 @@ roles.where("Role = 'Bob Whitewood'")
 - Output follows the order of the left side. Because the left side streams, a `Limit` above the join can
   stop early; the right side is always read in full, so put the smaller input on the right.
 - A missing key (`None`, `NaN`) matches nothing, as in SQL.
-- `SemData.join` rejects an unknown key, and a column name that both sides have (unless it is the key,
+- `SemFrame.join` rejects an unknown key, and a column name that both sides have (unless it is the key,
   `left_on == right_on`, which is then kept once), while the plan is built.
 - Not supported: outer joins, several key columns, non-equality conditions. `where()` only applies to a
   scan, so filter each side before joining.
@@ -234,7 +234,7 @@ Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
   timed `run_plan`, `evaluate`, `report`), and subclasses write only the query-specific steps.
 - `benchmark/` has one file per handout query (`movie_q1`, `movie_q3`, `ecomm_q1`, `ecomm_q3`, `mmqa_q1`,
   `mmqa_q2a`, `mmqa_q7`, `animals_q1`, `animals_q10`), plus `mmqa_q1_reljoin`, which is MMQA q1 written with
-  `SemData.join` instead of a DuckDB view. All call the real API.
+  `SemFrame.join` instead of a DuckDB view. All call the real API.
 - Shared scoring functions: `relative_error` (for COUNT), `precision_recall` (for filter/list), `connect_with_tables`.
 - `QueryBenchmark.print_footer()` always prints `time=...s` followed by `client.stats` (the old `show_time` toggle was removed).
   A run answered from the API cache prints a time near zero, which is not a speed measurement.
@@ -253,11 +253,11 @@ the extra, `test_prefilter.py` is skipped, as in CI. Test groups:
 
 | File                                              | Count | Checks                                                            |
 | ------------------------------------------------- | ----: | ----------------------------------------------------------------- |
-| `test_sem_data.py`                                 |    45 | `SemData` methods, column names, errors before any call           |
+| `test_sem_frame.py`                                 |    45 | `SemFrame` methods, column names, errors before any call           |
 | `test_sem_classify.py`                            |    35 | label matching, retries, `None`, empty input, images              |
 | `test_sem_map.py`                                 |    20 | columns, JSON parsing, retries, `Limit`, images                   |
 | `test_sem_join_classify.py`                       |    15 | classify strategy, several labels per image, long lists, `verify` |
-| `test_join.py`                                    |    13 | relational `Join` and `SemData.join`                              |
+| `test_join.py`                                    |    13 | relational `Join` and `SemFrame.join`                              |
 | `test_sem_filter_retry.py`                        |    13 | True/False parsing, retries, dropping a row with a warning        |
 | `test_sem_join.py`                                |    11 | nested `SemJoin`, empty sides, shared column names, strategies    |
 | `test_image_columns.py`                           |    10 | image markers and errors                                          |

@@ -99,9 +99,9 @@ def _sem_join_image_caption(
 
 Done when the tests in step 6 pass.
 
-### 5. Expose it (`api/sem_data.py`)
+### 5. Expose it (`api/sem_frame.py`)
 
-`SemData.sem_join(..., strategy: JoinStrategy = JoinStrategy.AUTO)` and pass it to the `SemJoin` node,
+`SemFrame.sem_join(..., strategy: JoinStrategy = JoinStrategy.AUTO)` and pass it to the `SemJoin` node,
 which already has the field.
 
 ### 6. Tests (`tests/test_sem_join_image_caption.py`)

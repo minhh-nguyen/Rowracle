@@ -28,12 +28,12 @@ See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 | Semantic join       | Done            | `sem_join` / `SemJoin`: `nested`, `classify`, `verify`, SigLIP prefilter; no `embedding` |
 | Projection          | Done            | `Project`                                                                              |
 | Relational filter   | **Partial**     | Only `TableScan(where=...)`; no filter node for intermediate rows                      |
-| Relational join     | Done            | `Join` / `SemData.join`: inner hash join on one key                                    |
+| Relational join     | Done            | `Join` / `SemFrame.join`: inner hash join on one key                                    |
 | `GROUP BY`          | **Partial**     | `COUNT(*)` only                                                                        |
 | `ORDER BY`          | Done            | One column; fails on `None` values                                                     |
 | `COUNT`, `LIMIT`    | Done            |                                                                                        |
 | Composable plans    | Done            | Volcano-style nodes                                                                    |
-| Python query API    | **Partial**     | `SemData`; DataFrame input only; 5 of the 9 benchmarks use it                          |
+| Python query API    | **Partial**     | `SemFrame`; DataFrame input only; 5 of the 9 benchmarks use it                          |
 | Cost/quality policy | **Not started** | One model (`gpt-6-luna`) for everything                                                |
 
 ## 3. The 9 handout queries (`docs/SemBench Queries.pdf`)
@@ -43,14 +43,14 @@ with the current join ([results.md](../examples/bench/results.md)).
 
 | Query       | Plan                                                 | Data                  | Quality                          | Calls | Cost (USD) | Time (s) |
 | ----------- | ---------------------------------------------------- | --------------------- | -------------------------------- | ----: | ---------: | -------: |
-| Movie Q1    | `SemData`: sem_filter → project → limit(5)           | **first 20 reviews**  | P 1.00, R 1.00                   |    20 |    0.00058 |       19 |
-| Movie Q3    | `SemData`: where → sem_filter                        | 120 `taken_3` reviews | P 0.93, R 0.50, rel. error 0.45  |   120 |    0.00308 |       94 |
+| Movie Q1    | `SemFrame`: sem_filter → project → limit(5)           | **first 20 reviews**  | P 1.00, R 1.00                   |    20 |    0.00058 |       19 |
+| Movie Q3    | `SemFrame`: where → sem_filter                        | 120 `taken_3` reviews | P 0.93, R 0.50, rel. error 0.45  |   120 |    0.00308 |       94 |
 | E-comm q1   | TableScan → SemFilter → Project                      | **20-row sample**     | F1 1.00                          |    20 |    0.00068 |       12 |
 | E-comm q3   | TableScan → SemMap → Project                         | **20-row sample**     | ARI 1.00                         |    20 |    0.00096 |       23 |
-| MMQA q1     | DuckDB view → SemMap (or `SemData.join`, same calls) | full                  | P 1.00, R 1.00                   |     1 |    0.00002 |        6 |
-| MMQA q2a    | `SemData`: sem_join(images) → project                | 100 images            | P 1.00, **R 0.40**               |    13 |    0.00107 |       35 |
-| MMQA q7     | `SemData`: sem_join(images) → project                | 100 rows, 100 images  | **P 0.65**, R 1.00               |   104 |    0.02301 |       91 |
-| Animals Q1  | `SemData`: sem_filter(image) → project               | 200 images            | P 0.80, R 0.73, rel. error 0.09  |   200 |    0.01568 |      185 |
+| MMQA q1     | DuckDB view → SemMap (or `SemFrame.join`, same calls) | full                  | P 1.00, R 1.00                   |     1 |    0.00002 |        6 |
+| MMQA q2a    | `SemFrame`: sem_join(images) → project                | 100 images            | P 1.00, **R 0.40**               |    13 |    0.00107 |       35 |
+| MMQA q7     | `SemFrame`: sem_join(images) → project                | 100 rows, 100 images  | **P 0.65**, R 1.00               |   104 |    0.02301 |       91 |
+| Animals Q1  | `SemFrame`: sem_filter(image) → project               | 200 images            | P 0.80, R 0.73, rel. error 0.09  |   200 |    0.01568 |      185 |
 | Animals Q10 | TableScan → SemFilter → GroupBy → OrderBy → Limit(1) | 200 images            | **wrong station** in 3 of 3 runs |   200 |    0.01560 |      183 |
 
 Movie Q3 numbers are for the `clearly_positive` wording; the second wording is in `results.md`.
@@ -88,10 +88,10 @@ answers were known.
 7. `GroupBy`, `OrderBy`.
 8. Parallel requests (20 at a time) in filter, map, classify and join; a lock per request.
 9. `sem_join` / `SemJoin` with deduplication, strategy choice and multi-label classification.
-10. Chainable `SemData` API (`api/sem_data.py`), checking column names before any request.
+10. Chainable `SemFrame` API (`api/sem_frame.py`), checking column names before any request.
 11. `verify` for the join (now on by default).
 12. SigLIP image prefilter for joins, automatic, as an optional dependency.
-13. Relational hash join: `Join` / `SemData.join`.
+13. Relational hash join: `Join` / `SemFrame.join`.
 
 ## 6. Open issues, by priority
 
@@ -116,7 +116,7 @@ answers were known.
    properties can silently lose matches. A label with more than 5 matching images can lose some. Not tested.
 7. The prefilter encodes the label texts again for every batch of 16 images, and image vectors are not
    reused between joins [code]. Encoding once should lower the ranking time (about 8 s on q7) [estimate].
-8. `SemData` takes a DataFrame only (no data loader); ecomm q1, q3 and animals q10 do not use it.
+8. `SemFrame` takes a DataFrame only (no data loader); ecomm q1, q3 and animals q10 do not use it.
 9. No relational filter node, so `where()` cannot follow a join or a semantic operator; `GroupBy` has no
    `SUM`/`AVG`; `sem_score` is an empty stub.
 10. Text-to-text joins always use `nested`: cost grows with rows × rows.
@@ -134,7 +134,7 @@ answers were known.
 ## 7. Suggested next steps
 
 1. Ask about the Europe condition of q7.
-2. Data loader for `SemData`; this matters most for the held-out queries.
+2. Data loader for `SemFrame`; this matters most for the held-out queries.
 3. Run Movie Q1 and both E-comm queries on larger data, estimating cost first.
 4. Relational filter node, then `SUM`/`AVG`.
 5. Test the prefilter on a join where it could fail (a negation, many matches per label).
