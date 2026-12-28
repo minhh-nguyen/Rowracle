@@ -7,7 +7,9 @@ MODEL_NAME: str = "google/siglip-base-patch16-224"
 
 
 class ImagePrefilter(Protocol):
-    def keep(self, labels: list[str], paths: list[str]) -> set[str]:
+    def keep(
+        self, labels: list[str], paths: list[str], top_k: int | None = None
+    ) -> set[str]:
         """Return the paths worth sending to the LLM for at least one label."""
         ...
 
@@ -31,8 +33,16 @@ class SiglipPrefilter:
         self.model: Any = AutoModel.from_pretrained(MODEL_NAME)
         self.processor: Any = AutoProcessor.from_pretrained(MODEL_NAME)
 
-    def keep(self, labels: list[str], paths: list[str]) -> set[str]:
+    def keep(
+        self, labels: list[str], paths: list[str], top_k: int | None = None
+    ) -> set[str]:
         import torch
+
+        if top_k is None:
+            top_k = self.top_k
+
+        if top_k < 1:
+            raise ValueError(f"top_k must be at least 1, got {top_k}")
 
         if not labels or not paths:
             return set()
@@ -59,7 +69,7 @@ class SiglipPrefilter:
             batch_scores.append(outputs.logits_per_text)
 
         scores: Any = torch.cat(batch_scores, dim=1)
-        k: int = min(self.top_k, len(paths))
+        k: int = min(top_k, len(paths))
         indices: list[int] = torch.topk(scores, k=k, dim=1).indices.flatten().tolist()
 
         return {paths[index] for index in indices}

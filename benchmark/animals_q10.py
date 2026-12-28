@@ -24,7 +24,7 @@ from aidm_semantic_query.benchmark import (
 )
 from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.plan.node import (
+from aidm_semantic_query.plan.operators import (
     GroupBy,
     Limit,
     OrderBy,

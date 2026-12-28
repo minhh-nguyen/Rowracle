@@ -1,6 +1,6 @@
 """GroupBy and OrderBy are purely relational, so they are tested without any model."""
 
-from aidm_semantic_query.plan.node import GroupBy, Limit, OrderBy, Row
+from aidm_semantic_query.plan.operators import GroupBy, Limit, OrderBy, Row
 
 sighting_rows: list[Row] = [
     {"City": "Berlin", "StationID": 1},

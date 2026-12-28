@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 from aidm_semantic_query.llm.client import Message
-from aidm_semantic_query.plan.node import Row, SemFilter, SemJoin
+from aidm_semantic_query.plan.operators import Row, SemFilter, SemJoin
 from aidm_semantic_query.sem_ops.join import sem_join
 from tests.client.fake_client import FakeClient
 
