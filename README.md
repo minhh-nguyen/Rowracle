@@ -201,8 +201,7 @@ sh scripts/usage.sh                                   # remaining monthly budget
 
 ## API proxy and models
 
-The proxy is OpenAI-compatible. Base URL:
-`http://runner-aidm.dm.informatik.tu-darmstadt.de:8080`. Endpoints:
+Endpoints:
 `/budget`, `/chat_completions`, `/embeddings`. The proxy allows at most **20
 concurrent workers**.
 
