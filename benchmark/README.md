@@ -24,8 +24,8 @@ bash benchmark/run_all.sh
 | `ecomm_q3`        | Brand of each product                   | SemMap, Project                                |
 | `mmqa_q1`         | Director of a movie with a given role   | DuckDB view (join), SemMap                     |
 | `mmqa_q1_reljoin` | The same query with the engine's join   | TableScan(where), Join, SemMap, Project        |
-| `mmqa_q2a`        | Racetracks matched to logo images       | SemJoin (SigLIP, classify, verify)             |
-| `mmqa_q7`         | Airlines matched to logo images         | SemJoin (SigLIP, classify, verify)             |
+| `mmqa_q2a`        | Racetracks matched to logo images       | SemJoin (SigLIP, image_caption, verify)        |
+| `mmqa_q7`         | Airlines matched to logo images         | SemJoin (SigLIP, image_caption, verify)        |
 | `animals_q1`      | Number of zebra images                  | SemFilter on images                            |
 | `animals_q10`     | Station with the most zebra images      | SemFilter, GroupBy, OrderBy, Limit             |
 

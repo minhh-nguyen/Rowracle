@@ -21,7 +21,8 @@ The interface is Python: the `SemFrame` class (section 2.1); there is no separat
 
 | Node                                                                             | What it does                                                                                | Notes                                                                                                                                                                |
 | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TableScan(connection, table, columns, where="")`                                | `SELECT columns FROM "table" [WHERE ...]` on DuckDB, returns one dict per row               | `where` is **predicate pushdown**: relational filtering in SQL, before the LLM is called. The `where` string is concatenated straight into the SQL (see edge-cases). |
+| `TableScan(connection, table, columns, where="")` | `SELECT columns FROM "table" [WHERE ...]` on DuckDB, returns one dict per row | `where` filters in SQL, before the LLM is called. The optimizer fills it (section 2.3). The string is concatenated straight into the SQL (see edge-cases). |
+| `Filter(condition, child)` | Keeps the rows that satisfy a SQL condition | No LLM call. Streams, one DuckDB query per row. |
 | `SemFilter(instruction, child, client)`                                          | Keeps the rows for which the LLM answers True                                               | Parallel (sliding window of 20), see section 3. 1 request per row (plus retries on malformed answers).                                                               |
 | `SemMap(instruction, child, client, output_columns)`                             | Adds new columns from the LLM's JSON answer                                                 | Parallel (sliding window of 20), see section 3. 1 request per row (plus retries). Returns the enriched row.                                                          |
 | `SemJoin(left_node, right_node, condition, client, strategy=AUTO, verify=True)`   | Yields `{**left, **right}` for every pair that satisfies the condition                      | **Blocking**. Calls `sem_join`, section 4. Column names must differ between the two sides.                                                                           |
@@ -53,9 +54,9 @@ result: pd.DataFrame = (
   `group_by`, `order_by`, `execute`.
 - `sem_join(join_data, join_prompt, verify=True)` is the semantic join; `join(other, left_on, right_on)`
   is the relational one.
-- `where` adds SQL to the `TableScan`, so it must come before every other operator.
+- `where` adds a `Filter` node and may be called anywhere; `execute()` runs the optimizer (section 2.3).
 - Column names in instructions, join prompts and relational arguments are checked while the plan is
-  built, so a typo costs no request. `where` conditions are only checked by DuckDB on `execute()`.
+  built, so a typo costs no request. `where` column names are checked too, ignoring case.
 - An empty result keeps its column names.
 - Limits: input is a DataFrame only (no file loader); no cost/quality policy.
 
@@ -82,8 +83,23 @@ roles.where("Role = 'Bob Whitewood'")
 - A missing key (`None`, `NaN`) matches nothing, as in SQL.
 - `SemFrame.join` rejects an unknown key, and a column name that both sides have (unless it is the key,
   `left_on == right_on`, which is then kept once), while the plan is built.
-- Not supported: outer joins, several key columns, non-equality conditions. `where()` only applies to a
-  scan, so filter each side before joining.
+- Not supported: outer joins, several key columns, non-equality conditions.
+
+### 2.3 Predicate pushdown (`plan/optimizer.py`)
+
+`execute()` rewrites the plan before running it, so relational filters run before semantic operators.
+
+| Node under the `Filter`           | Rule                                                        |
+| --------------------------------- | ----------------------------------------------------------- |
+| `TableScan`                       | merged into `where`                                         |
+| `SemFilter`, `OrderBy`, `Project` | pushed below                                                |
+| `Filter`                          | pushed below, so a filter that cannot move blocks no other  |
+| `SemMap`                          | pushed below unless it reads a column the map creates       |
+| `Join`, `SemJoin`                 | pushed into the side that has all the columns it reads      |
+| `Limit`, `Count`, `GroupBy`       | stays above, the result would change                        |
+
+Limits: one rule only. No join or filter reordering, no selectivity or cardinality estimates, and a
+condition on the key of a `Join` is pushed into one side only.
 
 ### Vocabulary
 
@@ -98,7 +114,7 @@ roles.where("Role = 'Bob Whitewood'")
   load a new row. This differs from a _batch barrier_ (wait for the whole batch, even the slowest request, before moving to the next batch).
 - Results come back in **exactly the input row order**, no matter which request finishes first (tested by `test_kept_rows_keep_input_order`).
 - The DataFrame operators `sem_filter`, `sem_classify` and `sem_join` also send up to 20 requests at
-  once, keeping row order. `sem_map` itself is sequential; only the `SemMap` node runs it in parallel.
+  once, keeping row order. `sem_map` does too.
 - A lock per distinct request stops two threads from paying for the same request.
 - Exactly one call per row on clean answers (`test_one_call_per_row`).
 - Measured gains of parallel requests depend on proxy load: about 8x to 10x on 2026-12-25, much less on
@@ -160,7 +176,7 @@ Columns are mentioned in curly braces:
   once, match captions with labels as text, then verify on the image. Up to 500 (label, caption)
   pairs are matched one by one, more are batched 50 labels per request. Otherwise it picks
   `classify` when it is possible and needs fewer requests, else `nested`.
-- `verify=True` (default): every pair that `classify` returned is asked again on its own with `sem_filter` and the
+- `verify=True` (default): every pair that `classify` or `image_caption` returned is asked again on its own with `sem_filter` and the
   same condition. It can only remove pairs. It does nothing for `nested`, which already asks per pair.
   It costs one call per matched pair: cheap when few pairs match, up to about double when most items
   match something. `verify=False` turns it off.
@@ -171,10 +187,11 @@ Columns are mentioned in curly braces:
 **SigLIP** (`google/siglip-base-patch16-224`) is a model that scores how well a text and an image fit
 together. It runs on the local machine, so ranking costs no API money. Before the LLM sees anything,
 `sem_join` ranks all images against each label and keeps the union of the best **K = 5** per label. All
-other images are dropped.
+other images are dropped. `image_caption` keeps the best **10** per label instead.
 
 ```text
-labels × images  →  SigLIP: top 5 images per label  →  classify (LLM)  →  verify (LLM)
+labels × images  →  SigLIP: top 10 per label  →  caption  →  match as text  →  verify
+                    SigLIP: top 5 per label   →  classify / nested  →  verify (classify only)
 ```
 
 - **Automatic, with no parameter.** It is used when the condition has exactly one text column on one side
@@ -248,12 +265,13 @@ Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
 
 ## 8. Test suite (offline, no API cost)
 
-`uv run python -m pytest` → **222 tests pass** (20 files, run with the `siglip` extra installed). Without
+`uv run python -m pytest` → **237 tests pass** (23 files, run with the `siglip` extra installed). Without
 the extra, `test_prefilter.py` is skipped, as in CI. Test groups:
 
 | File                                              | Count | Checks                                                            |
 | ------------------------------------------------- | ----: | ----------------------------------------------------------------- |
 | `test_sem_frame.py`                                 |    45 | `SemFrame` methods, column names, errors before any call           |
+| `test_filter_pushdown.py`                         |     6 | optimizer rules, requests saved                                   |
 | `test_sem_classify.py`                            |    35 | label matching, retries, `None`, empty input, images              |
 | `test_sem_map.py`                                 |    20 | columns, JSON parsing, retries, `Limit`, images                   |
 | `test_sem_join_classify.py`                       |    15 | classify strategy, several labels per image, long lists, `verify` |
@@ -269,7 +287,9 @@ the extra, `test_prefilter.py` is skipped, as in CI. Test groups:
 | `test_groupby_orderby.py`                         |     6 | `GroupBy`, `OrderBy`, the Q10 relational chain                    |
 | `test_encode_image.py`, `test_image_downscale.py` |     6 | JPEG data URL and downscaling                                     |
 | `test_check_image_columns.py`                     |     5 | validation before any call                                        |
-| `test_prefilter.py`                               |     5 | SigLIP ranking logic with a fake model                            |
+| `test_prefilter.py`                               |     6 | SigLIP ranking logic with a fake model                            |
+| `test_sem_join_image_caption.py`                  |     7 | captions, `unknown`, match and verify steps                       |
+| `test_parallel_map.py`                            |     1 | `sem_map` keeps the input order                                   |
 | `test_parallel_filter.py`                         |     2 | output order, one call per row                                    |
 | `test_claim_text.py`                              |     1 | image column names stay out of the prompt                         |
 

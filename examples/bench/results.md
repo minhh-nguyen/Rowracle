@@ -13,7 +13,26 @@ ran one after another, by a one-off script outside the repository. `time` covers
 loading). Cost is computed from the `usage` of the responses. Server-side prompt caching, if any, is not
 controlled.
 
-## Summary (mean of 3 runs)
+## Summary of the latest rounds (2026-12-28, about 21:00)
+
+All queries, mean of 3 rounds, empty cache per run, current engine (`image_caption` join), before predicate
+pushdown was added (it does not change these plans). Source: the rows of `benchmark/csv/` between 21:00 and
+21:20. Seconds are not comparable with 2026-12-27: the proxy was faster.
+
+| Query                        | Quality                          | Calls | Cost (USD) | Time (s) |
+| ---------------------------- | -------------------------------- | ----: | ---------: | -------: |
+| movie_q1                     | P 1.00, R 1.00                   |    20 |    0.00062 |      3.5 |
+| movie_q3                     | P 1.00, R 0.55, rel. error 0.45  |   120 |    0.00314 |     16.5 |
+| movie_q3 (`overall_verdict`) | P 0.61, R 0.71, rel. error 0.17  |   120 |    0.00350 |     16.6 |
+| ecomm_q1 (20-row sample)     | F1 1.00                          |    20 |    0.00070 |      2.3 |
+| ecomm_q3 (20-row sample)     | ARI 1.00                         |    20 |    0.00093 |      2.7 |
+| mmqa_q1                      | P 1.00, R 1.00                   |     1 |    0.00002 |      1.5 |
+| mmqa_q2a                     | P 1.00, R 1.00                   |   100 |    0.00634 |     28.4 |
+| mmqa_q7                      | P 1.00, R 0.93 (1, 1, 0.8)       |   110 |    0.01277 |     30.4 |
+| animals_q1                   | P 0.75, R 0.73, rel. error 0.03  |   200 |    0.01561 |     61.1 |
+| animals_q10                  | wrong station in 3 of 3          |   200 |    0.01577 |     62.6 |
+
+## Summary of 2026-12-27 (mean of 3 runs)
 
 | Query                        | Data                          | Quality                                  | Calls | Cost (USD) | Time (s) | Previous (`e963191`)              |
 | ---------------------------- | ----------------------------- | ---------------------------------------- | ----: | ---------: | -------: | --------------------------------- |
