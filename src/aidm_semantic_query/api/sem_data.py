@@ -18,6 +18,7 @@ from aidm_semantic_query.plan.node import (
     TableScan,
 )
 from aidm_semantic_query.sem_ops.common import COLUMN_PATTERN
+from aidm_semantic_query.sem_ops.join import JoinStrategy
 
 
 @dataclass(frozen=True)
@@ -94,6 +95,7 @@ class SemData:
         join_data: SemData,
         join_prompt: str,
         verify: bool = True,
+        strategy: JoinStrategy = JoinStrategy.AUTO,
     ) -> SemData:
         # SemJoin runs both sides before sem_join checks them, so check here.
         shared_columns: set[str] = set(self.columns) & set(join_data.columns)
@@ -119,6 +121,7 @@ class SemData:
             right_node=join_data.node,
             condition=join_prompt,
             client=self.client,
+            strategy=strategy,
             verify=verify,
         )
 

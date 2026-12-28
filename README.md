@@ -41,7 +41,7 @@ A cost/quality policy for `execute()` is planned, **not implemented yet**.
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Semantic operators                  | `sem_filter`, `sem_map`, `sem_join`, `sem_classify` (text + image); `sem_score` is a stub                    |
 | Plan nodes (`plan/node.py`)         | `TableScan`, `SemFilter`, `SemMap`, `SemJoin`, `Join`, `Project`, `Limit`, `Count`, `GroupBy`, `OrderBy`     |
-| Semantic join                       | `nested`, `classify`, `AUTO`, `verify` on by default; local SigLIP prefilter for image joins; no `embedding` |
+| Semantic join                       | `nested`, `classify`, `image_caption`, `AUTO`, `verify` on by default; local SigLIP prefilter for image joins; no `embedding` |
 | Relational join                     | Inner hash join on one key (`SemData.join`)                                                                  |
 | `llm/client.py`                     | Thread-safe cost and token tracking; `cache: false` not supported                                            |
 | `benchmark/`                        | All 9 handout queries; three of them run on a small sample                                                   |
@@ -213,7 +213,7 @@ src/aidm_semantic_query/
     sem_ops/common.py        # {col} / {col:image} parsing, image encoding, retries
     sem_ops/filter.py        # sem_filter
     sem_ops/map.py           # sem_map
-    sem_ops/join.py          # sem_join (nested, classify, verify)
+    sem_ops/join/            # sem_join: core.py plus one module per strategy
     sem_ops/prefilter.py     # SigLIP image prefilter for joins (optional extra)
     sem_ops/classify.py      # sem_classify (one label per row)
     sem_ops/score.py         # stub
