@@ -9,7 +9,7 @@ import pytest
 from aidm_semantic_query.api.sem_data import SemData
 from aidm_semantic_query.llm.client import Message
 from aidm_semantic_query.sem_ops.common import encode_image
-from aidm_semantic_query.sem_ops.join import JoinStrategy, sem_join
+from aidm_semantic_query.sem_ops.join import JoinStrategy, image_caption, sem_join
 from aidm_semantic_query.sem_ops.join.image_caption import (
     _caption_match_condition,
     _image_caption_instruction,
@@ -30,7 +30,9 @@ def test_image_caption_instruction_quotes_the_condition_without_placeholders() -
         "statement: «Does the image show the logo of the racetrack? "
         "Racetrack: Track, Image: (the image)». "
         "Name the entity shown, using any text in the image. "
-        "If you cannot tell, answer unknown. Image: {uri:image}"
+        "If the image is not the kind of thing the statement asks about, or no text or "
+        "well-known mark in it identifies which one it is, answer unknown. "
+        "Image: {uri:image}"
     )
 
 
@@ -64,6 +66,10 @@ class CaptionClient(FakeClient):
             return json.dumps({"_join_caption": name})
         if name is not None:  # verify: the request holds an image
             return "True"
+        if "Candidates: " in str(messages[0]):  # batched match: one caption
+            return json.dumps(
+                {label: label in request for label in ("Delta", "Saudia")}
+            )
         # match: text only, so a label that matches appears twice
         same: bool = any(request.count(label) >= 2 for label in ("Delta", "Saudia"))
         return str(same)
@@ -144,3 +150,23 @@ def test_auto_picks_image_caption_for_text_against_images(tmp_path: Path) -> Non
 
     assert pairs(result) == [("Delta", "logo_0.png")]
     assert client.stats.calls == 4  # 2 captions + 2 labels x 1 caption
+
+
+def test_many_pairs_are_matched_with_one_request_per_caption(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(image_caption, "MAX_PAIRWISE_MATCHES", 1)
+    images: list[str] = make_images(tmp_path, 2)
+    client: CaptionClient = CaptionClient({images[0]: "Delta", images[1]: "Saudia"})
+
+    result: pd.DataFrame = sem_join(
+        airlines("Delta", "Saudia"),
+        pd.DataFrame({"uri": images}),
+        LOGO_CONDITION,
+        client,
+        strategy=JoinStrategy.IMAGE_CAPTION,
+        verify=False,
+    )
+
+    assert pairs(result) == [("Delta", "logo_0.png"), ("Saudia", "logo_1.png")]
+    assert client.stats.calls == 4  # 2 captions + 1 match per caption, not 2 x 2
