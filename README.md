@@ -17,11 +17,11 @@ All 9 handout queries in `docs/SemBench Queries.pdf` have runnable plans in `ben
 
 ## Goal
 
-A chainable Python API in the style of Palimpzest (`api/dataset.py`), on top of the plan nodes.
+A chainable Python API in the style of Palimpzest (`api/sem_data.py`), on top of the plan nodes.
 Building a plan sends no request; `execute()` runs it and returns a DataFrame:
 
 ```python
-reviews: Dataset = Dataset.from_frame(reviews_frame, client)
+reviews: SemData = SemData.from_frame(reviews_frame, client)
 result: pd.DataFrame = (
     reviews.where("id = 'taken_3'")
     .sem_filter("The review is clearly positive: {reviewText}")
@@ -37,17 +37,17 @@ A cost/quality policy for `execute()` is planned, **not implemented yet**.
 
 ## Current status
 
-| Area                                | State                                                                                                    |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Semantic operators                  | `sem_filter`, `sem_map`, `sem_join`, `sem_classify` (text + image); `sem_score` is a stub                |
-| Plan nodes (`plan/node.py`)         | `TableScan`, `SemFilter`, `SemMap`, `SemJoin`, `Join`, `Project`, `Limit`, `Count`, `GroupBy`, `OrderBy` |
-| Semantic join                       | `nested`, `classify`, `AUTO`, `verify` on by default; local SigLIP prefilter for image joins; no `embedding`  |
-| Relational join                     | Inner hash join on one key (`Dataset.join`)                                                              |
-| `llm/client.py`                     | Thread-safe cost and token tracking; `cache: false` not supported                                        |
-| `benchmark/`                        | All 9 handout queries; three of them run on a small sample                                               |
-| Chainable Python API (`Dataset`)    | Done for DataFrame input; no file loader; 5 of the 9 benchmarks use it                                   |
-| Cost/quality policy, optimizer, SQL | Not started (empty placeholders)                                                                         |
-| Tests                               | **222 offline tests pass**                                                                               |
+| Area                                | State                                                                                                        |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Semantic operators                  | `sem_filter`, `sem_map`, `sem_join`, `sem_classify` (text + image); `sem_score` is a stub                    |
+| Plan nodes (`plan/node.py`)         | `TableScan`, `SemFilter`, `SemMap`, `SemJoin`, `Join`, `Project`, `Limit`, `Count`, `GroupBy`, `OrderBy`     |
+| Semantic join                       | `nested`, `classify`, `AUTO`, `verify` on by default; local SigLIP prefilter for image joins; no `embedding` |
+| Relational join                     | Inner hash join on one key (`SemData.join`)                                                                  |
+| `llm/client.py`                     | Thread-safe cost and token tracking; `cache: false` not supported                                            |
+| `benchmark/`                        | All 9 handout queries; three of them run on a small sample                                                   |
+| Chainable Python API (`SemData`)    | Done for DataFrame input; no file loader; 5 of the 9 benchmarks use it                                       |
+| Cost/quality policy, optimizer, SQL | Not started (empty placeholders)                                                                             |
+| Tests                               | **222 offline tests pass**                                                                                   |
 
 ## Requirements and setup
 
@@ -201,7 +201,7 @@ src/aidm_semantic_query/
     config.py                # AIDM_USER, CACHE_DIR, load_config, setup_logging
     config.yaml              # model, temperature, max_tokens, cache, debug
     types.py                 # Model enum, Config dataclass
-    api/dataset.py           # chainable Dataset API over the plan nodes
+    api/sem_data.py           # chainable SemData API over the plan nodes
     api/loader.py            # planned (empty): SemBench files/<scenario>/data -> DuckDB
     llm/client.py            # LLMClient, LLMStats (thread-safe, cost & token tracking)
     llm/pricing.py           # pricing re-export / TODO
