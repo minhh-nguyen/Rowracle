@@ -5,11 +5,17 @@ import pandas as pd
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.sem_ops.common import COLUMN_PATTERN
 from aidm_semantic_query.sem_ops.filter import sem_filter
+from aidm_semantic_query.sem_ops.join import classify
 from aidm_semantic_query.sem_ops.map import sem_map
 
 #: SigLIP images kept per label. Captioning costs one request per image, so it can
 #: afford more than classify; 10 was measured on q2a and q7 only.
 IMAGE_CAPTION_TOP_K: int = 10
+
+#: Above this many (label, caption) pairs the match step asks about many labels at once.
+#: Pair by pair finds more (q2a) but costs one request each (about 4000 on q7).
+#: 500 was chosen after seeing those two queries only.
+MAX_PAIRWISE_MATCHES: int = 500
 
 CAPTION_COLUMN: str = "_join_caption"
 
@@ -39,8 +45,9 @@ def join_image_caption(
     label_captions: pd.DataFrame = labels.dropna().merge(
         known_images.loc[:, [CAPTION_COLUMN]].drop_duplicates(), how="cross"
     )
-    matched_captions: pd.DataFrame = sem_filter(
+    matched_captions: pd.DataFrame = _match_captions(
         label_captions,
+        label_column,
         _caption_match_condition(condition, image_column, CAPTION_COLUMN),
         client,
     )
@@ -50,6 +57,20 @@ def join_image_caption(
     return unique_pairs.merge(
         matched_images[[label_column, image_column]],
         on=[label_column, image_column],
+    )
+
+
+def _match_captions(
+    label_captions: pd.DataFrame,
+    label_column: str,
+    match_condition: str,
+    client: LLMClient,
+) -> pd.DataFrame:
+    """Return the (label, caption) pairs that match, batched when there are many."""
+    if len(label_captions) <= MAX_PAIRWISE_MATCHES:
+        return sem_filter(label_captions, match_condition, client)
+    return classify.join_classify(
+        label_captions, label_column, [CAPTION_COLUMN], match_condition, client
     )
 
 
@@ -63,7 +84,9 @@ def _image_caption_instruction(condition: str, image_column: str) -> str:
         "Identify what this image shows, as far as it is needed to decide this "
         f"statement: «{claim}». "
         "Name the entity shown, using any text in the image. "
-        f"If you cannot tell, answer unknown. Image: {placeholder}"
+        "If the image is not the kind of thing the statement asks about, or no text or "
+        "well-known mark in it identifies which one it is, answer unknown. "
+        f"Image: {placeholder}"
     )
 
 

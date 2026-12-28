@@ -157,7 +157,8 @@ Columns are mentioned in curly braces:
   for **each** candidate, so an image can match several labels or none. Longer lists are split. The value
   50 is a guess; other values have not been compared in this version.
 - `AUTO` picks `image_caption` for one text column against one image column: caption each image
-  once, match captions with labels as text, then verify on the image. Otherwise it picks
+  once, match captions with labels as text, then verify on the image. Up to 500 (label, caption)
+  pairs are matched one by one, more are batched 50 labels per request. Otherwise it picks
   `classify` when it is possible and needs fewer requests, else `nested`.
 - `verify=True` (default): every pair that `classify` returned is asked again on its own with `sem_filter` and the
   same condition. It can only remove pairs. It does nothing for `nested`, which already asks per pair.

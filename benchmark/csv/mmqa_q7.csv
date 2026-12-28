@@ -41,3 +41,6 @@ time,variant,label,model,seconds,calls,new_requests,prompt_tokens,completion_tok
 2026-12-28T19:55:58,siglip_auto_no_europe,,gpt-6-luna,302.59,4182,4182,395292,202770,0.140914,0.45454545454545453,1.0,100.0,1.689
 2026-12-28T20:04:28,siglip_auto_no_europe,,gpt-6-luna,345.95,4192,4192,396567,214408,0.146861,0.5555555555555556,1.0,100.0,1.696
 2026-12-28T20:12:15,siglip_auto_no_europe,,gpt-6-luna,291.86,3768,3768,358683,177804,0.12477,0.5,1.0,100.0,1.705
+2026-12-28T20:56:53,siglip_auto_no_europe,caption_hybrid,gpt-6-luna,25.65,99,99,36943,13624,0.010506,1.0,1.0,100.0,1.682
+2026-12-28T20:57:20,siglip_auto_no_europe,caption_hybrid,gpt-6-luna,27.02,111,111,40503,17428,0.012764,1.0,1.0,100.0,1.682
+2026-12-28T20:57:44,siglip_auto_no_europe,caption_hybrid,gpt-6-luna,24.38,103,103,38119,15665,0.011644,1.0,1.0,100.0,1.682

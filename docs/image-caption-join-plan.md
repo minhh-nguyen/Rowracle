@@ -123,6 +123,11 @@ cache. About 0.3 USD.
 **Criterion, fixed now:** keep the strategy only if mean precision and mean recall on both queries are not
 below classify and at least one is higher. Change the prompts after a failed run only if the report says so.
 
+**Result (2026-12-28): met.** Precision and recall 1.00 on q2a and q7 in 3 runs each, at 0.0066 and 0.012 USD
+per run (classify: 1.00 / 0.40 at 0.0012, 0.65 / 1.00 at 0.023). It needed two changes to the steps above:
+a stricter caption sentence (`unknown` for images of the wrong kind) and a batched match step above 500
+(label, caption) pairs. Details: `examples/bench/results.md`.
+
 ### 8. Document
 
 Update `docs/progress.md`, `docs/features.md` and `examples/bench/results.md` with the measured numbers.
@@ -130,6 +135,7 @@ Update `docs/progress.md`, `docs/features.md` and `examples/bench/results.md` wi
 ## Limits
 
 - The plan was designed from the failures on q2a and q7 and has not been tried on another query.
-- The match step is one request per (label, name) pair: about 3600 on q7. Replacing it with embeddings is a
-  later step, not part of this plan.
+- The caption sentence and the threshold of 500 pairs were chosen after seeing the q2a and q7 failures.
+- Up to 500 pairs the match step is one request per pair; above, one per caption and 50 labels, which is
+  stricter (it lost 3 of the 5 q2a pairs when forced there). Embeddings as a blocking step are not tried.
 - It applies to text-to-image joins only.

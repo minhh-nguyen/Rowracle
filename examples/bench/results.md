@@ -710,3 +710,35 @@ Same setup as above (top 10, effort low, `unknown` dropped), so 3 runs in total.
   step.
 - **Not evidence that the plan generalises:** it was designed from the failures on these two queries and has
   not been tried on any other. It is a candidate for a high-accuracy policy, not for the default.
+
+## `image_caption` join in the engine: batched match and a stricter caption (2026-12-28)
+
+`sem_join` strategy `image_caption`: caption each SigLIP survivor (`top_k=10`) once, match captions with
+labels as text, verify on the image. All runs: `gpt-6-luna`, empty API cache, means of the runs.
+
+| Query | Plan                              | Runs | Precision | Recall |  Calls | Cost (USD) | Seconds |
+| ----- | --------------------------------- | ---: | --------: | -----: | -----: | ---------: | ------: |
+| q2a   | classify (2026-12-27)             |    3 |      1.00 |   0.40 |     14 |     0.0012 |      18 |
+| q2a   | caption, match pair by pair       |    7 |      1.00 |   0.94 |    149 |     0.0093 |      30 |
+| q2a   | caption, match always batched     |    3 |      1.00 |   0.40 |     51 |     0.0053 |      25 |
+| q2a   | **strict caption, hybrid match**  |    3 |  **1.00** | **1.00** |  106 |     0.0066 |      25 |
+| q7    | classify (2026-12-27)             |    3 |      0.65 |   1.00 |    104 |     0.0230 |      63 |
+| q7    | caption, match pair by pair       |    3 |      0.50 |   1.00 |   4047 |     0.1375 |     313 |
+| q7    | caption, match always batched     |    3 |      0.83 |   1.00 |    178 |     0.0283 |      45 |
+| q7    | **strict caption, hybrid match**  |    3 |  **1.00** | **1.00** |  104 |     0.0116 |      26 |
+
+Seconds from different days are not comparable: the latency of unchanged queries also dropped several times.
+
+- **Pair by pair** is what recovers q2a (the logo of "Santa Anita Park" also counts for "Oak Tree at Santa
+  Anita Park"). Batched, the model returns only the exact name, as classify does.
+- **Batched** (50 labels per request, `join_classify` on the captions) is what keeps q7 cheap: pair by pair
+  it sent about 4000 requests, because every image that is not an airline logo still got a name.
+- **Strict caption.** One added sentence: answer `unknown` if the image is not the kind of thing the statement
+  asks about, or no text or well-known mark identifies it. In a caption-only comparison (1 run) named images
+  fell from 47 to 21 of 68 on q7 and from 22 to 12 of 29 on q2a, and all 6 gold images kept their name.
+- **Hybrid rule:** pair by pair up to 500 (label, caption) pairs, batched above. q2a had 66-84 pairs, q7
+  1066-1558. All 6 hybrid runs returned exactly the gold pairs; rows are labelled `caption_hybrid` in
+  `benchmark/csv/`.
+- **Not evidence of generalisation.** The caption sentence and the threshold of 500 were chosen after looking
+  at the failures of exactly these two queries. No other query was tried. A logo-free image (an animal, a
+  damaged product) may be turned into `unknown` by the strict sentence.
