@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from aidm_semantic_query.api.sem_data import SemData
+from aidm_semantic_query.api.sem_frame import SemFrame
 from aidm_semantic_query.benchmark import QueryBenchmark, precision_recall
 from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
@@ -43,8 +43,8 @@ def run_q2a(
             image_blob.append({"uri": str(path)})
 
     images_df: pd.DataFrame = pd.DataFrame(image_blob)
-    images_ds: SemData = SemData.from_frame(images_df, client)
-    ap_warrior_ds: SemData = SemData.from_frame(ap_warrior_df, client)
+    images_ds: SemFrame = SemFrame.from_frame(images_df, client)
+    ap_warrior_ds: SemFrame = SemFrame.from_frame(ap_warrior_df, client)
 
     return (
         ap_warrior_ds.sem_join(

@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from aidm_semantic_query.api.sem_data import SemData
+from aidm_semantic_query.api.sem_frame import SemFrame
 from aidm_semantic_query.benchmark import QueryBenchmark, precision_recall
 from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
@@ -46,8 +46,8 @@ def run_q7(
             ]
         }
     )
-    images_ds: SemData = SemData.from_frame(images_df, client)
-    airlines_ds: SemData = SemData.from_frame(airport_df, client)
+    images_ds: SemFrame = SemFrame.from_frame(images_df, client)
+    airlines_ds: SemFrame = SemFrame.from_frame(airport_df, client)
 
     return (
         airlines_ds.sem_join(

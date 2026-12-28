@@ -15,13 +15,32 @@ All 9 handout queries in `docs/SemBench Queries.pdf` have runnable plans in `ben
 | [docs/features.md](docs/features.md)                   | what the engine does               |
 | [docs/edge-cases.md](docs/edge-cases.md)               | behaviour in special situations    |
 
-## Goal
+## How it works
 
-A chainable Python API in the style of Palimpzest (`api/sem_data.py`), on top of the plan nodes.
-Building a plan sends no request; `execute()` runs it and returns a DataFrame:
+A query is built as a tree of operators. Building it sends no request; `execute()` pulls rows through the
+tree, and only the semantic operators call the model.
+
+```mermaid
+flowchart TB
+    Q["benchmark/*.py<br/>one file per handout query"] --> API["SemFrame (api/)<br/>chainable, lazy, checks column names"]
+    API --> PLAN["plan/operators/<br/>tree of relational and semantic nodes"]
+    PLAN --> REL["relational nodes<br/>scan, join, project, limit,<br/>count, group by, order by"]
+    PLAN --> SEM["semantic nodes<br/>SemFilter, SemMap, SemJoin"]
+    REL --> DB[("DuckDB<br/>tables registered from pandas")]
+    SEM --> OPS["sem_ops/<br/>prompts, thread pool, join strategies"]
+    OPS --> LLM["llm/client.py<br/>reasoning effort, retries, cost"]
+    LLM --> CACHE[("request cache")]
+    LLM --> PROXY["TU Darmstadt API proxy"]
+    OPS -. "image joins only" .-> SIGLIP["local SigLIP prefilter"]
+```
+
+### One query, step by step
+
+"How many reviews of the movie `taken_3` are clearly positive?"
 
 ```python
-reviews: SemData = SemData.from_frame(reviews_frame, client)
+client: LLMClient = LLMClient(load_config())
+reviews: SemFrame = SemFrame.from_frame(reviews_frame, client)
 result: pd.DataFrame = (
     reviews.where("id = 'taken_3'")
     .sem_filter("The review is clearly positive: {reviewText}")
@@ -30,24 +49,102 @@ result: pd.DataFrame = (
 )
 ```
 
-Two kinds of join: `sem_join(other, "... {a} ... {b:image}")` asks a model which pairs
-match (`verify` is on by default; `verify=False` turns it off), and `join(other, left_on=..., right_on=...)` is a plain relational hash join.
+The plan this builds, read from the bottom up:
 
-A cost/quality policy for `execute()` is planned, **not implemented yet**.
+```text
+Count(positive_review_cnt)
+  └─ SemFilter("... {reviewText}")        one request per row
+       └─ TableScan(where id = 'taken_3')  relational filter runs in DuckDB, free
+```
+
+`where()` is pushed into the scan, so rows are dropped before any request. It must therefore come before
+every other operator.
+
+### Operators
+
+Every node is an iterator of rows (the Volcano model), so nodes compose freely.
+
+| Node        | `SemFrame` method                    | Rows                                  | Requests                        |
+| ----------- | ------------------------------------ | ------------------------------------- | ------------------------------- |
+| `TableScan` | `from_frame`, `where`                | streams                               | none                            |
+| `SemFilter` | `sem_filter(instruction)`            | streams, up to 20 requests in flight  | one per row                     |
+| `SemMap`    | `sem_map(instruction, outputs)`      | streams, up to 20 requests in flight  | one per row, any number of columns |
+| `SemJoin`   | `sem_join(other, condition)`         | waits for both inputs                 | depends on the strategy         |
+| `Join`      | `join(other, left_on, right_on)`     | relational hash join on one key       | none                            |
+| `Project`   | `project(*columns)`                  | streams                               | none                            |
+| `Limit`     | `limit(n)`                           | stops pulling after `n` rows          | none                            |
+| `Count`, `GroupBy`, `OrderBy` | `count`, `group_by`, `order_by` | wait for their input   | none                            |
+
+Instructions name columns in braces: `{text}` for a text value and `{uri:image}` for an image path.
+Because `SemFilter` keeps up to 20 rows in flight, a `limit` after it may pay for a few rows that it then
+does not use.
+
+### Semantic join
+
+`sem_join` compares only the distinct values that the condition reads, then merges the matches back into
+the full tables.
+
+```mermaid
+flowchart TB
+    IN["left rows, right rows, condition"] --> PAIRS["distinct value pairs"]
+    PAIRS --> PICK{"strategy<br/>AUTO unless given"}
+    PICK --> PRE["image joins: SigLIP keeps<br/>the top images per label"]
+    PRE --> NESTED["nested<br/>one request per pair"]
+    PRE --> CLASSIFY["classify<br/>per item: which of these labels?"]
+    PRE --> CAPTION["image_caption<br/>caption each image once,<br/>then match captions with labels"]
+    CLASSIFY --> VERIFY["verify: ask again on the<br/>original pair (on by default)"]
+    CAPTION --> VERIFY
+    NESTED --> OUT["merge with both tables"]
+    VERIFY --> OUT
+```
+
+| Join shape                                                   | `AUTO` picks    |
+| ------------------------------------------------------------ | --------------- |
+| one text column against one image column                     | `image_caption` |
+| one text column against several item columns with an image, two or more labels | `classify` |
+| anything else, for example text against text                 | `nested`        |
+
+`image_caption` in three steps:
+
+1. **Caption:** one request per image. An image of the wrong kind, or with nothing that identifies it,
+   becomes `unknown` and is dropped.
+2. **Match:** captions against labels as text. Up to 500 pairs are asked one by one, more are batched
+   50 labels per request.
+3. **Verify:** every matched pair is asked once more on the original image with the original condition.
+
+The caption prompt and the limit of 500 were chosen on MMQA q2a and q7, so treat them as tuned on those two
+queries. A strategy can be forced, for example
+`sem_join(images, condition, strategy=JoinStrategy.CLASSIFY, verify=False)`. `embedding` is not
+implemented.
+
+### Model requests
+
+Every request goes through `LLMClient.complete()`:
+
+- reasoning effort follows the length of the text in the request: `none` below 100 characters, `low` below
+  1000, `medium` otherwise (images are not counted);
+- a dropped connection is retried, at most 3 tries in total;
+- calls, tokens and cost are summed in `client.stats`;
+- identical requests are cached (see [API proxy and models](#api-proxy-and-models)).
+
+### Benchmarks
+
+Each file in `benchmark/` subclasses `QueryBenchmark` and supplies four steps: `load_data`, `run_plan`,
+`evaluate` and `format_metrics`. The base class creates the client, times the plan, prints quality, calls
+and cost, and appends one row to `benchmark/csv/`. A benchmark run starts with an empty temporary cache,
+so it pays for its requests; set `USE_CACHE=1` to reuse the project cache.
 
 ## Current status
 
-| Area                                | State                                                                                                        |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Semantic operators                  | `sem_filter`, `sem_map`, `sem_join`, `sem_classify` (text + image); `sem_score` is a stub                    |
-| Plan nodes (`plan/node.py`)         | `TableScan`, `SemFilter`, `SemMap`, `SemJoin`, `Join`, `Project`, `Limit`, `Count`, `GroupBy`, `OrderBy`     |
-| Semantic join                       | `nested`, `classify`, `AUTO`, `verify` on by default; local SigLIP prefilter for image joins; no `embedding` |
-| Relational join                     | Inner hash join on one key (`SemData.join`)                                                                  |
-| `llm/client.py`                     | Thread-safe cost and token tracking; `cache: false` not supported                                            |
-| `benchmark/`                        | All 9 handout queries; three of them run on a small sample                                                   |
-| Chainable Python API (`SemData`)    | Done for DataFrame input; no file loader; 5 of the 9 benchmarks use it                                       |
-| Cost/quality policy, optimizer, SQL | Not started (empty placeholders)                                                                             |
-| Tests                               | **222 offline tests pass**                                                                                   |
+| Area                                | State                                                                            |
+| ----------------------------------- | -------------------------------------------------------------------------------- |
+| Handout queries                     | All 9 have plans; three run on a small sample                                    |
+| Semantic operators                  | filter, map, join, and `sem_classify` (no plan node); `sem_score` is a stub      |
+| Chainable Python API (`SemFrame`)   | DataFrame input only, no file loader; used by 5 of the 9 handout queries         |
+| Weak queries                        | Animals Q10 (wrong station), Movie Q3 (low recall)                               |
+| Cost/quality policy, optimizer, SQL | Not started                                                                      |
+
+Numbers per query are in [examples/bench/results.md](examples/bench/results.md).
 
 ## Requirements and setup
 
@@ -191,52 +288,40 @@ walks through Movie Q1/Q3 and Animals Q1/Q10 (positive-review filtering,
 counting, zebra-image counting, and grouping by city/station). The full query set
 is in the submodule; the course query list is on Moodle.
 
-## Project layout
+## Repository map
 
 ```text
 src/aidm_semantic_query/
-    __init__.py              # main(); console-script entrypoint (greeting only)
-    main.py                  # python -m aidm_semantic_query.main shim
-    benchmark.py             # QueryBenchmark base class, precision_recall, relative_error
-    config.py                # AIDM_USER, CACHE_DIR, load_config, setup_logging
-    config.yaml              # model, temperature, max_tokens, cache, debug
-    types.py                 # Model enum, Config dataclass
-    api/sem_data.py           # chainable SemData API over the plan nodes
-    api/loader.py            # planned (empty): SemBench files/<scenario>/data -> DuckDB
-    llm/client.py            # LLMClient, LLMStats (thread-safe, cost & token tracking)
-    llm/pricing.py           # pricing re-export / TODO
-    llm/type.py              # EFFORT enum
-    plan/node.py             # the plan nodes listed above
-    plan/executer.py         # planned: plan execution
-    plan/optimizer.py        # planned: plan rewrites
+    api/sem_frame.py         # SemFrame: the user-facing query API
+    plan/operators/
+        base.py              # Row and the Node interface
+        relational/          # TableScan, Join, Project, Limit, Count, GroupBy, OrderBy
+        semantic/            # SemFilter, SemMap, SemJoin
     plan/type.py             # JoinType enum
-    sem_ops/common.py        # {col} / {col:image} parsing, image encoding, retries
-    sem_ops/filter.py        # sem_filter
-    sem_ops/map.py           # sem_map
-    sem_ops/join.py          # sem_join (nested, classify, verify)
-    sem_ops/prefilter.py     # SigLIP image prefilter for joins (optional extra)
-    sem_ops/classify.py      # sem_classify (one label per row)
-    sem_ops/score.py         # stub
-    sql/parser.py            # planned: SQL front end
-    sql/to_plan.py           # planned: SQL -> logical plan
-    utils/how_to_use_api_proxy.py  # course reference; do not modify
-    utils/text.py            # placeholder
-tests/                       # offline pytest tests; client/ holds the fake clients
-docs/                        # progress.md, features.md, edge-cases.md, API.md, PDFs
-benchmark/                   # the 9 handout queries, one file each, plus mmqa_q1_reljoin
-    run_all.sh               # runs all of them, 3 rounds by default (real API requests)
-    csv/                     # one row per recorded run of each query
-    plot/                    # plot_runs.py: overview.png; compare_configs.py: "times faster/cheaper" charts
-scripts/                     # runnable-only utilities (not shipped)
-examples/bench/              # results.md, history.md, animals-misses.md
+    sem_ops/
+        common.py            # {col} / {col:image} parsing, image encoding, answer retries
+        filter.py, map.py    # sem_filter, sem_map
+        join/                # core.py (validate, pick, verify) and one module per strategy
+        prefilter.py         # SigLIP image prefilter (optional extra)
+        classify.py          # sem_classify: one label per row
+        score.py             # stub
+    llm/                     # LLMClient, pricing, reasoning effort levels
+    benchmark.py             # QueryBenchmark base class and metrics
+    config.py, config.yaml   # model, temperature, max_tokens, cache, debug
+    types.py                 # Model enum, Config dataclass
+    utils/                   # course API reference script (do not modify)
+    api/loader.py, sql/      # planned, empty
+tests/                       # offline tests; client/ holds the fake clients
+benchmark/                   # one file per query, run_all.sh, csv/ results, plot/
+examples/bench/              # recorded results and analyses
+scripts/                     # budget check and tuning utilities
+docs/                        # progress, features, edge cases, course PDFs
 SemBench/                    # git submodule; do not edit
 ```
 
-Importable logic belongs in `src/aidm_semantic_query/` (including the
-`QueryBenchmark` base class in `benchmark.py`). `benchmark/`, `scripts/` and
-`examples/` are thin wrappers around it. `requirements.txt` is generated by
-`uv export`; edit `pyproject.toml` and `uv.lock` instead. `papers/` is a local,
-git-ignored reading list.
+Importable logic belongs in `src/aidm_semantic_query/`; `benchmark/`, `scripts/` and `examples/` are thin
+wrappers around it. `requirements.txt` is generated by `uv export`; edit `pyproject.toml` and `uv.lock`
+instead.
 
 ## Tests
 
@@ -244,9 +329,9 @@ git-ignored reading list.
 uv run python -m pytest
 ```
 
-**222 offline tests** (`FakeClient`, no API calls). GitHub Actions runs them with `flake8` on pushes and
-pull requests to `main`. Use `python -m pytest`, not `uv run pytest`: the `.venv/bin/pytest` shebang can
-point at an old checkout path. See [tests/README.md](tests/README.md).
+All tests are offline and use a fake client. GitHub Actions runs them with `flake8` on pushes and pull
+requests to `main`. Use `python -m pytest`, not `uv run pytest`: the `.venv/bin/pytest` shebang can point
+at an old checkout path. See [tests/README.md](tests/README.md).
 
 ## Optimization directions
 

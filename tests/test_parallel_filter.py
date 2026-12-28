@@ -4,7 +4,7 @@ import re
 from typing import Any
 
 from aidm_semantic_query.llm.client import Message
-from aidm_semantic_query.plan.node import Row, SemFilter
+from aidm_semantic_query.plan.operators import Row, SemFilter
 from tests.client.fake_client import FakeClient
 
 INSTRUCTION: str = "Is this id even? Id: {id}"

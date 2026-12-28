@@ -9,8 +9,8 @@ import pandas as pd
 import pytest
 
 from aidm_semantic_query.llm.client import Message
-from aidm_semantic_query.sem_ops import join as join_module
 from aidm_semantic_query.sem_ops.join import JoinStrategy, sem_join
+from aidm_semantic_query.sem_ops.join import classify as join_classify_module
 from tests.client.fake_client import FakeClient
 from tests.image_fixtures import real_png_bytes
 
@@ -79,6 +79,7 @@ def test_one_request_per_image_and_the_same_pairs_as_the_labels(tmp_path: Path) 
         CONDITION,
         client,
         verify=False,
+        strategy=JoinStrategy.CLASSIFY,
     )
 
     assert pairs(result) == [("Delta", "logo_0.png"), ("Saudia", "logo_2.png")]
@@ -95,6 +96,7 @@ def test_one_image_can_match_several_labels(tmp_path: Path) -> None:
         CONDITION,
         client,
         verify=False,
+        strategy=JoinStrategy.CLASSIFY,
     )
 
     assert pairs(result) == [("Delta", "logo_0.png"), ("Saudia", "logo_0.png")]
@@ -110,6 +112,7 @@ def test_duplicate_labels_keep_every_original_row(tmp_path: Path) -> None:
         CONDITION,
         client,
         verify=False,
+        strategy=JoinStrategy.CLASSIFY,
     )
 
     assert list(result["code"]) == [0, 1]
@@ -125,6 +128,7 @@ def test_the_image_side_may_be_on_the_left(tmp_path: Path) -> None:
         CONDITION,
         client,
         verify=False,
+        strategy=JoinStrategy.CLASSIFY,
     )
 
     assert pairs(result) == [("Saudia", "logo_1.png")]
@@ -140,6 +144,7 @@ def test_no_match_gives_an_empty_frame_with_all_columns(tmp_path: Path) -> None:
         CONDITION,
         make_client({}),
         verify=False,
+        strategy=JoinStrategy.CLASSIFY,
     )
 
     assert result.empty
@@ -149,7 +154,7 @@ def test_no_match_gives_an_empty_frame_with_all_columns(tmp_path: Path) -> None:
 def test_long_label_lists_are_split(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(join_module, "LABELS_PER_CALL", 2)
+    monkeypatch.setattr(join_classify_module, "LABELS_PER_CALL", 2)
     images: list[str] = make_images(tmp_path, 1)
     client: LogoClient = make_client({images[0]: ["C"]})
 
@@ -159,6 +164,7 @@ def test_long_label_lists_are_split(
         CONDITION,
         client,
         verify=False,
+        strategy=JoinStrategy.CLASSIFY,
     )
 
     assert pairs(result) == [("C", "logo_0.png")]
@@ -248,6 +254,7 @@ def test_verify_drops_the_rejected_pair(tmp_path: Path) -> None:
         CONDITION,
         client,
         verify=True,
+        strategy=JoinStrategy.CLASSIFY,
     )
 
     assert pairs(result) == [("Delta", "logo_0.png"), ("Saudia", "logo_1.png")]
@@ -264,6 +271,7 @@ def test_verify_asks_only_about_matched_pairs(tmp_path: Path) -> None:
         CONDITION,
         client,
         verify=True,
+        strategy=JoinStrategy.CLASSIFY,
     )
 
     questions: list[str] = verify_questions(client)
@@ -281,6 +289,7 @@ def test_without_verify_no_pair_is_asked_again(tmp_path: Path) -> None:
         CONDITION,
         client,
         verify=False,
+        strategy=JoinStrategy.CLASSIFY,
     )
 
     assert pairs(result) == [("United", "logo_0.png")]
@@ -297,6 +306,7 @@ def test_verify_after_no_match_sends_nothing_more(tmp_path: Path) -> None:
         CONDITION,
         client,
         verify=True,
+        strategy=JoinStrategy.CLASSIFY,
     )
 
     assert result.empty

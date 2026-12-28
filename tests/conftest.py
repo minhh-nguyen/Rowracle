@@ -2,7 +2,7 @@
 
 import pytest
 
-from aidm_semantic_query.sem_ops import join as join_module
+from aidm_semantic_query.sem_ops.join import core as join_core
 from tests.client.fake_client import FakeClient
 
 
@@ -15,4 +15,4 @@ def client() -> FakeClient:
 @pytest.fixture(autouse=True)
 def no_siglip(monkeypatch: pytest.MonkeyPatch) -> None:
     """Tests must not load the real model; "auto" then means no prefilter."""
-    monkeypatch.setattr(join_module, "_load_prefilter", lambda: None)
+    monkeypatch.setattr(join_core, "_load_prefilter", lambda: None)

@@ -15,7 +15,7 @@ from aidm_semantic_query.benchmark import (
 )
 from aidm_semantic_query.config import Config
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.plan.node import Project, SemFilter, TableScan
+from aidm_semantic_query.plan.operators import Project, SemFilter, TableScan
 from aidm_semantic_query.utils import how_to_use_api_proxy as proxy
 from tests.client.fake_client import FakeClient
 
