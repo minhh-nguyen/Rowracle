@@ -6,7 +6,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from aidm_semantic_query.api.sem_data import SemData
+from aidm_semantic_query.api.sem_frame import SemFrame
 from aidm_semantic_query.llm.client import Message
 from aidm_semantic_query.sem_ops.common import encode_image
 from aidm_semantic_query.sem_ops.join import JoinStrategy, image_caption, sem_join
@@ -94,7 +94,7 @@ def test_image_caption_reads_each_image_once_and_drops_unknown(tmp_path: Path) -
     assert client.stats.calls == 7  # 3 images + 2 labels x 2 names
 
 
-def test_sem_data_passes_the_strategy_and_a_wider_prefilter(
+def test_sem_frame_passes_the_strategy_and_a_wider_prefilter(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     images: list[str] = make_images(tmp_path, 1)
@@ -103,9 +103,9 @@ def test_sem_data_passes_the_strategy_and_a_wider_prefilter(
     use_as_auto(monkeypatch, prefilter)
 
     result: pd.DataFrame = (
-        SemData.from_frame(airlines("Delta"), client)
+        SemFrame.from_frame(airlines("Delta"), client)
         .sem_join(
-            SemData.from_frame(pd.DataFrame({"uri": images}), client),
+            SemFrame.from_frame(pd.DataFrame({"uri": images}), client),
             LOGO_CONDITION,
             verify=False,
             strategy=JoinStrategy.IMAGE_CAPTION,

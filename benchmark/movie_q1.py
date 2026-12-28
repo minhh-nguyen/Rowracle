@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from aidm_semantic_query.api.sem_data import SemData
+from aidm_semantic_query.api.sem_frame import SemFrame
 from aidm_semantic_query.benchmark import QueryBenchmark
 from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
@@ -25,7 +25,7 @@ def run_q1(reviews_df: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     """Semantic part in Python, relational part (projection + LIMIT) in DuckDB."""
 
     return (
-        SemData.from_frame(frame=reviews_df, client=client)
+        SemFrame.from_frame(frame=reviews_df, client=client)
         .sem_filter(
             instruction="Determine if the following movie review is clearly positive. Review: {reviewText}"
         )

@@ -22,7 +22,7 @@ from aidm_semantic_query.sem_ops.join import JoinStrategy
 
 
 @dataclass(frozen=True)
-class SemData:
+class SemFrame:
     """A lazy query plan; every method checks its arguments and returns a new one.
 
     A wrong column name raises while the plan is built, so it costs no request.
@@ -33,7 +33,7 @@ class SemData:
     columns: tuple[str, ...]
 
     @classmethod
-    def from_frame(cls, frame: pd.DataFrame, client: LLMClient) -> SemData:
+    def from_frame(cls, frame: pd.DataFrame, client: LLMClient) -> SemFrame:
         connection: duckdb.DuckDBPyConnection = duckdb.connect()
         connection.register("input_table", frame)
         column_names: tuple[str, ...] = tuple(frame.columns)
@@ -49,7 +49,7 @@ class SemData:
 
         if missing_columns:
             raise ValueError(
-                f"columns {missing_columns} not in SemData columns {list(self.columns)}"
+                f"columns {missing_columns} not in SemFrame columns {list(self.columns)}"
             )
 
     def _check_instruction(self, instruction: str) -> None:
@@ -59,16 +59,16 @@ class SemData:
             raise ValueError(f"instruction names no column: {instruction!r}")
         self._check_columns(*named_columns)
 
-    def sem_filter(self, instruction: str) -> SemData:
+    def sem_filter(self, instruction: str) -> SemFrame:
         self._check_instruction(instruction)
         filtered: SemFilter = SemFilter(instruction, self.node, self.client)
 
-        return SemData(filtered, self.client, self.columns)  # filter keeps columns
+        return SemFrame(filtered, self.client, self.columns)  # filter keeps columns
 
     def execute(self) -> pd.DataFrame:
         return pd.DataFrame(list(self.node), columns=list(self.columns))
 
-    def where(self, condition: str) -> SemData:
+    def where(self, condition: str) -> SemFrame:
         if not isinstance(self.node, TableScan):
             raise TypeError("where() must come before every other operator")
 
@@ -77,9 +77,9 @@ class SemData:
         )
         scan: TableScan = replace(self.node, where=combined)
 
-        return SemData(scan, self.client, self.columns)
+        return SemFrame(scan, self.client, self.columns)
 
-    def sem_map(self, instruction: str, output_columns: dict[str, str]) -> SemData:
+    def sem_map(self, instruction: str, output_columns: dict[str, str]) -> SemFrame:
         self._check_instruction(instruction)
         mapped_node: SemMap = SemMap(
             instruction, self.node, self.client, output_columns
@@ -88,15 +88,15 @@ class SemData:
             column for column in self.columns if column not in output_columns
         )
 
-        return SemData(mapped_node, self.client, (*kept_columns, *output_columns))
+        return SemFrame(mapped_node, self.client, (*kept_columns, *output_columns))
 
     def sem_join(
         self,
-        join_data: SemData,
+        join_data: SemFrame,
         join_prompt: str,
         verify: bool = True,
         strategy: JoinStrategy = JoinStrategy.AUTO,
-    ) -> SemData:
+    ) -> SemFrame:
         # SemJoin runs both sides before sem_join checks them, so check here.
         shared_columns: set[str] = set(self.columns) & set(join_data.columns)
         if shared_columns:
@@ -125,9 +125,9 @@ class SemData:
             verify=verify,
         )
 
-        return SemData(joined_node, self.client, (*self.columns, *join_data.columns))
+        return SemFrame(joined_node, self.client, (*self.columns, *join_data.columns))
 
-    def join(self, other_ds: SemData, left_on: str, right_on: str) -> SemData:
+    def join(self, other_ds: SemFrame, left_on: str, right_on: str) -> SemFrame:
         # left_on is a colimn in self, right_on is a column in other
         self._check_columns(left_on)
         other_ds._check_columns(right_on)
@@ -152,45 +152,45 @@ class SemData:
             *(c for c in other_ds.columns if c not in self.columns),
         )
 
-        return SemData(joined_node, self.client, joined_columns)
+        return SemFrame(joined_node, self.client, joined_columns)
 
-    def project(self, *columns: str) -> SemData:
+    def project(self, *columns: str) -> SemFrame:
         if not columns:
             raise ValueError("project() needs at least one column")
         self._check_columns(*columns)
 
         projected: Project = Project(columns=columns, child=self.node)
 
-        return SemData(projected, self.client, columns)
+        return SemFrame(projected, self.client, columns)
 
-    def limit(self, num_rows: int) -> SemData:
+    def limit(self, num_rows: int) -> SemFrame:
         if num_rows < 0:
             raise ValueError(f"limit() needs num_rows >= 0, got {num_rows}")
 
-        return SemData(
+        return SemFrame(
             Limit(num_rows=num_rows, child=self.node), self.client, columns=self.columns
         )
 
-    def count(self, output_column: str = "count") -> SemData:
+    def count(self, output_column: str = "count") -> SemFrame:
 
-        return SemData(
+        return SemFrame(
             Count(output_column=output_column, child=self.node),
             self.client,
             columns=(output_column,),
         )
 
-    def group_by(self, *group_columns: str) -> SemData:
+    def group_by(self, *group_columns: str) -> SemFrame:
         if not group_columns:
             raise ValueError("group_by() needs at least one column")
         self._check_columns(*group_columns)
         grouped_by: GroupBy = GroupBy(group_columns, child=self.node)
 
-        return SemData(
+        return SemFrame(
             grouped_by, self.client, (*group_columns, grouped_by.row_count_column)
         )
 
-    def order_by(self, sort_column: str, *, descending: bool = False) -> SemData:
+    def order_by(self, sort_column: str, *, descending: bool = False) -> SemFrame:
         self._check_columns(sort_column)
         ordered: OrderBy = OrderBy(sort_column, child=self.node, descending=descending)
 
-        return SemData(ordered, self.client, self.columns)
+        return SemFrame(ordered, self.client, self.columns)

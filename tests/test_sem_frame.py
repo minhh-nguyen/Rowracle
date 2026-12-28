@@ -1,10 +1,10 @@
-"""Specification of the chainable ``SemData`` API, checked offline with ``FakeClient``."""
+"""Specification of the chainable ``SemFrame`` API, checked offline with ``FakeClient``."""
 
 import duckdb
 import pandas as pd
 import pytest
 
-from aidm_semantic_query.api.sem_data import SemData
+from aidm_semantic_query.api.sem_frame import SemFrame
 from tests.client.fake_client import FakeClient
 
 PEOPLE: pd.DataFrame = pd.DataFrame(
@@ -18,9 +18,9 @@ CITIES: pd.DataFrame = pd.DataFrame({"city": ["Berlin", "Paris"]})
 ALL_COLUMNS: list[str] = ["id", "name", "team"]
 
 
-def make_people(client: FakeClient) -> SemData:
+def make_people(client: FakeClient) -> SemFrame:
     """Return a fresh dataset over the five test people."""
-    return SemData.from_frame(PEOPLE, client)
+    return SemFrame.from_frame(PEOPLE, client)
 
 
 # --- from_frame and execute ---------------------------------------------------
@@ -44,7 +44,7 @@ def test_building_a_plan_sends_no_request() -> None:
 
 
 def test_operators_do_not_change_the_original_dataset() -> None:
-    people: SemData = make_people(FakeClient())
+    people: SemFrame = make_people(FakeClient())
 
     people.where("id = 1")
     people.project("name")
@@ -131,10 +131,10 @@ def test_where_without_matches_keeps_columns_and_sends_no_request() -> None:
 
 
 def test_where_branches_do_not_affect_each_other() -> None:
-    people: SemData = make_people(FakeClient())
+    people: SemFrame = make_people(FakeClient())
 
-    red: SemData = people.where("team = 'red'")
-    blue: SemData = people.where("team = 'blue'")
+    red: SemFrame = people.where("team = 'red'")
+    blue: SemFrame = people.where("team = 'blue'")
 
     assert red.execute()["id"].tolist() == [1, 3, 5]
     assert blue.execute()["id"].tolist() == [2, 4]
@@ -144,7 +144,7 @@ def test_where_branches_do_not_affect_each_other() -> None:
 def test_where_with_unknown_column_fails_on_execute() -> None:
     client: FakeClient = FakeClient()
     # Building the plan stays lazy: DuckDB only sees the condition on execute.
-    people: SemData = (
+    people: SemFrame = (
         make_people(client).where("salary > 0").sem_filter("Valid? {name}")
     )
 
@@ -155,7 +155,7 @@ def test_where_with_unknown_column_fails_on_execute() -> None:
 
 
 def test_where_after_sem_map_raises() -> None:
-    mapped: SemData = make_people(FakeClient()).sem_map(
+    mapped: SemFrame = make_people(FakeClient()).sem_map(
         "Language of {name}?", {"language": "the language"}
     )
 
@@ -196,7 +196,7 @@ def test_two_semantic_filters_chain() -> None:
 def test_sem_map_adds_the_output_column() -> None:
     client: FakeClient = FakeClient(answer='{"language": "English"}')
 
-    mapped: SemData = make_people(client).sem_map(
+    mapped: SemFrame = make_people(client).sem_map(
         "Language of {name}?", {"language": "the language"}
     )
     result: pd.DataFrame = mapped.execute()
@@ -210,7 +210,7 @@ def test_sem_map_adds_the_output_column() -> None:
 def test_sem_map_replaces_a_column_with_the_same_name() -> None:
     client: FakeClient = FakeClient(answer='{"name": "X"}')
 
-    mapped: SemData = make_people(client).sem_map(
+    mapped: SemFrame = make_people(client).sem_map(
         "Anonymise {name}", {"name": "an anonymous name"}
     )
 
@@ -264,7 +264,7 @@ def test_limit_stops_the_semantic_filter_early() -> None:
     many_rows: pd.DataFrame = pd.DataFrame({"id": range(100)})
 
     result: pd.DataFrame = (
-        SemData.from_frame(many_rows, client)
+        SemFrame.from_frame(many_rows, client)
         .sem_filter("Is {id} a number?")
         .limit(1)
         .execute()
@@ -298,7 +298,7 @@ def test_count_of_nothing_is_zero() -> None:
 
 
 def test_group_by_counts_rows_per_group() -> None:
-    grouped: SemData = make_people(FakeClient()).group_by("team")
+    grouped: SemFrame = make_people(FakeClient()).group_by("team")
 
     assert grouped.columns == ("team", "row_count")
     assert grouped.execute().to_dict(orient="records") == [
@@ -331,10 +331,10 @@ def test_order_by_unknown_column_raises() -> None:
 
 def test_sem_join_returns_columns_of_both_sides() -> None:
     client: FakeClient = FakeClient(answer="True")
-    people: SemData = make_people(client).where("id <= 2").project("name")
-    cities: SemData = SemData.from_frame(CITIES, client)
+    people: SemFrame = make_people(client).where("id <= 2").project("name")
+    cities: SemFrame = SemFrame.from_frame(CITIES, client)
 
-    joined: SemData = people.sem_join(cities, "{name} lives in {city}")
+    joined: SemFrame = people.sem_join(cities, "{name} lives in {city}")
     result: pd.DataFrame = joined.execute()
 
     assert joined.columns == ("name", "city")
@@ -345,7 +345,7 @@ def test_sem_join_returns_columns_of_both_sides() -> None:
 
 def test_sem_join_without_matches_keeps_columns() -> None:
     client: FakeClient = FakeClient(answer="False")
-    cities: SemData = SemData.from_frame(CITIES, client)
+    cities: SemFrame = SemFrame.from_frame(CITIES, client)
 
     result: pd.DataFrame = (
         make_people(client)
@@ -375,7 +375,7 @@ def test_sem_join_with_shared_column_names_raises() -> None:
 @pytest.mark.parametrize("instruction", ["Ok? {nmae}", "Ok?"])
 def test_bad_sem_filter_instruction_fails_before_any_request(instruction: str) -> None:
     client: FakeClient = FakeClient()
-    valid_people: SemData = make_people(client).sem_filter("Valid? {name}")
+    valid_people: SemFrame = make_people(client).sem_filter("Valid? {name}")
 
     with pytest.raises(ValueError):
         valid_people.sem_filter(instruction)
@@ -385,7 +385,7 @@ def test_bad_sem_filter_instruction_fails_before_any_request(instruction: str) -
 
 def test_bad_sem_map_instruction_fails_before_any_request() -> None:
     client: FakeClient = FakeClient()
-    valid_people: SemData = make_people(client).sem_filter("Valid? {name}")
+    valid_people: SemFrame = make_people(client).sem_filter("Valid? {name}")
 
     with pytest.raises(ValueError):
         valid_people.sem_map("Language of {nmae}?", {"language": "the language"})
@@ -394,11 +394,11 @@ def test_bad_sem_map_instruction_fails_before_any_request() -> None:
 
 
 def test_instruction_may_use_a_column_added_by_sem_map() -> None:
-    mapped: SemData = make_people(FakeClient()).sem_map(
+    mapped: SemFrame = make_people(FakeClient()).sem_map(
         "Language of {name}?", {"language": "the language"}
     )
 
-    filtered: SemData = mapped.sem_filter("Is {language} European?")
+    filtered: SemFrame = mapped.sem_filter("Is {language} European?")
 
     assert filtered.columns == ("id", "name", "team", "language")
 
@@ -414,8 +414,8 @@ def test_instruction_may_use_a_column_added_by_sem_map() -> None:
 )
 def test_bad_join_prompt_fails_before_any_request(join_prompt: str) -> None:
     client: FakeClient = FakeClient()
-    valid_people: SemData = make_people(client).sem_filter("Valid? {name}")
-    cities: SemData = SemData.from_frame(CITIES, client)
+    valid_people: SemFrame = make_people(client).sem_filter("Valid? {name}")
+    cities: SemFrame = SemFrame.from_frame(CITIES, client)
 
     with pytest.raises(ValueError):
         valid_people.sem_join(cities, join_prompt)
@@ -425,7 +425,7 @@ def test_bad_join_prompt_fails_before_any_request(join_prompt: str) -> None:
 
 def test_join_with_shared_columns_fails_before_any_request() -> None:
     client: FakeClient = FakeClient()
-    valid_people: SemData = make_people(client).sem_filter("Valid? {name}")
+    valid_people: SemFrame = make_people(client).sem_filter("Valid? {name}")
 
     with pytest.raises(ValueError):
         valid_people.sem_join(make_people(client), "{name} knows {team}")
