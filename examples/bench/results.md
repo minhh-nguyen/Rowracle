@@ -203,7 +203,7 @@ The engine prefilters joins only. This run used a one-off script: SigLIP keeps t
 
 ## Relational join (MMQA q1)
 
-`benchmark.mmqa_q1_reljoin` replaces the DuckDB view of q1 with `Dataset.join`. It sends the same single
+`benchmark.mmqa_q1_reljoin` replaces the DuckDB view of q1 with `SemData.join`. It sends the same single
 request.
 
 | Plan                          | Runs | Precision | Recall | Calls | Cost (USD) | Time (s)         |
@@ -486,9 +486,9 @@ differ. The `verify=False` runs came from a one-off wrapper and are not in `benc
 - The cascade costs about twice as much for no clear gain, so it was not implemented. For these two
   queries, asking the same question again is not a useful uncertainty signal.
 
-## Movie Q1 with the Dataset API (2026-12-27)
+## Movie Q1 with the SemData API (2026-12-27)
 
-`benchmark.movie_q1` rewritten with the chainable `Dataset` API: `sem_filter` -> `project` -> `limit(5)`.
+`benchmark.movie_q1` rewritten with the chainable `SemData` API: `sem_filter` -> `project` -> `limit(5)`.
 One run on branch `feature/cascade-optimize` (commit `a79cb80` plus the uncommitted rewrite). The cache was
 not necessarily empty, so the time is not comparable with the table above.
 
@@ -499,7 +499,7 @@ not necessarily empty, so the time is not comparable with the table above.
 Quality, calls and prompt tokens are the same as in the hand-built plan (P 1.00, R 1.00, 20 calls,
 1,961 prompt tokens).
 
-## Animals Q1 with the Dataset API (2026-12-27)
+## Animals Q1 with the SemData API (2026-12-27)
 
 `benchmark.animals_q1` rewritten: `sem_filter` -> `project("ImagePath")`. One run on branch
 `feature/cascade-optimize` (commit `a79cb80` plus the uncommitted rewrite).

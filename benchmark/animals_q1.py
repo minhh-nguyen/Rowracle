@@ -10,7 +10,7 @@ from typing import NamedTuple, cast
 
 import pandas as pd
 
-from aidm_semantic_query.api.dataset import Dataset
+from aidm_semantic_query.api.sem_data import SemData
 from aidm_semantic_query.benchmark import (
     QueryBenchmark,
     relative_error,
@@ -40,7 +40,7 @@ def run_q1(images_df: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     )
 
     return (
-        Dataset.from_frame(images_df, client)
+        SemData.from_frame(images_df, client)
         .sem_filter(instruction)
         .project("ImagePath")
         .execute()
