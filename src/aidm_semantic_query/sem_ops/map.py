@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pandas as pd
@@ -41,11 +42,18 @@ def sem_map(
     )
 
     keys: list[str] = list(output_columns)
-    results: list[dict[str, Any]] = []
-    for row in df.to_dict(orient="records"):
+    # results: list[dict[str, Any]] = []
+
+    def map_row(
+        row: dict[Any, Any],
+    ) -> dict[str, Any]:
         messages: list[Message] = build_messages(
             row, columns, map_command, system_prompt, image_columns=image_columns
         )
-        results.append(complete_json(client, messages, keys))
+        return complete_json(client, messages, keys)
+
+    rows: list[dict[Any, Any]] = df.to_dict(orient="records")
+    with ThreadPoolExecutor(max_workers=20) as executor:
+        results: list[dict[str, Any]] = list(executor.map(map_row, rows))
 
     return pd.concat([kept.reset_index(drop=True), pd.DataFrame(results)], axis=1)

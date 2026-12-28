@@ -7,7 +7,7 @@ import pytest
 
 from aidm_semantic_query.api.sem_data import SemData
 from aidm_semantic_query.plan.node import SemJoin
-from aidm_semantic_query.sem_ops import join as join_module
+from aidm_semantic_query.sem_ops.join import core as join_core
 from aidm_semantic_query.sem_ops.join import JoinStrategy, sem_join
 from tests.client.fake_client import FakeClient
 from tests.test_sem_join_classify import (
@@ -20,7 +20,7 @@ from tests.test_sem_join_classify import (
 )
 
 #: Taken at import time, before the autouse fixture replaces it.
-REAL_LOAD = join_module._load_prefilter
+REAL_LOAD = join_core._load_prefilter
 
 
 class FakePrefilter:
@@ -29,14 +29,18 @@ class FakePrefilter:
     def __init__(self, kept: set[str]) -> None:
         self.kept: set[str] = kept
         self.seen: list[tuple[list[str], list[str]]] = []
+        self.top_ks: list[int | None] = []
 
-    def keep(self, labels: list[str], paths: list[str]) -> set[str]:
+    def keep(
+        self, labels: list[str], paths: list[str], top_k: int | None = None
+    ) -> set[str]:
         self.seen.append((labels, paths))
+        self.top_ks.append(top_k)
         return self.kept
 
 
 def use_as_auto(monkeypatch: pytest.MonkeyPatch, prefilter: FakePrefilter) -> None:
-    monkeypatch.setattr(join_module, "_load_prefilter", lambda: prefilter)
+    monkeypatch.setattr(join_core, "_load_prefilter", lambda: prefilter)
 
 
 def test_only_kept_images_reach_the_llm(
@@ -54,6 +58,7 @@ def test_only_kept_images_reach_the_llm(
         CONDITION,
         client,
         verify=False,
+        strategy=JoinStrategy.CLASSIFY,
     )
 
     assert pairs(result) == [("Delta", "logo_0.png")]
@@ -75,6 +80,7 @@ def test_a_dataset_join_is_prefiltered_too(
             SemData.from_frame(pd.DataFrame({"uri": images}), client),
             CONDITION,
             verify=False,
+            strategy=JoinStrategy.CLASSIFY,
         )
         .execute()
     )
@@ -119,7 +125,7 @@ def test_auto_does_not_load_the_model_for_a_text_join(
     def fail() -> None:
         raise AssertionError("a text join must not load SigLIP")
 
-    monkeypatch.setattr(join_module, "_load_prefilter", fail)
+    monkeypatch.setattr(join_core, "_load_prefilter", fail)
     client: FakeClient = FakeClient(answer="True")
 
     result: pd.DataFrame = sem_join(
@@ -139,7 +145,7 @@ def test_a_model_that_cannot_load_means_no_prefilter(
     def fail() -> None:
         raise error
 
-    monkeypatch.setattr(join_module, "SiglipPrefilter", fail)
+    monkeypatch.setattr(join_core, "SiglipPrefilter", fail)
 
     # __wrapped__ skips the cache, so no result leaks into another test.
     assert REAL_LOAD.__wrapped__() is None

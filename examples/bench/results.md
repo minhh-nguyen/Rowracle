@@ -584,3 +584,129 @@ same day.
 - The reading "the model takes the condition literally" is an inference; the model gives no reasons.
 - All three ideas came after seeing the q2a failure, and were tried on these two queries only. Not tried: a
   stronger model (`terra`) for the join or for the resolve step.
+
+## MMQA q2a and q7: join strategy, model and extract-then-match (2026-12-28)
+
+Three follow-ups on the missed q2a pairs. All used one-off scripts outside the repository, `src/` was not
+changed, every run had a new empty cache, SigLIP was on, and no run logged a warning. q7 has 82 airlines and
+48 images after SigLIP.
+
+### Join strategy and model, q2a
+
+| Strategy | Model        | Precision (every run) | Recall (3 runs) | Calls | Mean cost (USD) | Seconds |
+| -------- | ------------ | --------------------: | --------------- | ----: | --------------: | ------- |
+| classify | `gpt-6-luna` |                  1.00 | 0.40, 0.40, 0.40 |    13 |          0.0011 | 11-13   |
+| classify | `terra`      |                  1.00 | 0.40, 0.40, 0.40 |    13 |          0.0085 | 7-8     |
+| nested   | `gpt-6-luna` |                  1.00 | 1.00, 0.40, 1.00 |    72 |          0.0034 | 13-15   |
+| nested   | `terra`      |                  1.00 | 0.40, 1.00, 1.00 |    72 |          0.0279 | 11-12   |
+
+- Nested found all pairs in 4 of 6 runs, classify in none. The stronger model made no difference.
+- Classify never proposes "Oak Tree at Santa Anita Park", so `verify` has nothing to keep.
+- The three missed rows share one track name, so one answer decides them all and recall jumps between 0.40
+  and 1.00.
+
+### Join strategy, q7 (`gpt-6-luna`)
+
+| Strategy | Precision (3 runs) | Recall (3 runs)  |  Calls | Mean cost (USD) | Seconds |
+| -------- | ------------------ | ---------------- | -----: | --------------: | ------- |
+| classify | 0.80, 0.71, 0.62   | 0.80, 1.00, 1.00 |  ~104  |           0.023 | 46-54   |
+| nested   | 0.24, 0.24, 0.21   | 1.00, 1.00, 1.00 |   3936 |           0.209 | 435-513 |
+
+- Asked pair by pair, a few images are accepted for many airlines. Nested helps q2a and hurts q7, so
+  classify stays the default.
+
+### Extract-then-match (`gpt-6-luna`)
+
+A `sem_map` reads the organisation shown by each logo, with no candidates (or `unknown`), then a text
+`sem_filter` asks for every (label, distinct name) pair whether it is that organisation's logo. The idea is
+close to the `project-sim-filter` join of LOTUS (arXiv 2407.11418), which compares embeddings instead. The
+criterion was fixed before the run: keep it only if mean precision and recall on both queries are not below
+classify and one is higher.
+
+| Query | Precision (3 runs) | Recall (every run) | Calls     | Mean cost (USD) | Seconds |
+| ----- | ------------------ | -----------------: | --------- | --------------: | ------- |
+| q2a   | 1.00, 1.00, 1.00   |               1.00 | 36        |          0.0015 | 8-13    |
+| q7    | 0.62, 0.56, 0.33   |               1.00 | 2344-2508 |           0.068 | 205-223 |
+
+- **Rejected by the criterion:** q2a is solved, but mean q7 precision falls from 0.71 to 0.50.
+- Reading the images worked: all 5 gold pairs of q7 were found in every run. The false positives come from
+  the match step, which pairs airlines with other text read from an image ("V", "View from the Top").
+
+### Match step without the LLM, on the names already read
+
+The names read in the 3 runs above were matched again without new chat requests: by cosine similarity of
+embeddings (thresholds 0.50 to 0.90 in steps of 0.05), and by a string rule that accepts a pair when every
+word of the read name is a word of the label, ignoring case. Embedding 131 texts with both models cost
+0.00007 USD.
+
+| Match step                    | q2a precision / recall | q7 precision / recall |
+| ----------------------------- | ---------------------- | --------------------- |
+| LLM per pair (above)          | 1.00 / 1.00            | 0.33-0.62 / 1.00      |
+| `3-small` >= 0.65             | 1.00 / 1.00            | 0.44 / 0.80           |
+| `3-small` >= 0.80             | 1.00 / 0.40            | 1.00 / 0.60           |
+| `3-large` >= 0.70 or 0.75     | 1.00 / 1.00            | 1.00 / 0.60           |
+| every word of name in label   | 1.00 / 1.00            | 1.00 / 1.00           |
+
+- **No embedding threshold keeps both precision and recall at 1.00 on q7.** The best setting, `3-large` at
+  0.70, solves q2a but loses 2 of the 5 q7 pairs.
+- **The string rule is perfect on these names, but this is not evidence that it generalises.** It was chosen
+  after seeing the names, the gold set is 10 pairs, and it cannot match abbreviations, translations or a
+  brand name that differs from the label. A one-word name such as "Airlines" would match every airline. It
+  needs a test on queries that were not used to choose it.
+
+### Verify on the image, one word against chain-of-thought
+
+The 21 distinct pairs accepted by the 3 extract-then-match runs (7 correct, 14 wrong) were asked again on the
+original image: once with the one-word True/False prompt of `sem_filter`, once asking for a JSON object that
+first says what the image shows (`logo_seen`) and then `match`. `gpt-6-luna`, effort low, 3 runs per arm.
+
+| Verify          | Correct pairs kept | Wrong pairs accepted | q7 precision / recall after verify | Cost, 21 pairs (USD) |
+| --------------- | ------------------ | -------------------- | ---------------------------------- | -------------------: |
+| one word        | 7/7 in every run   | 1 in one run of 3    | 0.83-1.00 / 1.00                   |               0.0009 |
+| chain-of-thought | 7/7 in every run   | 0                    | 1.00 / 1.00                        |               0.0016 |
+
+- The verify step itself removes the false positives of the name match. Chain-of-thought adds almost nothing
+  here and costs about 1.7 times more. It was not tried inside the nested join.
+- These pairs came from earlier failures and do not include the image that fails below.
+
+### Whole plan with SigLIP top 10: pandas merge against `SemData`
+
+Extract, match and one-word verify in one run, SigLIP `top_k=10` (29 images for q2a, 68 for q7),
+`gpt-6-luna`, effort fixed to low for every request. **One run per cell.** The `merge` variant calls the
+operators directly, drops images read as `unknown` and joins with pandas. The `SemData` variant is
+`from_frame().sem_map()`, then `sem_join()` and `sem_filter()`, which cannot drop `unknown` because `where()`
+only works before the first operator. Both used one-off scripts, `src/` was not changed, no run logged a
+warning.
+
+| Variant | Query | Precision | Recall | Calls | Cost (USD) | Seconds |
+| ------- | ----- | --------: | -----: | ----: | ---------: | ------: |
+| merge   | q2a   |      1.00 |   1.00 |   140 |     0.0052 |      16 |
+| merge   | q7    |      1.00 |   1.00 |  3685 |     0.0962 |     241 |
+| SemData | q2a   |      1.00 |   1.00 |   142 |     0.0056 |      20 |
+| SemData | q7    |      0.56 |   1.00 |  3782 |     0.1052 |     269 |
+
+- Before verify, the `merge` variant had precision 0.83 on q2a and 0.56 on q7.
+- **All 4 wrong q7 pairs of the `SemData` run are on one image, a dolphin clip art** (`0ac83693...jpg`). The 3
+  earlier runs read it as `unknown`. The likely cause is that `unknown` reached the match step as a name and
+  verify then accepted the image. This is an inference: the run did not save the names or the step outputs.
+- **Verify does not protect against this image**, which the nested join also accepted for many airlines. A
+  relational filter that works after `sem_map` is needed for this plan.
+- Cost is about 4 times and time about 5 times that of classify on q7, almost all of it in the match step.
+- Top 10 showed no gain over top 5 on these two queries: recall was already 1.00 with top 5.
+
+### Two more repeats of the `merge` variant
+
+Same setup as above (top 10, effort low, `unknown` dropped), so 3 runs in total. No run logged a warning.
+
+| Run | q2a precision / recall | q7 precision before verify | q7 precision / recall | q7 cost (USD) | q7 seconds |
+| --- | ---------------------- | -------------------------: | --------------------- | ------------: | ---------: |
+| 1   | 1.00 / 1.00            |                       0.56 | 1.00 / 1.00           |         0.096 |        241 |
+| 2   | 1.00 / 1.00            |                       0.25 | 1.00 / 1.00           |         0.105 |        250 |
+| 3   | 1.00 / 1.00            |                       0.45 | 1.00 / 1.00           |         0.099 |        246 |
+
+- **Against classify** (3 runs): q2a recall 0.40 to 1.00 at about 5 times the cost (0.0011 to 0.0051 USD);
+  q7 precision / recall 0.71 / 0.93 to 1.00 / 1.00 at about 4 times the cost and 5 times the time.
+- In the 2 runs that saved the names, the dolphin image was read as `unknown` and never reached the match
+  step.
+- **Not evidence that the plan generalises:** it was designed from the failures on these two queries and has
+  not been tried on any other. It is a candidate for a high-accuracy policy, not for the default.

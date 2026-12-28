@@ -37,7 +37,7 @@ src/aidm_semantic_query/
   benchmark.py             # QueryBenchmark base class (template method), metrics
   llm/client.py            # LLMClient: the only path to the proxy, tracks cost
   plan/node.py             # Volcano plan nodes
-  sem_ops/                 # filter.py, map.py, join.py, classify.py, score.py (stub), common.py
+  sem_ops/                 # filter.py, map.py, join/, classify.py, score.py (stub), common.py
   utils/how_to_use_api_proxy.py  # course reference; do not modify
   data/, functions/, sql/, plan/executer.py, plan/optimizer.py  # empty placeholders
 tests/                     # offline pytest tests with FakeClient

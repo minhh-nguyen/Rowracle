@@ -90,3 +90,11 @@ def test_transparent_pixels_become_white(tmp_path: Path) -> None:
     Image.new("RGBA", (2, 2), (0, 0, 0, 0)).save(path)
 
     assert on_white(path).getpixel((0, 0)) == (255, 255, 255)
+
+
+def test_top_k_of_one_call_overrides_the_instance(tmp_path: Path) -> None:
+    paths: list[str] = make_images(tmp_path)
+    prefilter: SiglipPrefilter = SiglipPrefilter(top_k=2)
+
+    assert len(prefilter.keep(["red"], paths, top_k=4)) == 4
+    assert len(prefilter.keep(["red"], paths)) == 2
