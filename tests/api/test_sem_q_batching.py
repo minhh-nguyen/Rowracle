@@ -1,22 +1,22 @@
-"""``batch_size`` of ``SemFrame.sem_filter`` and ``SemFrame.sem_map``."""
+"""``batch_size`` of ``SemQ.sem_filter`` and ``SemQ.sem_map``."""
 
 import json
 
 import pandas as pd
 import pytest
 
-from aidm_semantic_query.api.sem_frame import SemFrame
+from aidm_semantic_query.api.sem_q import SemQ
 from aidm_semantic_query.sem_ops import batch as batch_module
 from tests.support.fake_clients import FakeClient, ItemClient
 
 NAMES: pd.DataFrame = pd.DataFrame({"name": ["Ann", "Bob", "Cy", "Dee", "Eve"]})
 
 
-def test_sem_frame_judges_one_batch_per_request() -> None:
+def test_sem_q_judges_one_batch_per_request() -> None:
     client: ItemClient = ItemClient(lambda _: True)
     numbers: pd.DataFrame = pd.DataFrame({"id": range(25)})
     kept: pd.DataFrame = (
-        SemFrame.from_frame(numbers, client)
+        SemQ.from_frame(numbers, client)
         .sem_filter("Is {id} a number?", batch_size=10)
         .execute()
     )
@@ -28,7 +28,7 @@ def test_sem_frame_judges_one_batch_per_request() -> None:
 def test_values_do_not_depend_on_the_batch_size(batch_size: int, calls: int) -> None:
     """pandas would turn [1, None] into [1.0, NaN] once rows share a DataFrame."""
     client: ItemClient = ItemClient(lambda name: {"age": 7 if name == "Ann" else None})
-    frame: SemFrame = SemFrame.from_frame(NAMES.head(3), client).sem_map(
+    frame: SemQ = SemQ.from_frame(NAMES.head(3), client).sem_map(
         "Age of {name}?", {"age": "years"}, batch_size=batch_size
     )
 
@@ -54,7 +54,7 @@ def test_a_plan_node_opens_no_second_thread_pool(
     )
 
     kept: pd.DataFrame = (
-        SemFrame.from_frame(NAMES, client)
+        SemQ.from_frame(NAMES, client)
         .sem_filter("Is {name} a name?", batch_size=batch_size)
         .execute()
     )
@@ -62,14 +62,14 @@ def test_a_plan_node_opens_no_second_thread_pool(
     assert kept["name"].tolist() == NAMES["name"].tolist()
 
 
-def test_sem_frame_rejects_batch_size_below_one() -> None:
+def test_sem_q_rejects_batch_size_below_one() -> None:
     numbers: pd.DataFrame = pd.DataFrame({"id": range(3)})
-    frame: SemFrame = SemFrame.from_frame(numbers, FakeClient())
+    frame: SemQ = SemQ.from_frame(numbers, FakeClient())
     with pytest.raises(ValueError, match="batch_size"):
         frame.sem_filter("Is {id} a number?", batch_size=0)
 
 
-def test_sem_frame_map_rejects_batch_size_below_one() -> None:
-    frame: SemFrame = SemFrame.from_frame(NAMES, FakeClient())
+def test_sem_q_map_rejects_batch_size_below_one() -> None:
+    frame: SemQ = SemQ.from_frame(NAMES, FakeClient())
     with pytest.raises(ValueError, match="batch_size"):
         frame.sem_map("Age of {name}?", {"age": "years"}, batch_size=0)

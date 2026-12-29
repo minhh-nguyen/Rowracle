@@ -1,4 +1,4 @@
-# SemFrame (Semantic DataFrame)
+# SemQ (Semantic Query Engine)
 
 Lab repository for **Part 2: System Implementation** of the AIDM course at
 TU Darmstadt. The goal is to build a **general semantic query processing engine**
@@ -22,9 +22,9 @@ tree, and only the semantic operators call the model.
 
 ```mermaid
 flowchart TB
-    Q["benchmark/*.py<br/>one file per handout query"] --> API["SemFrame (api/)<br/>chainable, lazy, checks column names"]
+    Q["benchmark/*.py<br/>one file per handout query"] --> API["SemQ (api/)<br/>chainable, lazy, checks column names"]
     API --> PLAN["plan/operators/<br/>tree of relational and semantic nodes"]
-    Q -. "some queries skip SemFrame" .-> PLAN
+    Q -. "some queries skip SemQ" .-> PLAN
     PLAN --> REL["relational nodes<br/>scan, join, project, limit,<br/>count, group by, order by"]
     PLAN --> SEM["semantic nodes<br/>SemFilter, SemMap, SemJoin"]
     REL --> DB[("DuckDB<br/>tables registered from pandas")]
@@ -41,7 +41,7 @@ flowchart TB
 
 ```python
 client: LLMClient = LLMClient(load_config())
-reviews: SemFrame = SemFrame.from_frame(reviews_frame, client)
+reviews: SemQ = SemQ.from_frame(reviews_frame, client)
 result: pd.DataFrame = (
     reviews.where("id = 'taken_3'")
     .sem_filter("The review is clearly positive: {reviewText}")
@@ -65,7 +65,7 @@ dropped before they cost a request.
 
 Every node is an iterator of rows (the Volcano model), so nodes compose freely.
 
-| Node                          | `SemFrame` method                | Rows                                 | Requests                  |
+| Node                          | `SemQ` method                    | Rows                                 | Requests                  |
 | ----------------------------- | -------------------------------- | ------------------------------------ | ------------------------- |
 | `TableScan`                   | `from_frame`                     | streams                              | none                      |
 | `Filter`                      | `where(condition)`               | streams                              | none                      |
@@ -167,19 +167,20 @@ so it pays for its requests; set `USE_CACHE=1` to reuse the project cache.
 
 ## Current status
 
-| Area                              | State                                                                       |
-| --------------------------------- | --------------------------------------------------------------------------- |
-| Handout queries                   | All 9 have plans; three run on a small sample                               |
-| Semantic operators                | filter, map, join, and `sem_classify` (no plan node); `sem_score` is a stub |
-| Chainable Python API (`SemFrame`) | DataFrame input only, no file loader; used by 5 of the 9 handout queries    |
-| Weak queries                      | Animals Q10 (wrong station), Movie Q3 (low recall)                          |
-| Optimizer                         | Predicate pushdown only                                                     |
-| Cost/quality policy, SQL          | Not started                                                                 |
+| Area                          | State                                                                       |
+| ----------------------------- | --------------------------------------------------------------------------- |
+| Handout queries               | All 9 have plans; three run on a small sample                               |
+| Semantic operators            | filter, map, join, and `sem_classify` (no plan node); `sem_score` is a stub |
+| Chainable Python API (`SemQ`) | DataFrame input only, no file loader; used by 5 of the 9 handout queries    |
+| Weak queries                  | Animals Q10 (wrong station), Movie Q3 (low recall)                          |
+| Optimizer                     | Predicate pushdown only                                                     |
+| Cost/quality policy, SQL      | Not started                                                                 |
 
 ![Precision, recall, F1, cost and time per query](benchmark/plot/overview.png)
 
-Means of 6 runs per plan (2026-12-28, `gpt-6-luna`, empty cache). The image joins reach F1 0.93 (q2a) and
-0.98 (q7); the weak queries are Animals Q10 (right station in 1 of 6 runs) and Movie Q3 (recall 0.54).
+Means of 6 runs per plan (3 for Movie Q3; 2026-12-29, `gpt-6-luna`, empty cache). The image joins reach F1 0.93
+(q2a) and 0.98 (q7), but both queries were used to tune them. The weak queries are Animals Q10 (right station in
+3 of 6 runs, 4 of 12 together with 2026-12-28) and Movie Q3 (recall 0.60).
 Numbers, evaluation and a comparison with LOTUS, Palimpzest, ThalamusDB and BigQuery are in
 [examples/bench/results.md](examples/bench/results.md).
 
@@ -328,7 +329,7 @@ is in the submodule; the course query list is on Moodle.
 
 ```text
 src/aidm_semantic_query/
-    api/sem_frame.py         # SemFrame: the user-facing query API
+    api/sem_q.py             # SemQ: the user-facing query API
     plan/operators/
         base.py              # Row and the Node interface
         relational/          # TableScan, Filter, Join, Project, Limit, Count, GroupBy, OrderBy

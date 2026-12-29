@@ -1,7 +1,9 @@
 """The only path to the API proxy: send conversations, return text, track cost.
 
-Basic version: requests run one after another. Caching is done by the course
-helper ``execute_chat_completions_request``, which always caches.
+One call sends one conversation and waits for the answer. Operators call the client
+from several threads; at most ``MAX_CONCURRENT_REQUESTS`` run at once in the process.
+Caching is done by the course helper ``execute_chat_completions_request``, which
+always caches.
 """
 
 import hashlib

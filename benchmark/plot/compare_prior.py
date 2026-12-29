@@ -5,8 +5,12 @@
 Reads benchmark/csv/ (our runs, see plot_runs.CURRENT_SINCE) and
 SemBench/files/<scenario>/metrics/ (LOTUS, Palimpzest, ThalamusDB and BigQuery with
 gemini-2.5-flash). Writes benchmark/plot/prior_work.png, prints the same numbers and
-sends no API request. Models and prices differ, so read cost and time as orders of
-magnitude, not as a ranking.
+sends no API request. The models differ, so a gap in quality, cost or time can come from
+the model as well as from the engine: this is context, not a ranking.
+
+Only queries that ran on the same data as the published runs are drawn. Movie Q1 (first
+20 reviews) and E-Commerce Q1 and Q3 (20-row samples; the one of Q1 holds every gold row)
+are left out until they run on that data.
 """
 
 import json
@@ -54,8 +58,8 @@ class Query:
     scenario: str
     key: str
     csv_name: str
-    #: "f1", "relative_error" or None when the two sides use different metrics.
-    metric: str | None
+    #: "f1" or "relative_error".
+    metric: str
     #: The published repeats at the scale factor used here.
     folders: str
     #: Which of our plans to take, when the CSV holds several.
@@ -69,7 +73,6 @@ MMQA: str = r"across_system_2\.5flash_sf100(_repeat\d)?"
 ANIMALS: str = r"across_system_2\.5flash_sf200(_repeat\d)?"
 
 QUERIES: list[Query] = [
-    Query("Movie Q1", "movie", "Q1", "movie_q1", "f1", FIVE, note="ours: first 20 reviews"),
     Query(
         "Movie Q3",
         "movie",
@@ -80,11 +83,17 @@ QUERIES: list[Query] = [
         "clearly_positive+batch10",
         note="ours: literal wording, batch 10",
     ),
-    Query("E-Commerce Q1", "ecomm", "Q1", "ecomm_q1", "f1", FIVE, note="ours: 20-row sample"),
-    Query("E-Commerce Q3", "ecomm", "Q3", "ecomm_q3", None, FIVE, note="ours: 20-row sample"),
     Query("MMQA Q1", "mmqa", "Q1", "mmqa_q1", "f1", MMQA, "default"),
-    Query("MMQA Q2a", "mmqa", "Q2a", "mmqa_q2a", "f1", MMQA),
-    Query("MMQA Q7", "mmqa", "Q7", "mmqa_q7", "f1", MMQA, note="ours: no Europe filter"),
+    Query("MMQA Q2a", "mmqa", "Q2a", "mmqa_q2a", "f1", MMQA, note="ours: tuned on this query"),
+    Query(
+        "MMQA Q7",
+        "mmqa",
+        "Q7",
+        "mmqa_q7",
+        "f1",
+        MMQA,
+        note="ours: tuned on this query, no Europe filter",
+    ),
     Query("Animals Q1", "animals", "Q1", "animals_q1", "relative_error", ANIMALS),
     Query("Animals Q10", "animals", "Q10", "animals_q10", "f1", ANIMALS),
 ]
@@ -129,11 +138,11 @@ def published_score(query: Query, system: str) -> Score:
             if entry.get("status") == "success":
                 entries.append(entry)
 
-    def average(name: str | None) -> float | None:
+    def average(name: str) -> float | None:
         values: list[float] = [float(e[name]) for e in entries if name in e]
         return mean(values) if values else None
 
-    name: str | None = "f1_score" if query.metric == "f1" else query.metric
+    name: str = "f1_score" if query.metric == "f1" else query.metric
     return Score(average(name), average("money_cost"), average("execution_time"))
 
 
@@ -178,14 +187,12 @@ def main() -> None:
         scores: list[Score] = [our_score(query)]
         scores += [published_score(query, system) for system in SYSTEMS]
         quality, cost, seconds = grid[row]
-        label: str = {"f1": "F1 ↑", "relative_error": "relative error ↓"}.get(
-            query.metric or "", "not comparable"
-        )
+        label: str = {"f1": "F1 ↑", "relative_error": "relative error ↓"}[query.metric]
         draw_panel(
             quality,
             [s.quality for s in scores],
             ".2f",
-            "no result" if query.metric else "other metric",
+            "no result",
         )
         draw_panel(cost, [s.cost for s in scores], ".3g", "no result")
         draw_panel(seconds, [s.seconds for s in scores], ".0f", "no result")
@@ -201,8 +208,8 @@ def main() -> None:
     figure.supxlabel(
         "Each panel has its own scale. Ours: gpt-6-luna, mean of the current runs. "
         "Others: gemini-2.5-flash, published by SemBench.\n"
-        "Different models, prices and sessions: compare quality directly, cost and "
-        "time only roughly.",
+        "Different models, prices and sessions: a gap can come from the model as well as "
+        "from the engine, also in quality.",
         fontsize=8.5,
         color=MUTED,
     )
