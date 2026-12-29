@@ -6,7 +6,8 @@
 2. [features.md](features.md): plan nodes, relational and semantic join, image prefilter, benchmark framework, tests.
 3. [edge-cases.md](edge-cases.md): "if this happens, the system does that", with evidence.
 
-Design note: [image-caption-join-plan.md](image-caption-join-plan.md).
+Design notes: [image-caption-join-plan.md](image-caption-join-plan.md) (done) and
+[join-selector-plan.md](join-selector-plan.md) (next work: choose the join settings per join).
 
 Measured numbers: [../examples/bench/results.md](../examples/bench/results.md).
 

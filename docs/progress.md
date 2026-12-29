@@ -21,9 +21,9 @@ See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 
 | Requirement         | State           | Notes                                                                               |
 | ------------------- | --------------- | ----------------------------------------------------------------------------------- |
-| Semantic filter     | Done            | `sem_filter` / `SemFilter`, text and image; `batch_size`                                          |
-| Semantic map        | Done            | `sem_map` / `SemMap`, text and image; `batch_size`                                                |
-| Semantic join       | Done            | `nested`, `classify`, `image_caption`, `verify`, SigLIP prefilter; no `embedding` |
+| Semantic filter     | Done            | `sem_filter` / `SemFilter`, text and image; `batch_size`                            |
+| Semantic map        | Done            | `sem_map` / `SemMap`, text and image; `batch_size`                                  |
+| Semantic join       | Done            | `nested`, `classify`, `image_caption`, `verify`, SigLIP prefilter; no `embedding`   |
 | Projection          | Done            | `Project`                                                                           |
 | Relational filter   | Done            | `Filter` / `Rowracle.where`, pushed below semantic operators by `plan/optimizer.py` |
 | Relational join     | Done            | `Join` / `Rowracle.join`: inner hash join on one key                                |
@@ -64,12 +64,12 @@ Latency depends on the load of the proxy: compare seconds only inside one sessio
 Cost is at uncached list price; numbers and limits are in
 [results.md](../examples/bench/results.md#cost-quality-pareto-sweep-2026-12-29).
 
-| Query    | Metric | Pareto front                               | Main point                                      |
-| -------- | ------ | ------------------------------------------ | ----------------------------------------------- |
-| Movie Q3 | F1     | luna b20, luna b5, terra b10, sol b1       | F1 0.70 to 0.76 costs about 24 times more       |
-| E-comm q3| ARI    | luna b10, terra b10                        | 0.995 to 1.000 costs about 10 times more        |
-| MMQA q2a | F1     | SigLIP top_k 5                             | nested join: F1 0.29 at 15 times the cost       |
-| MMQA q7  | F1     | SigLIP top_k 5                             | terra: same F1, 5 times the cost of the default |
+| Query     | Metric | Pareto front                         | Main point                                      |
+| --------- | ------ | ------------------------------------ | ----------------------------------------------- |
+| Movie Q3  | F1     | luna b20, luna b5, terra b10, sol b1 | F1 0.70 to 0.76 costs about 24 times more       |
+| E-comm q3 | ARI    | luna b10, terra b10                  | 0.995 to 1.000 costs about 10 times more        |
+| MMQA q2a  | F1     | SigLIP top_k 5                       | nested join: F1 0.29 at 15 times the cost       |
+| MMQA q7   | F1     | SigLIP top_k 5                       | terra: same F1, 5 times the cost of the default |
 
 ## 4. Join optimizations
 
@@ -85,6 +85,25 @@ Cost is at uncached list price; numbers and limits are in
 
 The caption prompt, `top_k = 10` and the limit of 500 pairs were chosen after seeing these two queries,
 so this is not evidence of generalisation.
+
+### Join settings grid (2026-12-29): `AUTO` does not generalise
+
+Five text x image joins, 1 run per setting [run]
+([results.md](../examples/bench/results.md#join-settings-grid-no-single-setting-fits-every-join-2026-12-29)):
+
+| Settings                                           | Mean F1 | F1 on the 3 new joins | F1 on q2a, q7 | Cost (USD) |
+| -------------------------------------------------- | ------: | --------------------- | ------------- | ---------: |
+| `AUTO` (`image_caption`, `top_k` 10, verify)       |    0.57 | 0.36, 0.47, 0.02      | 1.00, 1.00    |      0.091 |
+| Best fixed setting (`classify`, no SigLIP, verify) |    0.72 | 0.92, 0.85, 0.99      | 0.18, 0.67    |      0.150 |
+| LLM selector, prompt v1 (`gpt-6-luna`, 5 samples)  |    0.73 | 0.91, 0.83, 0.99      | 0.18, 0.73    |      0.118 |
+| LLM selector, prompt v2, written after seeing v1   |    0.92 | 0.92, 0.80, 0.99      | 0.91, 1.00    |      0.063 |
+| One-line rule, written after seeing the grid       |    0.95 | 0.92, 0.85, 0.99      | 1.00, 1.00    |      0.104 |
+| Oracle (best setting per join)                     |    0.95 | 0.92, 0.85, 0.99      | 1.00, 1.00    |      0.064 |
+
+The first LLM selector ([trial](../examples/bench/results.md#llm-selector-first-trial-2026-12-29)) loses to the one-line rule: it takes `classify` for the logos too.
+[Prompt v2](../examples/bench/results.md#llm-selector-prompt-v2-2026-12-29) always picks the right
+strategy and is 39% cheaper than the rule at 0.03 lower F1, but it was tuned on these joins. Unseen joins are next. Plan and next
+steps: [join-selector-plan.md](join-selector-plan.md).
 
 ### SigLIP and `verify` on the `classify` join (2026-12-27)
 
@@ -112,12 +131,12 @@ answers were known.
 
 `gpt-6-luna`, 3 runs per size, empty cache, size 10 against size 1 [run] ([results.md](../examples/bench/results.md)).
 
-| Operator           | Query                       | Quality, 1 → 10         | Calls, 1 → 10 | Cost of size 10 | Time (s), 1 → 10 |
-| ------------------ | --------------------------- | ----------------------- | ------------: | --------------: | ---------------: |
-| `sem_filter`, text | Movie Q3 `clearly_positive` | F1 0.68 → 0.68          |      120 → 12 |             45% |       25.2 → 5.7 |
-| `sem_filter`, text | Movie Q3 `overall_verdict`  | F1 0.68 → 0.67          |      120 → 12 |             48% |       25.7 → 8.9 |
-| `sem_map`, text    | E-comm q3, 200 products     | ARI 0.993 → 0.989       |      200 → 20 |             75% |       31.5 → 5.5 |
-| `sem_filter`, image | Animals Q1                 | F1 0.73 → 0.80 (noisy)  |      200 → 20 |            107% |     not reported |
+| Operator            | Query                       | Quality, 1 → 10        | Calls, 1 → 10 | Cost of size 10 | Time (s), 1 → 10 |
+| ------------------- | --------------------------- | ---------------------- | ------------: | --------------: | ---------------: |
+| `sem_filter`, text  | Movie Q3 `clearly_positive` | F1 0.68 → 0.68         |      120 → 12 |             45% |       25.2 → 5.7 |
+| `sem_filter`, text  | Movie Q3 `overall_verdict`  | F1 0.68 → 0.67         |      120 → 12 |             48% |       25.7 → 8.9 |
+| `sem_map`, text     | E-comm q3, 200 products     | ARI 0.993 → 0.989      |      200 → 20 |             75% |       31.5 → 5.5 |
+| `sem_filter`, image | Animals Q1                  | F1 0.73 → 0.80 (noisy) |      200 → 20 |            107% |     not reported |
 
 A batch only saves the repeated instruction, so long rows and images gain little. Batch prompting is prior work
 (Cheng et al., EMNLP 2023). Batches use effort `low`, while single rows choose it by prompt length, so the
@@ -149,10 +168,10 @@ A batch only saves the repeated instruction, so long rows and images gain little
     dropped pair:
 
     | Images | All pairs | Recall, `top_k=5` | Recall, `top_k=10` | Pairs asked, `top_k=10` | Recall, `top_k=20` |
-    |---:|---:|---:|---:|---:|---:|
-    | 20 | 400 | 0.75–1.00 | 0.75–1.00 | 260–290 | 1.00 |
-    | 100 | 10,000 | 0.48–0.62 | 0.66–0.78 | 1,488–1,506 | 0.80–0.94 |
-    | 300 | 90,000 | 0.26–0.27 | 0.38–0.44 | 4,748–4,870 | 0.53–0.60 |
+    | -----: | --------: | ----------------: | -----------------: | ----------------------: | -----------------: |
+    |     20 |       400 |         0.75–1.00 |          0.75–1.00 |                 260–290 |               1.00 |
+    |    100 |    10,000 |         0.48–0.62 |          0.66–0.78 |             1,488–1,506 |          0.80–0.94 |
+    |    300 |    90,000 |         0.26–0.27 |          0.38–0.44 |             4,748–4,870 |          0.53–0.60 |
 
     A score threshold instead of `top_k` kept about 2,600 pairs at 300 images with recall 0.25.
     The engine used 5 at first, then 20 for one test, then 10.
@@ -161,17 +180,19 @@ A batch only saves the repeated instruction, so long rows and images gain little
     pairs not scored [run]:
 
     | Images | Precision | Recall |   F1 | Calls | Cost (USD) | Time (s) |
-    |---:|---:|---:|---:|---:|---:|---:|
-    | 20 | 0.80 | 1.00 | 0.89 | 400 | 0.024 | 81 |
-    | 100 | 0.65 | 0.68 | 0.66 | 2,774 | 0.637 | 632 |
+    | -----: | --------: | -----: | ---: | ----: | ---------: | -------: |
+    |     20 |      0.80 |   1.00 | 0.89 |   400 |      0.024 |       81 |
+    |    100 |      0.65 |   0.68 | 0.66 | 2,774 |      0.637 |      632 |
 
     Part of the 20-image answers came from the API cache, so its cost and time are not comparable.
+
 ## 6. Open issues, by priority
 
 ### Correctness and results
 
-1. **The image join is tuned on q2a and q7 only**: `image_caption` has not been tried on any other query, and
-   recall fell to 0.40 in one of 6 q2a runs.
+1. **`AUTO` is wrong for image joins on attributes**: `image_caption` has F1 0.02 to 0.47 on the three joins it was not
+   tuned on (color, product type, "not color"), where `classify` reaches 0.85 to 0.99. On q2a, recall also fell to
+   0.40 in one of 6 runs.
 2. **MMQA q7 gold and SQL disagree**: `q7.json` asks for European airlines, `q7.sql` and the handout do
    not. Recall was 0.80 in one of 6 runs. Ask the course staff which one counts.
 3. **Animals Q1/Q10**: the same three `IMPALA, ZEBRA` images are missed in every run, and false positives
@@ -186,7 +207,9 @@ A batch only saves the repeated instruction, so long rows and images gain little
 
 6. The image prefilter assumes the condition means "the image shows the label": negations and unrelated
    properties can silently lose matches. A label with more matching images than `top_k` (10) can lose
-   some. Not tested; runs marked `top_k` 5 predate this default.
+   some. Both happen in the grid: with `classify`, `top_k` 10 limits recall to 0.54 on color and 0.30 on "not color",
+   against 0.93 and 0.99 without SigLIP. Runs marked `top_k` 5 predate this default.
+   - It keeps images, not (label, image) pairs, so `nested` with many labels saves little.
    - Image × image joins have no prefilter, so their cost grows with rows × rows.
 7. The prefilter does not reuse image vectors between joins [code].
 8. `Rowracle` takes a DataFrame only (no data loader); ecomm q1, q3 and animals q10 do not use it.
@@ -207,11 +230,12 @@ A batch only saves the repeated instruction, so long rows and images gain little
 
 ## 7. Suggested next steps
 
-1. Test `image_caption` on an image join that was not used to tune it; ask about the Europe condition of q7.
+1. Join settings selector: follow [join-selector-plan.md](join-selector-plan.md), starting with the caption prompt
+   control. Ask about the Europe condition of q7.
 2. Data loader for `Rowracle`; this matters most for the held-out queries.
 3. Run Movie Q1 and both E-comm queries on larger data, estimating cost first.
 4. Order several semantic filters by sampled selectivity, then `SUM`/`AVG`.
-5. Test the prefilter on a join where it could fail (a negation, many matches per label).
+5. Prefilter by (label, image) pair instead of by image, and measure recall and calls.
 6. Choose `batch_size` from the length of the instruction and of the rows instead of a fixed number; measure
    `sem_classify` in batches, and `sem_map` with long outputs.
 7. Measure predicate pushdown on a query with a filter after a join.

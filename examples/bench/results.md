@@ -1097,3 +1097,277 @@ The `cost_usd` column of the CSV holds the billed value.
   count by relative error. Both joins were also used to tune the prompts and `top_k`, so `top_k` 5 is not shown
   to generalise. q2a has 5 gold pairs. No stronger model was run on the `nested` join. `seconds` of a few runs
   around 10:46-10:48 are inflated because two sweeps ran at once.
+
+## Join settings grid: no single setting fits every join (2026-12-29)
+
+The grid measures many settings on each join. Its purpose is to choose settings **per join**, not to find one for all.
+
+`benchmark/join_grid.py`, raw rows in `benchmark/csv/join_grid.csv`. `gpt-6-luna`, **1 run per setting**. Three joins
+are built from E-commerce product images (seed 0, images drawn without looking at the matches); q2a and q7 are the
+handout queries. Cost is tokens at uncached list price. No times: the settings share cached answers.
+
+| Join         | Condition                          | Labels x images | Gold pairs |
+| ------------ | ---------------------------------- | --------------- | ---------: |
+| color        | main color is {color}              | 8 x 100         |        100 |
+| product type | product of the type {product_type} | 20 x 40         |         40 |
+| not color    | main color is **not** {color}      | 4 x 100         |        366 |
+| q2a          | logo of the racetrack              | full query      |          5 |
+| q7           | logo of the airline                | full query      |          5 |
+
+F1 per setting (cost is the sum over the joins that ran):
+
+| Strategy        | `top_k` | Verify | color | product type | not color |  q2a |      q7 | Mean F1 | Cost (USD) |
+| --------------- | ------: | ------ | ----: | -----------: | --------: | ---: | ------: | ------: | ---------: |
+| `nested`        |      10 | -      |  0.64 |         0.68 |      0.46 | 0.31 | not run |       - |      0.147 |
+| `image_caption` |       5 | off    |  0.12 |         0.21 |      0.00 | 0.91 |    1.00 |    0.45 |      0.043 |
+| `image_caption` |       5 | on     |  0.21 |         0.42 |      0.00 | 1.00 |    1.00 |    0.53 |      0.060 |
+| `image_caption` |      10 | off    |  0.16 |         0.24 |      0.02 | 0.91 |    1.00 |    0.46 |      0.064 |
+| `image_caption` |      10 | on     |  0.36 |         0.47 |      0.02 | 1.00 |    1.00 |    0.57 |      0.091 |
+| `image_caption` |      20 | off    |  0.19 |         0.25 |      0.03 | 0.91 |    1.00 |    0.47 |      0.084 |
+| `image_caption` |      20 | on     |  0.51 |         0.49 |      0.03 | 1.00 |    1.00 |    0.61 |      0.123 |
+| `image_caption` |     off | off    |  0.20 |         0.25 |      0.05 | 0.91 |    1.00 |    0.48 |      0.118 |
+| `image_caption` |     off | on     |  0.65 |         0.49 |      0.05 | 1.00 |    1.00 |    0.64 |      0.171 |
+| `classify`      |       5 | off    |  0.52 |         0.76 |      0.28 | 0.57 |    0.62 |    0.55 |      0.038 |
+| `classify`      |       5 | on     |  0.52 |         0.81 |      0.28 | 0.57 |    0.71 |    0.58 |      0.053 |
+| `classify`      |      10 | off    |  0.69 |         0.79 |      0.46 | 0.17 |    0.53 |    0.53 |      0.057 |
+| `classify`      |      10 | on     |  0.68 |         0.84 |      0.46 | 0.24 |    0.71 |    0.59 |      0.081 |
+| `classify`      |      20 | off    |  0.81 |         0.80 |      0.65 | 0.15 |    0.53 |    0.59 |      0.076 |
+| `classify`      |      20 | on     |  0.81 |         0.85 |      0.65 | 0.21 |    0.71 |    0.65 |      0.110 |
+| `classify`      |     off | off    |  0.91 |         0.80 |      0.99 | 0.13 |    0.48 |    0.66 |      0.093 |
+| `classify`      |     off | on     |  0.92 |         0.85 |      0.99 | 0.18 |    0.67 |    0.72 |      0.150 |
+
+- `AUTO` (`image_caption`, `top_k` 10, verify) has mean F1 0.57; it is perfect on the two logo joins and poor on the rest.
+- `classify` without SigLIP is best on the three attribute joins and poor on q2a.
+- For `classify`, a larger `top_k` helps the attribute joins but hurts q2a: more images bring more false pairs.
+- With `classify` and SigLIP off, verify helps q7 (0.48 to 0.67), product type and q2a, and changes little on color and
+  "not color" at 1.8 and 3.9 times the cost. With `image_caption` it also helps color (0.20 to 0.65, SigLIP off).
+
+Conclusions, limits and next steps: [join-selector-plan.md](../../docs/join-selector-plan.md).
+
+### Ways to choose the setting, per join
+
+Each cell is precision / recall / F1. `AUTO` is `image_caption`, `top_k` 10, verify. The best fixed setting is `classify`,
+SigLIP off, verify. The one-line rule takes `image_caption` with `top_k` 5 for proper names (q2a, q7) and the best fixed
+setting for the others; it was written after seeing the grid. The oracle picks per join, using gold.
+
+| Join | `AUTO` | Best fixed setting | One-line rule | Oracle |
+| --- | --- | --- | --- | --- |
+| color | 0.85 / 0.23 / 0.36 | 0.90 / 0.93 / 0.92 | 0.90 / 0.93 / 0.92 | 0.90 / 0.93 / 0.92 |
+| product type | 0.70 / 0.35 / 0.47 | 0.83 / 0.88 / 0.85 | 0.83 / 0.88 / 0.85 | 0.83 / 0.88 / 0.85 |
+| not color | 1.00 / 0.01 / 0.02 | 0.99 / 0.99 / 0.99 | 0.99 / 0.99 / 0.99 | 0.99 / 0.99 / 0.99 |
+| q2a | 1.00 / 1.00 / 1.00 | 0.12 / 0.40 / 0.18 | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 |
+| q7 | 1.00 / 1.00 / 1.00 | 0.50 / 1.00 / 0.67 | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 |
+| **Mean F1** | **0.57** | **0.72** | **0.95** | **0.95** |
+| **Cost, 5 joins (USD)** | 0.091 | 0.150 | 0.104 | 0.064 |
+
+### LLM selector: first trial (2026-12-29)
+
+`benchmark/join_selector.py --prompt v1`, `gpt-6-luna`, effort `high`, one request per join, 5 repeats with different random samples
+(5 labels, 5 images). The model never sees the true pairs. F1 and join cost are looked up in the grid; no join ran again.
+Raw rows with the reasons: `benchmark/csv/join_selector.csv`.
+
+| How the setting is chosen | color | product type | not color | q2a | q7 | Mean F1 | Cost, 5 joins (USD) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `AUTO` | 0.36 | 0.47 | 0.02 | 1.00 | 1.00 | 0.57 | 0.091 |
+| Best fixed setting | 0.92 | 0.85 | 0.99 | 0.18 | 0.67 | 0.72 | 0.150 |
+| **LLM selector** (mean of 5) | 0.91 | 0.83 | 0.99 | 0.18 | 0.73 | **0.73** | **0.118** (0.004 of it for the selector) |
+| One-line rule | 0.92 | 0.85 | 0.99 | 1.00 | 1.00 | 0.95 | 0.104 |
+| Oracle | 0.92 | 0.85 | 0.99 | 1.00 | 1.00 | 0.95 | 0.064 |
+
+What it chose:
+
+| Join | Setting | Times | Precision | Recall | F1 | Join cost (USD) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| color | `classify`, SigLIP off, no verify | 2 of 5 | 0.89 | 0.94 | 0.91 | 0.0138 |
+| color | `classify`, SigLIP off, verify | 3 of 5 | 0.90 | 0.93 | 0.92 | 0.0246 |
+| product type | `classify`, `top_k` 5, verify | 2 of 5 | 0.84 | 0.78 | 0.81 | 0.0106 |
+| product type | `classify`, SigLIP off, verify | 3 of 5 | 0.83 | 0.88 | 0.85 | 0.0120 |
+| not color | `classify`, SigLIP off, no verify | 3 of 5 | 0.99 | 0.99 | 0.99 | 0.0136 |
+| not color | `classify`, SigLIP off, verify | 2 of 5 | 0.99 | 0.99 | 0.99 | 0.0535 |
+| q2a | `classify`, SigLIP off, verify | 5 of 5 | 0.12 | 0.40 | 0.18 | 0.0119 |
+| q7 | `classify`, SigLIP off, verify | 4 of 5 | 0.50 | 1.00 | 0.67 | 0.0484 |
+| q7 | `image_caption`, `top_k` 5, no verify | 1 of 5 | 1.00 | 1.00 | 1.00 | 0.0117 |
+
+- **It does not beat the one-line rule**: lower F1 and higher cost. It is close to the best fixed setting (0.73 against
+  0.72 is within noise), 21% cheaper, mostly because it sometimes skips verify.
+- **It chose `classify` in 24 of 25 answers**, also for the logos. Its reason there: logos may be symbols without the
+  name, so a caption could miss them. On these joins that is wrong: captions name the brand, while `classify` finds
+  only 2 of the 5 pairs of q2a.
+- **It avoids `top_k`** (22 of 25 answers switch SigLIP off) "to protect recall", even on q7, where it estimates one match
+  per label.
+- It handles negation: on "not color" it expects many matches per label, never uses `top_k`, and skips verify in 3 of 5.
+- Limits: one model, one prompt, five joins. The prompt lists the weaknesses of `image_caption` in general words, which
+  may push the model to `classify`; this was not tested. The answers above must not be used to tune the prompt and then
+  be reported on the same five joins.
+
+### LLM selector: prompt v2 (2026-12-29)
+
+Same setup as the first trial (`gpt-6-luna`, effort `high`, 5 samples per join), run with `--prompt v2`. The prompt asks
+for the kind of label (name or attribute) first. **It was written after seeing the results on these five joins and states
+the one-line rule in words, so this is not evidence that the selector generalises.**
+
+| How the setting is chosen | color | product type | not color | q2a | q7 | Mean F1 | Cost, 5 joins (USD) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| LLM selector, v1 | 0.91 | 0.83 | 0.99 | 0.18 | 0.73 | 0.73 | 0.118 |
+| **LLM selector, v2** | 0.92 | 0.80 | 0.99 | 0.91 | 1.00 | **0.92** | **0.063** (0.004 of it for the selector) |
+| One-line rule | 0.92 | 0.85 | 0.99 | 1.00 | 1.00 | 0.95 | 0.104 |
+| Rule, and no verify if the condition is negated | 0.92 | 0.85 | 0.99 | 1.00 | 1.00 | 0.95 | 0.065 |
+| Oracle | 0.92 | 0.85 | 0.99 | 1.00 | 1.00 | 0.95 | 0.064 |
+
+Both rules were written after seeing the grid.
+
+| Join | Setting chosen by v2 | Times | Precision | Recall | F1 | Join cost (USD) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| color | `classify`, SigLIP off, no verify | 1 of 5 | 0.89 | 0.94 | 0.91 | 0.0138 |
+| color | `classify`, SigLIP off, verify | 4 of 5 | 0.90 | 0.93 | 0.92 | 0.0246 |
+| product type | `classify`, `top_k` 5, no verify | 2 of 5 | 0.74 | 0.78 | 0.76 | 0.0066 |
+| product type | `classify`, `top_k` 5, verify | 1 of 5 | 0.84 | 0.78 | 0.81 | 0.0106 |
+| product type | `classify`, SigLIP off, verify | 2 of 5 | 0.83 | 0.88 | 0.85 | 0.0120 |
+| not color | `classify`, SigLIP off, no verify | 5 of 5 | 0.99 | 0.99 | 0.99 | 0.0136 |
+| q2a | `image_caption`, `top_k` 5, no verify | 5 of 5 | 0.83 | 1.00 | 0.91 | 0.0023 |
+| q7 | `image_caption`, `top_k` 5, no verify | 2 of 5 | 1.00 | 1.00 | 1.00 | 0.0117 |
+| q7 | `image_caption`, `top_k` 5, verify | 3 of 5 | 1.00 | 1.00 | 1.00 | 0.0119 |
+
+- **The strategy is right in 25 of 25 answers** (v1: 16), and so is the kind of label.
+- **Against the one-line rule: 39% cheaper, F1 0.03 lower.** Almost all of the saving is one decision, no verify on
+  "not color". A rule with that one addition costs the same as v2 and has the higher F1, so on these joins an LLM is not
+  needed.
+- **It skips verify where verify is nearly free.** On q2a all 5 answers skip it to save 0.0002 USD; this costs precision
+  (0.83 instead of 1.00). Verify asks once per pair found: 6 pairs on q2a, 366 on "not color" (0.040 USD).
+- **It uses `top_k` 5 on product type in 3 of 5 answers.** This loses recall (0.78 instead of 0.88).
+- Next idea: do not let the model guess verify. The number of pairs is known after the first pass, so the engine can
+  decide then, from the real cost. Not tested.
+
+### All 84 results
+
+Sorted by F1, then cost. `nested` has no verify step. Checked on 2026-12-29: a replay from the API cache with the network
+blocked gave the same 84 rows. This shows that the scoring is reproducible, not how much a new run would vary.
+
+**color** (100 gold pairs)
+
+| Strategy | `top_k` | Verify | Returned | Precision | Recall | F1 | Calls | Cost (USD) |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `classify` | off | on | 103 | 0.903 | 0.930 | 0.916 | 206 | 0.0246 |
+| `classify` | off | off | 106 | 0.887 | 0.940 | 0.913 | 100 | 0.0138 |
+| `classify` | 20 | off | 82 | 0.902 | 0.740 | 0.813 | 78 | 0.0107 |
+| `classify` | 20 | on | 80 | 0.912 | 0.730 | 0.811 | 160 | 0.0190 |
+| `classify` | 10 | off | 60 | 0.917 | 0.550 | 0.688 | 58 | 0.0079 |
+| `classify` | 10 | on | 59 | 0.915 | 0.540 | 0.679 | 118 | 0.0140 |
+| `image_caption` | off | on | 62 | 0.855 | 0.530 | 0.654 | 924 | 0.0726 |
+| `nested` | 10 | - | 70 | 0.771 | 0.540 | 0.635 | 464 | 0.0479 |
+| `classify` | 5 | off | 38 | 0.947 | 0.360 | 0.522 | 37 | 0.0050 |
+| `classify` | 5 | on | 38 | 0.947 | 0.360 | 0.522 | 75 | 0.0088 |
+| `image_caption` | 20 | on | 41 | 0.878 | 0.360 | 0.511 | 623 | 0.0491 |
+| `image_caption` | 10 | on | 27 | 0.852 | 0.230 | 0.362 | 402 | 0.0323 |
+| `image_caption` | 5 | on | 14 | 0.857 | 0.120 | 0.210 | 221 | 0.0177 |
+| `image_caption` | off | off | 429 | 0.126 | 0.540 | 0.204 | 495 | 0.0286 |
+| `image_caption` | 20 | off | 288 | 0.125 | 0.360 | 0.186 | 335 | 0.0198 |
+| `image_caption` | 10 | off | 184 | 0.125 | 0.230 | 0.162 | 218 | 0.0136 |
+| `image_caption` | 5 | off | 96 | 0.125 | 0.120 | 0.122 | 125 | 0.0080 |
+
+**product type** (40 gold pairs)
+
+| Strategy | `top_k` | Verify | Returned | Precision | Recall | F1 | Calls | Cost (USD) |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `classify` | 20 | on | 42 | 0.833 | 0.875 | 0.854 | 87 | 0.0120 |
+| `classify` | off | on | 42 | 0.833 | 0.875 | 0.854 | 87 | 0.0120 |
+| `classify` | 10 | on | 41 | 0.829 | 0.850 | 0.840 | 85 | 0.0117 |
+| `classify` | 5 | on | 37 | 0.838 | 0.775 | 0.805 | 77 | 0.0106 |
+| `classify` | 20 | off | 47 | 0.745 | 0.875 | 0.805 | 40 | 0.0075 |
+| `classify` | off | off | 47 | 0.745 | 0.875 | 0.805 | 40 | 0.0075 |
+| `classify` | 10 | off | 46 | 0.739 | 0.850 | 0.791 | 39 | 0.0073 |
+| `classify` | 5 | off | 42 | 0.738 | 0.775 | 0.756 | 35 | 0.0066 |
+| `nested` | 10 | - | 69 | 0.536 | 0.925 | 0.679 | 780 | 0.0756 |
+| `image_caption` | 20 | on | 21 | 0.714 | 0.375 | 0.492 | 442 | 0.0275 |
+| `image_caption` | off | on | 21 | 0.714 | 0.375 | 0.492 | 442 | 0.0275 |
+| `image_caption` | 10 | on | 20 | 0.700 | 0.350 | 0.467 | 439 | 0.0271 |
+| `image_caption` | 5 | on | 17 | 0.706 | 0.300 | 0.421 | 370 | 0.0237 |
+| `image_caption` | 20 | off | 81 | 0.185 | 0.375 | 0.248 | 361 | 0.0196 |
+| `image_caption` | off | off | 81 | 0.185 | 0.375 | 0.248 | 361 | 0.0196 |
+| `image_caption` | 10 | off | 79 | 0.177 | 0.350 | 0.235 | 360 | 0.0195 |
+| `image_caption` | 5 | off | 74 | 0.162 | 0.300 | 0.210 | 296 | 0.0165 |
+
+**not color** (366 gold pairs)
+
+| Strategy | `top_k` | Verify | Returned | Precision | Recall | F1 | Calls | Cost (USD) |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `classify` | off | on | 364 | 0.995 | 0.989 | 0.992 | 466 | 0.0535 |
+| `classify` | off | off | 366 | 0.989 | 0.989 | 0.989 | 100 | 0.0136 |
+| `classify` | 20 | on | 179 | 0.994 | 0.486 | 0.653 | 234 | 0.0272 |
+| `classify` | 20 | off | 181 | 0.983 | 0.486 | 0.651 | 53 | 0.0073 |
+| `nested` | 10 | - | 110 | 0.991 | 0.298 | 0.458 | 136 | 0.0150 |
+| `classify` | 10 | on | 110 | 0.991 | 0.298 | 0.458 | 145 | 0.0169 |
+| `classify` | 10 | off | 111 | 0.982 | 0.298 | 0.457 | 34 | 0.0047 |
+| `classify` | 5 | off | 60 | 0.983 | 0.161 | 0.277 | 19 | 0.0026 |
+| `classify` | 5 | on | 60 | 0.983 | 0.161 | 0.277 | 79 | 0.0091 |
+| `image_caption` | off | off | 9 | 1.000 | 0.025 | 0.048 | 311 | 0.0285 |
+| `image_caption` | off | on | 9 | 1.000 | 0.025 | 0.048 | 320 | 0.0295 |
+| `image_caption` | 20 | off | 5 | 1.000 | 0.014 | 0.027 | 154 | 0.0136 |
+| `image_caption` | 20 | on | 5 | 1.000 | 0.014 | 0.027 | 159 | 0.0141 |
+| `image_caption` | 10 | off | 3 | 1.000 | 0.008 | 0.016 | 97 | 0.0084 |
+| `image_caption` | 10 | on | 3 | 1.000 | 0.008 | 0.016 | 100 | 0.0087 |
+| `image_caption` | 5 | off | 0 | 0.000 | 0.000 | 0.000 | 53 | 0.0047 |
+| `image_caption` | 5 | on | 0 | 0.000 | 0.000 | 0.000 | 53 | 0.0047 |
+
+**q2a** (5 gold pairs)
+
+| Strategy | `top_k` | Verify | Returned | Precision | Recall | F1 | Calls | Cost (USD) |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `image_caption` | 5 | on | 5 | 1.000 | 1.000 | 1.000 | 39 | 0.0025 |
+| `image_caption` | 10 | on | 5 | 1.000 | 1.000 | 1.000 | 104 | 0.0064 |
+| `image_caption` | 20 | on | 5 | 1.000 | 1.000 | 1.000 | 172 | 0.0106 |
+| `image_caption` | off | on | 5 | 1.000 | 1.000 | 1.000 | 313 | 0.0194 |
+| `image_caption` | 5 | off | 6 | 0.833 | 1.000 | 0.909 | 36 | 0.0023 |
+| `image_caption` | 10 | off | 6 | 0.833 | 1.000 | 0.909 | 101 | 0.0061 |
+| `image_caption` | 20 | off | 6 | 0.833 | 1.000 | 0.909 | 169 | 0.0104 |
+| `image_caption` | off | off | 6 | 0.833 | 1.000 | 0.909 | 310 | 0.0192 |
+| `classify` | 5 | off | 2 | 1.000 | 0.400 | 0.571 | 12 | 0.0012 |
+| `classify` | 5 | on | 2 | 1.000 | 0.400 | 0.571 | 13 | 0.0012 |
+| `nested` | 10 | - | 27 | 0.185 | 1.000 | 0.312 | 174 | 0.0086 |
+| `classify` | 10 | on | 12 | 0.167 | 0.400 | 0.235 | 36 | 0.0048 |
+| `classify` | 20 | on | 14 | 0.143 | 0.400 | 0.210 | 57 | 0.0068 |
+| `classify` | off | on | 17 | 0.118 | 0.400 | 0.182 | 110 | 0.0119 |
+| `classify` | 10 | off | 19 | 0.105 | 0.400 | 0.167 | 29 | 0.0042 |
+| `classify` | 20 | off | 21 | 0.095 | 0.400 | 0.154 | 49 | 0.0062 |
+| `classify` | off | off | 26 | 0.077 | 0.400 | 0.129 | 100 | 0.0110 |
+
+**q7** (5 gold pairs)
+
+| Strategy | `top_k` | Verify | Returned | Precision | Recall | F1 | Calls | Cost (USD) |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `image_caption` | 5 | off | 5 | 1.000 | 1.000 | 1.000 | 88 | 0.0117 |
+| `image_caption` | 5 | on | 5 | 1.000 | 1.000 | 1.000 | 93 | 0.0119 |
+| `image_caption` | 10 | off | 5 | 1.000 | 1.000 | 1.000 | 126 | 0.0165 |
+| `image_caption` | 10 | on | 5 | 1.000 | 1.000 | 1.000 | 131 | 0.0167 |
+| `image_caption` | 20 | off | 5 | 1.000 | 1.000 | 1.000 | 166 | 0.0211 |
+| `image_caption` | 20 | on | 5 | 1.000 | 1.000 | 1.000 | 171 | 0.0213 |
+| `image_caption` | off | off | 5 | 1.000 | 1.000 | 1.000 | 174 | 0.0222 |
+| `image_caption` | off | on | 5 | 1.000 | 1.000 | 1.000 | 179 | 0.0224 |
+| `classify` | 5 | on | 9 | 0.556 | 1.000 | 0.714 | 107 | 0.0235 |
+| `classify` | 10 | on | 9 | 0.556 | 1.000 | 0.714 | 150 | 0.0338 |
+| `classify` | 20 | on | 9 | 0.556 | 1.000 | 0.714 | 206 | 0.0454 |
+| `classify` | off | on | 10 | 0.500 | 1.000 | 0.667 | 216 | 0.0484 |
+| `classify` | 5 | off | 11 | 0.455 | 1.000 | 0.625 | 96 | 0.0229 |
+| `classify` | 10 | off | 14 | 0.357 | 1.000 | 0.526 | 136 | 0.0328 |
+| `classify` | 20 | off | 14 | 0.357 | 1.000 | 0.526 | 192 | 0.0444 |
+| `classify` | off | off | 16 | 0.312 | 1.000 | 0.476 | 200 | 0.0473 |
+
+## `classify` against `nested` with SigLIP `top_k` 5 (2026-12-29)
+
+One-off script, `gpt-6-luna`, empty cache, verify on. The CSV is no longer in the repository; numbers are from the
+run log. `classify` is the mean of 3 runs, `nested` is **1 run**. Cost is the billed value. E-comm q8 is a reduced
+version: 50 products with long descriptions, matched by product name only.
+
+| Query           | Strategy   | Precision | Recall |   F1 | Calls | Cost (USD) | Time (s) |
+| --------------- | ---------- | --------: | -----: | ---: | ----: | ---------: | -------: |
+| q2a             | `classify` |      1.00 |   0.40 | 0.57 |    13 |     0.0012 |        9 |
+| q2a             | `nested`   |      1.00 |   1.00 | 1.00 |    72 |     0.0033 |       12 |
+| q7              | `classify` |      0.76 |   1.00 | 0.86 |   105 |      0.023 |       29 |
+| q7              | `nested`   |      0.19 |   1.00 | 0.32 | 3,936 |      0.190 |      346 |
+| q8, 50 products | `classify` |      0.79 |   0.82 | 0.81 |   101 |      0.028 |       32 |
+| q8, 50 products | `nested`   |      0.39 |   0.96 | 0.55 | 2,450 |      0.258 |      542 |
+
+- `nested` on q2a had F1 1.00 here (`top_k` 5) but 0.31 in the grid above (`top_k` 10), 1 run each: more images, or
+  run-to-run noise. Not separated.
+- SigLIP keeps **images**, not pairs: an image close to one label is still asked about every label. On q8 it dropped
+  1 of 50 images. Keeping (label, image) pairs would leave at most 250 of the 2,450 calls [estimate, recall not measured].

@@ -29,6 +29,27 @@ bash benchmark/run_all.sh
 | `animals_q1`      | Number of zebra images                  | SemFilter on images                            |
 | `animals_q10`     | Station with the most zebra images      | SemFilter, GroupBy, OrderBy, Limit             |
 
+`join_grid` is not a handout query: it runs text x image joins with many settings (strategy, SigLIP `top_k`, verify) and
+writes `csv/join_grid.csv`. Unlike the queries it uses the project cache, so it records no times. Name the joins to run:
+
+```bash
+uv run --env-file .env python -m benchmark.join_grid mmqa_q2a mmqa_q7
+```
+
+`join_selector` asks an LLM for the settings of each join and looks up their F1 and cost in `csv/join_grid.csv`; it runs no
+join. It writes `csv/join_selector.csv`, one request per join and sample (25 in total):
+
+```bash
+uv run --env-file .env python -m benchmark.join_selector --prompt v2 --joins grid   # v1 = first trial
+```
+
+`join_unseen` runs the same settings on four joins that were not used to write the prompt, into `csv/join_unseen.csv`. Every
+run number has its own cache. Run it before `join_selector --joins unseen`:
+
+```bash
+uv run --env-file .env python -m benchmark.join_unseen --run 1
+```
+
 Results: [../examples/bench/results.md](../examples/bench/results.md).
 
 ## Run records and charts
