@@ -1,4 +1,4 @@
-# AIDM Semantic Queries
+# SemFrame (Semantic DataFrame)
 
 Lab repository for **Part 2: System Implementation** of the AIDM course at
 TU Darmstadt. The goal is to build a **general semantic query processing engine**
