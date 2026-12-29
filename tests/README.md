@@ -6,17 +6,17 @@ How many cases each file has is listed in [../docs/features.md](../docs/features
 ```bash
 uv run python -m pytest                           # all tests
 uv run python -m pytest tests/sem_ops             # one layer
-uv run python -m pytest tests/api/test_sem_q.py  # one file
+uv run python -m pytest tests/api/test_rowracle.py  # one file
 uv run python -m pytest -k limit                  # tests whose name contains "limit"
 ```
 
 ## Layout
 
-The folders follow `src/aidm_semantic_query/`; test a behaviour at the layer that owns it.
+The folders follow `src/rowracle/`; test a behaviour at the layer that owns it.
 
 | Folder | Tests |
 | --- | --- |
-| `api/` | `SemQ`: column names, `batch_size`, errors raised before any request     |
+| `api/` | `Rowracle`: column names, `batch_size`, errors raised before any request |
 | `plan/` | the optimizer; `relational/` and `semantic/` plan nodes |
 | `sem_ops/` | operators on DataFrames: prompts, answer parsing, retries, batching, images |
 | `sem_ops/sem_join/` | one file per join concern: strategy choice, classify, image caption, prefilter |

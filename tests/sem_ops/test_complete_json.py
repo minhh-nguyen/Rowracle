@@ -8,8 +8,8 @@ identical on a rerun (which is what makes the disk cache replay the same answers
 import hashlib
 import json
 
-from aidm_semantic_query.llm.client import Message
-from aidm_semantic_query.sem_ops.common import MAX_RETRIES, complete_json
+from rowracle.llm.client import Message
+from rowracle.sem_ops.common import MAX_RETRIES, complete_json
 from tests.support.fake_clients import ScriptedClient
 
 MESSAGES: list[Message] = [

@@ -1,0 +1,13 @@
+"""Nested-loop join: ask the model about every (left, right) pair."""
+
+import pandas as pd
+
+from rowracle.llm.client import LLMClient
+from rowracle.sem_ops.sem_filter import sem_filter
+
+
+def join_nested(
+    unique_pairs: pd.DataFrame, condition: str, client: LLMClient
+) -> pd.DataFrame:
+    """Return the rows of ``unique_pairs`` that match, asking once per pair."""
+    return sem_filter(unique_pairs, condition, client)

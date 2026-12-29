@@ -1,1 +1,1 @@
-rm -rf src/aidm_semantic_query/utils/openai_cache/*
+rm -rf src/rowracle/utils/openai_cache/*

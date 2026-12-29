@@ -18,10 +18,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from aidm_semantic_query.api.sem_q import SemQ
-from aidm_semantic_query.benchmark import QueryBenchmark, precision_recall
-from aidm_semantic_query.config import PROJECT_ROOT
-from aidm_semantic_query.llm.client import LLMClient
+from rowracle.api.rowracle import Rowracle
+from rowracle.benchmark import QueryBenchmark, precision_recall
+from rowracle.config import PROJECT_ROOT
+from rowracle.llm.client import LLMClient
 
 
 def normalize(name: str) -> str:
@@ -37,8 +37,8 @@ GROUND_TRUTH = PROJECT_ROOT / "SemBench/files/mmqa/query/natural_language/q1.jso
 
 def run_q1(texts_df: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     """Plan: Scan(roles) -> where -> Join(texts) -> SemMap -> Project(director)."""
-    roles: SemQ = SemQ.from_frame(pd.read_csv(BEN_PIAZZA_DATA), client)
-    texts: SemQ = SemQ.from_frame(texts_df, client)
+    roles: Rowracle = Rowracle.from_frame(pd.read_csv(BEN_PIAZZA_DATA), client)
+    texts: Rowracle = Rowracle.from_frame(texts_df, client)
 
     return (
         # Filter before the join, so only Bob Whitewood's movies reach the model.

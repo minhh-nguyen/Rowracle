@@ -5,9 +5,9 @@ from collections.abc import Iterator
 import pandas as pd
 import pytest
 
-from aidm_semantic_query.llm.client import Message
-from aidm_semantic_query.plan.operators import Row, SemFilter, SemJoin
-from aidm_semantic_query.sem_ops.sem_join import sem_join
+from rowracle.llm.client import Message
+from rowracle.plan.operators import Row, SemFilter, SemJoin
+from rowracle.sem_ops.sem_join import sem_join
 from tests.support.fake_clients import FakeClient, column_value
 
 CONDITION: str = "Is {right_id} a multiple of {left_id}?"

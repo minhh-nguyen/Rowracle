@@ -30,15 +30,15 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
 
-from aidm_semantic_query.api.sem_q import SemQ
-from aidm_semantic_query.benchmark import RUNS_DIR, append_run, benchmark_cache
-from aidm_semantic_query.config import PROJECT_ROOT, Config, load_config
-from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.plan.operators import SemMap
-from aidm_semantic_query.sem_ops.sem_join import JoinStrategy, core, image_caption
-from aidm_semantic_query.types import Model
-from aidm_semantic_query.utils.how_to_use_api_proxy import CHAT_COMPLETIONS_MODELS
 from benchmark import ecomm_q3, mmqa_q2a, mmqa_q7, movie_q3
+from rowracle.api.rowracle import Rowracle
+from rowracle.benchmark import RUNS_DIR, append_run, benchmark_cache
+from rowracle.config import PROJECT_ROOT, Config, load_config
+from rowracle.llm.client import LLMClient
+from rowracle.plan.operators import SemMap
+from rowracle.sem_ops.sem_join import JoinStrategy, core, image_caption
+from rowracle.types import Model
+from rowracle.utils.how_to_use_api_proxy import CHAT_COMPLETIONS_MODELS
 
 RESULTS_CSV: Path = RUNS_DIR / "pareto.csv"
 PLOT_DIR: Path = PROJECT_ROOT / "benchmark" / "plot"
@@ -124,14 +124,14 @@ def run_mmqa_q7(setup: Setup, client: LLMClient) -> float:
 
 NO_SIGLIP: Patch = (core, "_load_prefilter", lambda: None)
 NO_VERIFY: Patch = (
-    SemQ,
+    Rowracle,
     "sem_join",
-    partialmethod(SemQ.sem_join, verify=False),
+    partialmethod(Rowracle.sem_join, verify=False),
 )
 NESTED: Patch = (
-    SemQ,
+    Rowracle,
     "sem_join",
-    partialmethod(SemQ.sem_join, strategy=JoinStrategy.NESTED),
+    partialmethod(Rowracle.sem_join, strategy=JoinStrategy.NESTED),
 )
 
 

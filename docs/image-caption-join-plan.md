@@ -102,9 +102,9 @@ def _sem_join_image_caption(
 
 Done when the tests in step 6 pass.
 
-### 5. Expose it (`api/sem_q.py`)
+### 5. Expose it (`api/rowracle.py`)
 
-`SemQ.sem_join(..., strategy: JoinStrategy = JoinStrategy.AUTO)` and pass it to the `SemJoin` node,
+`Rowracle.sem_join(..., strategy: JoinStrategy = JoinStrategy.AUTO)` and pass it to the `SemJoin` node,
 which already has the field.
 
 ### 6. Tests (`tests/sem_ops/sem_join/test_image_caption.py`)

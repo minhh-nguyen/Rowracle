@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from aidm_semantic_query.sem_ops.common import (
+from rowracle.sem_ops.common import (
     IMAGE_MAX_SIDE,
     ImageContent,
     encode_image,

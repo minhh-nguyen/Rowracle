@@ -13,14 +13,14 @@ from typing import Any
 import duckdb
 import pandas as pd
 
-from aidm_semantic_query.benchmark import (
+from rowracle.benchmark import (
     QueryBenchmark,
     connect_with_tables,
     precision_recall,
 )
-from aidm_semantic_query.config import PROJECT_ROOT
-from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.plan.operators import Project, SemFilter, TableScan
+from rowracle.config import PROJECT_ROOT
+from rowracle.llm.client import LLMClient
+from rowracle.plan.operators import Project, SemFilter, TableScan
 
 STYLES_DETAILS_PARQUET: Path = (
     PROJECT_ROOT

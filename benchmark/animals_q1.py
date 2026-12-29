@@ -10,14 +10,14 @@ from typing import NamedTuple, cast
 
 import pandas as pd
 
-from aidm_semantic_query.api.sem_q import SemQ
-from aidm_semantic_query.benchmark import (
+from rowracle.api.rowracle import Rowracle
+from rowracle.benchmark import (
     QueryBenchmark,
     relative_error,
 )
-from aidm_semantic_query.config import PROJECT_ROOT
-from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.sem_ops.common import (
+from rowracle.config import PROJECT_ROOT
+from rowracle.llm.client import LLMClient
+from rowracle.sem_ops.common import (
     IMAGE_COLUMN_PATTERN,
     validate_image_columns,
 )
@@ -40,7 +40,7 @@ def run_q1(images_df: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     )
 
     return (
-        SemQ.from_frame(images_df, client)
+        Rowracle.from_frame(images_df, client)
         .sem_filter(instruction)
         .project("ImagePath")
         .execute()

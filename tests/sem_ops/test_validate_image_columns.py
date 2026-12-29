@@ -6,7 +6,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from aidm_semantic_query.sem_ops.common import validate_image_columns
+from rowracle.sem_ops.common import validate_image_columns
 from tests.support.images import write_png
 
 

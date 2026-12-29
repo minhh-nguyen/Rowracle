@@ -8,8 +8,8 @@ import os
 
 import requests
 
-from aidm_semantic_query.config import get_aidm_user
-from aidm_semantic_query.utils.how_to_use_api_proxy import URL
+from rowracle.config import get_aidm_user
+from rowracle.utils.how_to_use_api_proxy import URL
 
 response: requests.Response = requests.post(
     f"{URL}/budget", json={"user": get_aidm_user()}, timeout=10

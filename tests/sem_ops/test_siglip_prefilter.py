@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from aidm_semantic_query.sem_ops.siglip_prefilter import SiglipPrefilter, on_white
+from rowracle.sem_ops.siglip_prefilter import SiglipPrefilter, on_white
 
 torch: Any = pytest.importorskip("torch")
 transformers: Any = pytest.importorskip("transformers")

@@ -20,7 +20,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.axes import Axes
 
-from aidm_semantic_query.benchmark import RUNS_DIR
+from rowracle.benchmark import RUNS_DIR
 
 TARGET: Path = Path(__file__).parent / "overview.png"
 #: The handout queries per scenario, from top to bottom.

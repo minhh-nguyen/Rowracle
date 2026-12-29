@@ -23,7 +23,6 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.patches import Patch
 
-from aidm_semantic_query.benchmark import RUNS_DIR
 from benchmark.plot.plot_runs import (
     BASELINE_COLOUR,
     GRID,
@@ -36,6 +35,7 @@ from benchmark.plot.plot_runs import (
     rows_where,
     spread,
 )
+from rowracle.benchmark import RUNS_DIR
 
 
 @dataclass(frozen=True)

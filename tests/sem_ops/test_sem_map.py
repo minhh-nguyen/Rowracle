@@ -6,9 +6,9 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from aidm_semantic_query.llm.client import Message
-from aidm_semantic_query.sem_ops.common import MAX_RETRIES
-from aidm_semantic_query.sem_ops.sem_map import sem_map
+from rowracle.llm.client import Message
+from rowracle.sem_ops.common import MAX_RETRIES
+from rowracle.sem_ops.sem_map import sem_map
 from tests.support.fake_clients import DoublingClient, FakeClient, column_value
 from tests.support.images import write_png
 from tests.support.people import PEOPLE

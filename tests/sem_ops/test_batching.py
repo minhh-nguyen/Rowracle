@@ -7,10 +7,10 @@ import pandas as pd
 import pytest
 import requests
 
-from aidm_semantic_query.llm.client import Message
-from aidm_semantic_query.llm.type import ReasoningEffort
-from aidm_semantic_query.sem_ops import sem_classify, sem_filter, sem_map
-from aidm_semantic_query.sem_ops.common import MAX_RETRIES
+from rowracle.llm.client import Message
+from rowracle.llm.type import ReasoningEffort
+from rowracle.sem_ops import sem_classify, sem_filter, sem_map
+from rowracle.sem_ops.common import MAX_RETRIES
 from tests.support.fake_clients import (
     FakeClient,
     ItemClient,

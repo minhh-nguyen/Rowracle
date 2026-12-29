@@ -6,7 +6,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from aidm_semantic_query.sem_ops.common import encode_image
+from rowracle.sem_ops.common import encode_image
 
 
 def write_png(path: Path, width: int = 8, height: int = 8) -> Path:

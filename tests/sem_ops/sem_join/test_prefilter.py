@@ -5,9 +5,9 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from aidm_semantic_query.api.sem_q import SemQ
-from aidm_semantic_query.sem_ops.sem_join import JoinStrategy, sem_join
-from aidm_semantic_query.sem_ops.sem_join import core as join_core
+from rowracle.api.rowracle import Rowracle
+from rowracle.sem_ops.sem_join import JoinStrategy, sem_join
+from rowracle.sem_ops.sem_join import core as join_core
 from tests.support.fake_clients import FakeClient
 from tests.support.logo_join import (
     CONDITION,
@@ -51,9 +51,9 @@ def test_a_dataset_join_is_prefiltered_too(
     use_prefilter(monkeypatch, FakePrefilter({images[1]}))
 
     result: pd.DataFrame = (
-        SemQ.from_frame(airlines("Delta", "Saudia"), client)
+        Rowracle.from_frame(airlines("Delta", "Saudia"), client)
         .sem_join(
-            SemQ.from_frame(pd.DataFrame({"uri": images}), client),
+            Rowracle.from_frame(pd.DataFrame({"uri": images}), client),
             CONDITION,
             verify=False,
             strategy=JoinStrategy.CLASSIFY,

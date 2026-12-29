@@ -1,4 +1,4 @@
-# SemQ (Semantic Query Engine)
+# Rowracle (Row Oracle)
 
 Lab repository for **Part 2: System Implementation** of the AIDM course at
 TU Darmstadt. The goal is to build a **general semantic query processing engine**
@@ -22,9 +22,9 @@ tree, and only the semantic operators call the model.
 
 ```mermaid
 flowchart TB
-    Q["benchmark/*.py<br/>one file per handout query"] --> API["SemQ (api/)<br/>chainable, lazy, checks column names"]
+    Q["benchmark/*.py<br/>one file per handout query"] --> API["Rowracle (api/)<br/>chainable, lazy, checks column names"]
     API --> PLAN["plan/operators/<br/>tree of relational and semantic nodes"]
-    Q -. "some queries skip SemQ" .-> PLAN
+    Q -. "some queries skip Rowracle" .-> PLAN
     PLAN --> REL["relational nodes<br/>scan, join, project, limit,<br/>count, group by, order by"]
     PLAN --> SEM["semantic nodes<br/>SemFilter, SemMap, SemJoin"]
     REL --> DB[("DuckDB<br/>tables registered from pandas")]
@@ -41,7 +41,7 @@ flowchart TB
 
 ```python
 client: LLMClient = LLMClient(load_config())
-reviews: SemQ = SemQ.from_frame(reviews_frame, client)
+reviews: Rowracle = Rowracle.from_frame(reviews_frame, client)
 result: pd.DataFrame = (
     reviews.where("id = 'taken_3'")
     .sem_filter("The review is clearly positive: {reviewText}")
@@ -65,7 +65,7 @@ dropped before they cost a request.
 
 Every node is an iterator of rows (the Volcano model), so nodes compose freely.
 
-| Node                          | `SemQ` method                    | Rows                                 | Requests                  |
+| Node                          | `Rowracle` method                | Rows                                 | Requests                  |
 | ----------------------------- | -------------------------------- | ------------------------------------ | ------------------------- |
 | `TableScan`                   | `from_frame`                     | streams                              | none                      |
 | `Filter`                      | `where(condition)`               | streams                              | none                      |
@@ -171,7 +171,7 @@ so it pays for its requests; set `USE_CACHE=1` to reuse the project cache.
 | ----------------------------- | --------------------------------------------------------------------------- |
 | Handout queries               | All 9 have plans; three run on a small sample                               |
 | Semantic operators            | filter, map, join, and `sem_classify` (no plan node); `sem_score` is a stub |
-| Chainable Python API (`SemQ`) | DataFrame input only, no file loader; used by 5 of the 9 handout queries    |
+| Chainable Python API (`Rowracle`) | DataFrame input only, no file loader; used by 5 of the 9 handout queries    |
 | Weak queries                  | Animals Q10 (wrong station), Movie Q3 (low recall)                          |
 | Optimizer                     | Predicate pushdown only                                                     |
 | Cost/quality policy, SQL      | Not started                                                                 |
@@ -186,7 +186,7 @@ Numbers, evaluation and a comparison with LOTUS, Palimpzest, ThalamusDB and BigQ
 
 ## Requirements and setup
 
-- Python 3.15 (`uv` provisions it from `.python-version`)
+- Python 3.12 or newer (`uv` provisions 3.12 from `.python-version`)
 - [uv](https://docs.astral.sh/uv/)
 - Access to the TU Darmstadt API proxy from eduroam or VPN
 - `AIDM_USER` secret from Moodle
@@ -213,7 +213,7 @@ uv run python -m pytest                               # offline tests
 sh scripts/usage.sh                                   # remaining monthly budget
 ```
 
-`uv run aidm-semantic-query` only prints a greeting, and `python -m aidm_semantic_query` does not work
+`uv run rowracle` only prints a greeting, and `python -m rowracle` does not work
 (no `__main__.py`). The list of queries is in [benchmark/README.md](benchmark/README.md).
 
 ## API proxy and models
@@ -235,9 +235,9 @@ These are the prices in the course reference script. Cache writes are billed at
 1.5x output. Local models (for example SBERT embeddings) are allowed.
 
 Requests are cached by a SHA-256 hash of the request JSON in
-`src/aidm_semantic_query/utils/openai_cache/` (git-ignored), so identical requests are free after the
+`src/rowracle/utils/openai_cache/` (git-ignored), so identical requests are free after the
 first call. Deleting the cache forces new paid requests. The course reference script is
-`src/aidm_semantic_query/utils/how_to_use_api_proxy.py`.
+`src/rowracle/utils/how_to_use_api_proxy.py`.
 
 ## SemBench
 
@@ -328,8 +328,8 @@ is in the submodule; the course query list is on Moodle.
 ## Repository map
 
 ```text
-src/aidm_semantic_query/
-    api/sem_q.py             # SemQ: the user-facing query API
+src/rowracle/
+    api/rowracle.py          # Rowracle: the user-facing query API
     plan/operators/
         base.py              # Row and the Node interface
         relational/          # TableScan, Filter, Join, Project, Limit, Count, GroupBy, OrderBy
@@ -359,7 +359,7 @@ docs/                        # progress, features, edge cases, course PDFs
 SemBench/                    # git submodule; do not edit
 ```
 
-Importable logic belongs in `src/aidm_semantic_query/`; `benchmark/`, `scripts/` and `examples/` are thin
+Importable logic belongs in `src/rowracle/`; `benchmark/`, `scripts/` and `examples/` are thin
 wrappers around it. `requirements.txt` is generated by `uv export`; edit `pyproject.toml` and `uv.lock`
 instead.
 

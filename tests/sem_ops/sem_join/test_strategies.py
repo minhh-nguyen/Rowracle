@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from aidm_semantic_query.sem_ops.sem_join import JoinStrategy, sem_join
+from rowracle.sem_ops.sem_join import JoinStrategy, sem_join
 from tests.support.fake_clients import FakeClient
 from tests.support.logo_join import (
     airlines,

@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from aidm_semantic_query.plan.operators import Limit, SemMap
+from rowracle.plan.operators import Limit, SemMap
 from tests.support.fake_clients import DoublingClient
 from tests.support.people import scan_people
 

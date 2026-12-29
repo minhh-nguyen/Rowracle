@@ -2,7 +2,7 @@
 
 import pytest
 
-from aidm_semantic_query.sem_ops.sem_join import core as join_core
+from rowracle.sem_ops.sem_join import core as join_core
 from tests.support.fake_clients import FakeClient
 
 

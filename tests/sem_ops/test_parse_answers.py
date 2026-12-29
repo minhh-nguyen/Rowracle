@@ -2,7 +2,7 @@
 
 import pytest
 
-from aidm_semantic_query.sem_ops.common import parse_batch_answer, parse_bool_answer
+from rowracle.sem_ops.common import parse_batch_answer, parse_bool_answer
 
 
 @pytest.mark.parametrize(
