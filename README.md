@@ -64,17 +64,17 @@ dropped before they cost a request.
 
 Every node is an iterator of rows (the Volcano model), so nodes compose freely.
 
-| Node                          | `SemFrame` method                | Rows                                 | Requests                           |
-| ----------------------------- | -------------------------------- | ------------------------------------ | ---------------------------------- |
-| `TableScan`                   | `from_frame`                     | streams                              | none                               |
-| `Filter`                      | `where(condition)`               | streams                              | none                               |
-| `SemFilter`                   | `sem_filter(instruction)`        | streams, up to 20 requests in flight | one per `batch_size` rows          |
-| `SemMap`                      | `sem_map(instruction, outputs)`  | streams, up to 20 requests in flight | one per `batch_size` rows          |
-| `SemJoin`                     | `sem_join(other, condition)`     | waits for both inputs                | depends on the strategy            |
-| `Join`                        | `join(other, left_on, right_on)` | relational hash join on one key      | none                               |
-| `Project`                     | `project(*columns)`              | streams                              | none                               |
-| `Limit`                       | `limit(n)`                       | stops pulling after `n` rows         | none                               |
-| `Count`, `GroupBy`, `OrderBy` | `count`, `group_by`, `order_by`  | wait for their input                 | none                               |
+| Node                          | `SemFrame` method                | Rows                                 | Requests                  |
+| ----------------------------- | -------------------------------- | ------------------------------------ | ------------------------- |
+| `TableScan`                   | `from_frame`                     | streams                              | none                      |
+| `Filter`                      | `where(condition)`               | streams                              | none                      |
+| `SemFilter`                   | `sem_filter(instruction)`        | streams, up to 20 requests in flight | one per `batch_size` rows |
+| `SemMap`                      | `sem_map(instruction, outputs)`  | streams, up to 20 requests in flight | one per `batch_size` rows |
+| `SemJoin`                     | `sem_join(other, condition)`     | waits for both inputs                | depends on the strategy   |
+| `Join`                        | `join(other, left_on, right_on)` | relational hash join on one key      | none                      |
+| `Project`                     | `project(*columns)`              | streams                              | none                      |
+| `Limit`                       | `limit(n)`                       | stops pulling after `n` rows         | none                      |
+| `Count`, `GroupBy`, `OrderBy` | `count`, `group_by`, `order_by`  | wait for their input                 | none                      |
 
 Instructions name columns in braces: `{text}` for a text value and `{uri:image}` for an image path.
 `sem_filter` and `sem_map` take `batch_size` (default 1, one request per row). Larger batches save the repeated
@@ -388,3 +388,7 @@ processing engines (LOTUS, Palimpzest, ThalamusDB, and others).
 
 - Few-shot examples in the prompt to improve accuracy.
 - Retrieval (text embeddings) to narrow text joins (image joins already use SigLIP) and to pick examples.
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).
