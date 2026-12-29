@@ -50,6 +50,9 @@ Means of 6 runs per plan, two sessions on 2026-12-28 (about 21:00 and 23:00), em
 | Animals Q1  | `SemFrame`: sem_filter(image) → project               | 200 images            | P 0.75, R 0.73, rel. error 0.06  |   200 |    0.01563 |       64 |
 | Animals Q10 | TableScan → SemFilter → GroupBy → OrderBy → Limit(1)  | 200 images            | **right station** in 1 of 6 runs |   200 |    0.01571 |       68 |
 
+Movie Q3 now runs with `batch_size=10` (the table row is batch 1). Mean of 3 runs: P 0.81, R 0.60,
+rel. error 0.26, 12 calls, $0.0014, 5.7 s; see `examples/bench/results.md`.
+
 Movie Q3 numbers are for the `clearly_positive` wording; `overall_verdict` had rel. error 0.20 in the same
 runs. Latency depends on the load of the proxy: compare seconds only inside one session.
 
