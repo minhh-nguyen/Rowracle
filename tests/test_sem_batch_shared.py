@@ -6,6 +6,7 @@ from collections.abc import Callable
 
 import pandas as pd
 import pytest
+import requests
 
 from aidm_semantic_query.api.sem_frame import SemFrame
 from aidm_semantic_query.llm.client import Message
@@ -94,3 +95,43 @@ def test_sem_frame_map_rejects_batch_size_below_one() -> None:
     frame: SemFrame = SemFrame.from_frame(PEOPLE, FakeClient())
     with pytest.raises(ValueError, match="batch_size"):
         frame.sem_map("Age of {name}?", {"age": "years"}, batch_size=0)
+
+
+class RejectingClient(FakeClient):
+    """Fails every batch request with ``status``; answers single rows."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__('{"length": 9}')
+        self.status: int = status
+
+    def complete(
+        self,
+        messages: list[Message],
+        reasoning_effort: ReasoningEffort | None = None,
+    ) -> str:
+        answer: str = super().complete(messages, reasoning_effort)
+        if "Item 1:" in str(messages[1]["content"]):
+            response: requests.Response = requests.Response()
+            response.status_code = self.status
+            raise requests.HTTPError("batch failed", response=response)
+        return answer
+
+
+def test_a_rejected_batch_is_run_row_by_row() -> None:
+    """The proxy answers 400 when the output limit is reached."""
+    client: RejectingClient = RejectingClient(400)
+    mapped: pd.DataFrame = sem_map(
+        PEOPLE, "Length of {name}?", client, {"length": "letters"}, batch_size=5
+    )
+    assert mapped["length"].tolist() == [9] * 5
+    assert client.stats.calls == 1 + 5  # the same batch is not sent again
+
+
+@pytest.mark.parametrize("status", [401, 429, 500])
+def test_other_http_errors_still_stop_the_query(status: int) -> None:
+    client: RejectingClient = RejectingClient(status)
+    with pytest.raises(requests.HTTPError):
+        sem_map(
+            PEOPLE, "Length of {name}?", client, {"length": "letters"}, batch_size=5
+        )
+    assert client.stats.calls == 1

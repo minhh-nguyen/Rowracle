@@ -77,7 +77,8 @@ Each row: situation → behavior → evidence. Evidence labels:
 | `batch_size` > 1: broken JSON, a missing item number, or an unusable value for one item | The whole batch is asked again, at most 5 retries; then its rows are asked one by one, so no row is lost | [test] `test_parse_batch_answer`, `test_map_batch_with_a_missing_key_falls_back_to_single_rows` |
 | `batch_size` below 1 | Early error; `SemFrame` raises while the plan is built | [test] `test_batch_size_below_one_is_rejected`, `test_sem_frame_map_rejects_batch_size_below_one` |
 | `batch_size` > 1: a column holds `[1, None]` | The nodes keep the values as they are, so prompts and results do not depend on which rows share a batch | [test] `test_values_do_not_depend_on_the_batch_size` |
-| `batch_size` > 1: the proxy rejects the batch with an HTTP error (e.g. output limit) | **The query stops**; the row-by-row fallback only handles unusable answers, not errors | [code] checked with a fake client that raises |
+| `batch_size` > 1: the proxy rejects the batch with HTTP 400 (e.g. output limit) | The batch is not sent again; its rows are asked one by one, with a warning log. A single row that gets HTTP 400 still stops the query | [test] `test_a_rejected_batch_is_run_row_by_row` |
+| `batch_size` > 1: any other HTTP error (401, 429, 500) | The error propagates and the query stops, as without batches | [test] `test_other_http_errors_still_stop_the_query` |
 | Re-running the same query                                                          | Same request sequence, so it hits the cache and reports the same cost                                                             | [test] `test_rerun_sends_the_same_request_sequence`                                                              |
 | Connection drops or times out                                                      | Retried: 3 attempts in total, waiting 1 s and 2 s; then the error propagates and the query stops                                  | [test] `test_connection_failure_is_retried`, `test_error_reaches_the_caller_after_all_attempts`                  |
 | The proxy returns an HTTP error                                                    | Not retried; the error propagates and aborts the whole query (seen once: HTTP 400 "max_tokens or model output limit was reached") | [test] `test_http_error_is_not_retried`; [run] `examples/bench/results.md`                                       |
@@ -178,7 +179,7 @@ Each row: situation → behavior → evidence. Evidence labels:
 7. The relational join is inner and on one key only.
 8. `GroupBy` only computes `COUNT(*)` (row count per group).
 9. The 960 px threshold is fixed, not chosen per query.
-10. An HTTP error for one batch stops the query. All answers of a batch share `max_tokens` (4096), so long `sem_map`
-   outputs make the output limit more likely.
+10. All answers of a batch share `max_tokens` (4096). Long `sem_map` outputs can hit it; the batch is then paid for
+   and its rows are asked again one by one.
 11. The limit of 20 requests is per node: two chained `SemFilter` nodes reached 39 requests at once (offline probe),
    above the 20 the proxy allows.

@@ -11,7 +11,7 @@ See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 
 ## 1. Health check (2026-12-29)
 
-- `uv run python -m pytest`: **257 passed** with the `siglip` extra installed [code]. The flake8 rules that can
+- `uv run python -m pytest`: **261 passed** with the `siglip` extra installed [code]. The flake8 rules that can
   fail CI were run locally; they report only `SemFrame` as undefined in its own annotations when flake8 runs on
   Python 3.13, older than the project's 3.15.
 - All 9 handout benchmarks have run 3 or more times against the real API [run].
@@ -156,8 +156,8 @@ A batch only saves the repeated instruction, so long rows and images gain little
 8. `SemFrame` takes a DataFrame only (no data loader); ecomm q1, q3 and animals q10 do not use it.
 9. The optimizer only pushes filters down (no reordering, no estimates); `GroupBy` has no `SUM`/`AVG`; `sem_score` is an empty stub.
 10. Text-to-text joins always use `nested`: cost grows with rows × rows.
-11. An HTTP error for one batch (for example the output limit) stops the whole query instead of falling back to
-    single rows [code].
+11. All answers of a batch share one output limit (4096 tokens). A batch that hits it falls back to single rows,
+    which costs more than no batching; not yet seen in a real run [code].
 12. The limit of 20 requests is per node: two chained semantic nodes reached 39 at once in an offline probe [code].
 
 ### Cleanup
