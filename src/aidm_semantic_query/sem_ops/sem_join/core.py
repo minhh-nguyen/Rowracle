@@ -12,9 +12,9 @@ import pandas as pd
 
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.sem_ops.common import COLUMN_PATTERN, IMAGE_COLUMN_PATTERN
-from aidm_semantic_query.sem_ops.filter import sem_filter
-from aidm_semantic_query.sem_ops.join import classify, image_caption, nested
 from aidm_semantic_query.sem_ops.prefilter import ImagePrefilter, SiglipPrefilter
+from aidm_semantic_query.sem_ops.sem_filter import sem_filter
+from aidm_semantic_query.sem_ops.sem_join import classify, image_caption, nested
 
 
 class JoinStrategy(Enum):

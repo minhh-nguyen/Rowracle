@@ -10,8 +10,8 @@ import pytest
 
 from aidm_semantic_query.llm.client import Message
 from aidm_semantic_query.llm.type import ReasoningEffort
-from aidm_semantic_query.sem_ops.join import JoinStrategy, sem_join
-from aidm_semantic_query.sem_ops.join import classify as join_classify_module
+from aidm_semantic_query.sem_ops.sem_join import JoinStrategy, sem_join
+from aidm_semantic_query.sem_ops.sem_join import classify as join_classify_module
 from tests.client.fake_client import FakeClient
 from tests.image_fixtures import real_png_bytes
 

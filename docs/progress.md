@@ -1,6 +1,6 @@
 # Project progress
 
-Updated: 2026-12-28 (branch `feature/predicate-pushdown`: `image_caption` join, predicate pushdown).
+Updated: 2026-12-29 (branch `optimize/batching`: batched prompts, shared helpers, renamed `sem_ops` modules).
 Compiled from the code, `git log`, `benchmark/csv/` and `examples/bench/`. Labels:
 
 - **[code]** read in the code or covered by the offline tests.
@@ -9,9 +9,11 @@ Compiled from the code, `git log`, `benchmark/csv/` and `examples/bench/`. Label
 
 See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 
-## 1. Health check (2026-12-28)
+## 1. Health check (2026-12-29)
 
-- `uv run python -m pytest`: **257 passed** with the `siglip` extra installed [code]. flake8 was not run locally.
+- `uv run python -m pytest`: **257 passed** with the `siglip` extra installed [code]. The flake8 rules that can
+  fail CI were run locally; they report only `SemFrame` as undefined in its own annotations when flake8 runs on
+  Python 3.13, older than the project's 3.15.
 - All 9 handout benchmarks have run 3 or more times against the real API [run].
 - CI installs no `siglip` extra, so it skips `test_prefilter.py`. Predicate pushdown is checked offline only.
 - `benchmark/run_all.sh` runs every benchmark, 3 rounds by default.
@@ -20,8 +22,8 @@ See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 
 | Requirement         | State           | Notes                                                                               |
 | ------------------- | --------------- | ----------------------------------------------------------------------------------- |
-| Semantic filter     | Done            | `sem_filter` / `SemFilter`, text and image                                          |
-| Semantic map        | Done            | `sem_map` / `SemMap`, text and image                                                |
+| Semantic filter     | Done            | `sem_filter` / `SemFilter`, text and image; `batch_size`                                          |
+| Semantic map        | Done            | `sem_map` / `SemMap`, text and image; `batch_size`                                                |
 | Semantic join       | Done            | `nested`, `classify`, `image_caption`, `verify`, SigLIP prefilter; no `embedding`   |
 | Projection          | Done            | `Project`                                                                           |
 | Relational filter   | Done            | `Filter` / `SemFrame.where`, pushed below semantic operators by `plan/optimizer.py` |
@@ -93,6 +95,21 @@ Both are on by default. The older step from a `SemFilter` over the cross product
 Limits of this evidence: two queries, 5 gold pairs each (all of q2a's on one image), K = 5 chosen after the
 answers were known.
 
+## 4a. Batched prompts (2026-12-29)
+
+`gpt-6-luna`, 3 runs per size, empty cache, size 10 against size 1 [run] ([results.md](../examples/bench/results.md)).
+
+| Operator           | Query                       | Quality, 1 → 10         | Calls, 1 → 10 | Cost of size 10 | Time (s), 1 → 10 |
+| ------------------ | --------------------------- | ----------------------- | ------------: | --------------: | ---------------: |
+| `sem_filter`, text | Movie Q3 `clearly_positive` | F1 0.68 → 0.68          |      120 → 12 |             45% |       25.2 → 5.7 |
+| `sem_filter`, text | Movie Q3 `overall_verdict`  | F1 0.68 → 0.67          |      120 → 12 |             48% |       25.7 → 8.9 |
+| `sem_map`, text    | E-comm q3, 200 products     | ARI 0.993 → 0.989       |      200 → 20 |             75% |       31.5 → 5.5 |
+| `sem_filter`, image | Animals Q1                 | F1 0.73 → 0.80 (noisy)  |      200 → 20 |            107% |     not reported |
+
+A batch only saves the repeated instruction, so long rows and images gain little. Batch prompting is prior work
+(Cheng et al., EMNLP 2023). Batches use effort `low`, while single rows choose it by prompt length, so the
+`sem_map` numbers mix both effects.
+
 ## 5. Done, in order
 
 1. `LLMClient`, YAML config, logging, the course helper's cache.
@@ -110,6 +127,8 @@ answers were known.
 13. Relational hash join: `Join` / `SemFrame.join`.
 14. `image_caption` join strategy; `sem_map` sends its requests in parallel.
 15. `Filter` node and rule-based predicate pushdown (`plan/optimizer.py`), checked offline only.
+16. Batched prompts: `batch_size` in `sem_filter`, `sem_map` and `sem_classify`, with one shared runner, retry loop
+    and sliding window. Movie Q3 uses size 10; the default is 1.
 
 ## 6. Open issues, by priority
 
@@ -137,17 +156,18 @@ answers were known.
 8. `SemFrame` takes a DataFrame only (no data loader); ecomm q1, q3 and animals q10 do not use it.
 9. The optimizer only pushes filters down (no reordering, no estimates); `GroupBy` has no `SUM`/`AVG`; `sem_score` is an empty stub.
 10. Text-to-text joins always use `nested`: cost grows with rows × rows.
-11. `SemMap` sends one-row calls to `sem_map` from its own window of 20; the two levels of threads are
-    harmless but redundant.
+11. An HTTP error for one batch (for example the output limit) stops the whole query instead of falling back to
+    single rows [code].
+12. The limit of 20 requests is per node: two chained semantic nodes reached 39 at once in an offline probe [code].
 
 ### Cleanup
 
-12. `config.CACHE_DIR` does not point at the cache that is actually used (`utils/openai_cache/`).
-13. `scripts/tune_labels_per_call.py` still uses the old join conditions.
-14. `sanitize.sh` deletes the whole API cache without asking.
-15. Empty placeholders: `sql/`, `api/loader.py`, `functions/`.
-16. `main()` only prints a greeting; `python -m aidm_semantic_query` has no `__main__.py`.
-17. The scripts that drew the SigLIP charts and ran the on/off comparisons are not in the repository.
+13. `config.CACHE_DIR` does not point at the cache that is actually used (`utils/openai_cache/`).
+14. `scripts/tune_labels_per_call.py` still uses the old join conditions.
+15. `sanitize.sh` deletes the whole API cache without asking.
+16. Empty placeholders: `sql/`, `api/loader.py`, `functions/`.
+17. `main()` only prints a greeting; `python -m aidm_semantic_query` has no `__main__.py`.
+18. The scripts that drew the SigLIP charts and ran the on/off comparisons are not in the repository.
 
 ## 7. Suggested next steps
 
@@ -156,5 +176,7 @@ answers were known.
 3. Run Movie Q1 and both E-comm queries on larger data, estimating cost first.
 4. Order several semantic filters by sampled selectivity, then `SUM`/`AVG`.
 5. Test the prefilter on a join where it could fail (a negation, many matches per label).
-6. Measure predicate pushdown on a query with a filter after a join, then draw the cost-accuracy Pareto
+6. Choose `batch_size` from the length of the instruction and of the rows instead of a fixed number; measure
+   `sem_classify` in batches, and `sem_map` with long outputs.
+7. Measure predicate pushdown on a query with a filter after a join, then draw the cost-accuracy Pareto
    plots for the testat.

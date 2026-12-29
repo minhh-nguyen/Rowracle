@@ -4,9 +4,9 @@ import pandas as pd
 
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.sem_ops.common import COLUMN_PATTERN
-from aidm_semantic_query.sem_ops.filter import sem_filter
-from aidm_semantic_query.sem_ops.join import classify
-from aidm_semantic_query.sem_ops.map import sem_map
+from aidm_semantic_query.sem_ops.sem_filter import sem_filter
+from aidm_semantic_query.sem_ops.sem_join import classify
+from aidm_semantic_query.sem_ops.sem_map import sem_map
 
 #: SigLIP images kept per label. Captioning costs one request per image, so it can
 #: afford more than classify; 10 was measured on q2a and q7 only.

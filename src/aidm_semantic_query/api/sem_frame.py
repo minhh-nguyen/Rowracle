@@ -21,7 +21,7 @@ from aidm_semantic_query.plan.operators.relational import Filter
 from aidm_semantic_query.plan.optimizer import optimize, referenced_columns
 from aidm_semantic_query.sem_ops.batch import check_batch_size
 from aidm_semantic_query.sem_ops.common import COLUMN_PATTERN
-from aidm_semantic_query.sem_ops.join import JoinStrategy
+from aidm_semantic_query.sem_ops.sem_join import JoinStrategy
 
 
 @dataclass(frozen=True)
@@ -65,9 +65,7 @@ class SemFrame:
     def sem_filter(self, instruction: str, batch_size: int = 1) -> SemFrame:
         self._check_instruction(instruction)
         check_batch_size(batch_size)
-        filtered: SemFilter = SemFilter(
-            instruction, self.node, self.client, batch_size
-        )
+        filtered: SemFilter = SemFilter(instruction, self.node, self.client, batch_size)
         return SemFrame(filtered, self.client, self.columns)  # filter keeps columns
 
     def sem_map(

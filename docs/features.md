@@ -23,8 +23,8 @@ The interface is Python: the `SemFrame` class (section 2.1); there is no separat
 | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `TableScan(connection, table, columns, where="")` | `SELECT columns FROM "table" [WHERE ...]` on DuckDB, returns one dict per row | `where` filters in SQL, before the LLM is called. The optimizer fills it (section 2.3). The string is concatenated straight into the SQL (see edge-cases). |
 | `Filter(condition, child)` | Keeps the rows that satisfy a SQL condition | No LLM call. Streams, one DuckDB query per row. |
-| `SemFilter(instruction, child, client, batch_size=1)`                                      | Keeps the rows for which the LLM answers True                                               | Parallel (sliding window of 20), see section 3. 1 request per row (plus retries on malformed answers).                                                               |
-| `SemMap(instruction, child, client, output_columns, batch_size=1)`                             | Adds new columns from the LLM's JSON answer                                                 | Parallel (sliding window of 20), see section 3. 1 request per row (plus retries). Returns the enriched row.                                                          |
+| `SemFilter(instruction, child, client, batch_size=1)`                                      | Keeps the rows for which the LLM answers True                                               | Parallel (sliding window of 20), see section 3. 1 request per `batch_size` rows (plus retries on malformed answers).                                                               |
+| `SemMap(instruction, child, client, output_columns, batch_size=1)`                             | Adds new columns from the LLM's JSON answer                                                 | Parallel (sliding window of 20), see section 3. 1 request per `batch_size` rows (plus retries). Returns the enriched row.                                                          |
 | `SemJoin(left_node, right_node, condition, client, strategy=AUTO, verify=True)`   | Yields `{**left, **right}` for every pair that satisfies the condition                      | **Blocking**. Calls `sem_join`, section 4. Column names must differ between the two sides.                                                                           |
 | `Join(left_node, right_node, left_on, right_on)`                                 | Relational equi-join: yields `{**left, **right}` where `left[left_on] == right[right_on]`   | Hash join, no LLM call, section 2.2. Blocks on the right side only; streams the left side.                                                                           |
 | `Project(columns, child)`                                                        | Keeps only the given columns                                                                |                                                                                                                                                                      |
@@ -109,17 +109,18 @@ condition on the key of a `Join` is pushed into one side only.
 
 ## 3. Parallel `SemFilter` and `SemMap` (sliding window)
 
-- At most **20 requests at the same time** (`window = 20`, equal to the proxy limit), using `ThreadPoolExecutor`.
+- At most **20 requests at the same time** per node (`MAX_WORKERS = 20` in `sem_ops/batch.py`, equal to the proxy limit), using `ThreadPoolExecutor`.
 - **Sliding window** = always keep a window of 20 requests in flight; when the request at the head of the queue finishes, return its row and
   load a new row. This differs from a _batch barrier_ (wait for the whole batch, even the slowest request, before moving to the next batch).
 - Results come back in **exactly the input row order**, no matter which request finishes first (tested by `test_kept_rows_keep_input_order`).
 - The DataFrame operators `sem_filter`, `sem_classify` and `sem_join` also send up to 20 requests at
   once, keeping row order. `sem_map` does too.
 - A lock per distinct request stops two threads from paying for the same request.
-- Exactly one call per row on clean answers (`test_one_call_per_row`).
+- With `batch_size=1`, exactly one call per row on clean answers (`test_one_call_per_row`).
 - Measured gains of parallel requests depend on proxy load: about 8x to 10x on 2026-12-25, much less on
   2026-12-27 (`examples/bench/`). On a 40-row Animals sample 10 workers were already saturated.
-- Consequence for `Limit`: the window sends 20 requests ahead before the first row is returned, so a small `LIMIT` can cost ~20–21 calls
+- Consequence for `Limit`: the window sends 20 requests ahead before the first row is returned, so a small `LIMIT` can cost ~20–24 calls,
+  and with batches 20 × `batch_size` rows: `LIMIT 5` over 1000 rows sent 24 rows at size 1 and 200 rows at size 10 (offline probe)
   (see edge-cases and `test_limit_stops_sem_map_early`).
 
 ## 4. Semantic operators (`sem_ops/`)
@@ -160,12 +161,13 @@ Columns are mentioned in curly braces:
 - `SemFrame.sem_filter(instruction, batch_size=...)` passes it to the `SemFilter` node, which groups the child rows into
   batches. The window then holds 20 batches, so a `Limit` above can cost up to 20 × `batch_size` rows.
   Movie Q3 uses `batch_size=10`; the default stays 1.
+- Measured at size 10 (`examples/bench/results.md`): Movie Q3 cost 45-48% of size 1 with the same F1; on the images of
+  Animals Q1 it saved nothing.
 
 ### `sem_map(df, instruction, client, output_columns, batch_size=1)`
 
 - `batch_size` above 1 asks for one JSON object per item. On Ecomm Q3 (200 rows) batch 10 kept the quality and was
   faster, but still cost 75% of batch 1 (`examples/bench/results.md`). The default stays 1.
-
 - `output_columns = {new_column_name: description}`; the model is asked to return **one JSON object** with exactly those keys.
 - Strips a ` ```json ` code fence if present (`strip_code_fence`).
 - **Retry on broken JSON** (`complete_json`): at most `1 + MAX_RETRIES = 6` calls. On each retry it appends the bad answer
@@ -176,7 +178,6 @@ Columns are mentioned in curly braces:
 ### `sem_classify(df, instruction, labels, client, output_column="label", batch_size=1)`
 
 - `batch_size` above 1 asks for one label per item. Tested offline only: no cost or quality measured yet.
-
 - Assigns each row one label from a list of strings, or `None` if no label fits.
 - Asks for `{"label": ...}` through `complete_json`; matching ignores case and outer spaces.
 - Up to 20 requests at once; input order and index are preserved.

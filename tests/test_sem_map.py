@@ -9,7 +9,7 @@ from aidm_semantic_query.llm.client import Message
 from aidm_semantic_query.llm.type import ReasoningEffort
 from aidm_semantic_query.plan.operators import Limit, SemMap, TableScan
 from aidm_semantic_query.sem_ops.common import MAX_RETRIES
-from aidm_semantic_query.sem_ops.map import sem_map
+from aidm_semantic_query.sem_ops.sem_map import sem_map
 from tests.client.double_client import DoublingClient
 from tests.client.fake_client import FakeClient
 
@@ -207,7 +207,9 @@ def test_sem_map_sends_image_content(tmp_path: Path) -> None:
     images: pd.DataFrame = pd.DataFrame({"image": [str(image_path)]})
     client: FakeClient = FakeClient(answer='{"animal": "zebra"}')
 
-    sem_map(images, "Name the animal in {image:image}", client, {"animal": "animal name"})
+    sem_map(
+        images, "Name the animal in {image:image}", client, {"animal": "animal name"}
+    )
 
     content: object = client.requests[0][1]["content"]
     assert isinstance(content, list), "an image needs a list of content parts"

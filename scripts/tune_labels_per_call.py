@@ -23,10 +23,10 @@ import pandas as pd
 
 from aidm_semantic_query.config import PROJECT_ROOT, load_config
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.sem_ops.join import classify as join_classify_module
 from aidm_semantic_query.sem_ops.common import IMAGE_SUFFIXES
-from aidm_semantic_query.sem_ops.filter import sem_filter
-from aidm_semantic_query.sem_ops.join import JoinStrategy, sem_join
+from aidm_semantic_query.sem_ops.sem_filter import sem_filter
+from aidm_semantic_query.sem_ops.sem_join import JoinStrategy, sem_join
+from aidm_semantic_query.sem_ops.sem_join import classify as join_classify_module
 from aidm_semantic_query.utils import how_to_use_api_proxy as proxy
 
 MMQA: Path = PROJECT_ROOT / "SemBench/files/mmqa"

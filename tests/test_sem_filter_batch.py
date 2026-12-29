@@ -12,7 +12,7 @@ from aidm_semantic_query.api.sem_frame import SemFrame
 from aidm_semantic_query.llm.client import Message
 from aidm_semantic_query.llm.type import ReasoningEffort
 from aidm_semantic_query.sem_ops.common import MAX_RETRIES, parse_batch_answer
-from aidm_semantic_query.sem_ops.filter import sem_filter
+from aidm_semantic_query.sem_ops.sem_filter import sem_filter
 from tests.client.fake_client import FakeClient
 from tests.image_fixtures import real_png_bytes
 
@@ -45,9 +45,7 @@ def test_batches_keep_the_right_rows_in_order(batch_size: int, calls: int) -> No
     assert client.stats.calls == calls
 
 
-@pytest.mark.parametrize(
-    "batch_size, effort", [(1, None), (5, ReasoningEffort.LOW)]
-)
+@pytest.mark.parametrize("batch_size, effort", [(1, None), (5, ReasoningEffort.LOW)])
 def test_only_batches_fix_the_reasoning_effort(
     batch_size: int, effort: ReasoningEffort | None
 ) -> None:
@@ -108,7 +106,9 @@ class KeepAllClient(FakeClient):
         reasoning_effort: ReasoningEffort | None = None,
     ) -> str:
         self.requests.append(messages)
-        items: list[str] = re.findall(r"^Item (\d+):", str(messages[1]["content"]), re.M)
+        items: list[str] = re.findall(
+            r"^Item (\d+):", str(messages[1]["content"]), re.M
+        )
         return json.dumps({item: True for item in items})
 
 

@@ -21,8 +21,7 @@ class SemFilter:
     instruction: str
     child: Node
     client: LLMClient
-    #: Rows judged by one request.
-    batch_size: int = 1
+    batch_size: int = 1  #: Rows judged by one request.
 
     def __iter__(self) -> Iterator[Row]:
         def kept_rows(batch: tuple[Row, ...]) -> list[Row]:
