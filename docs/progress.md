@@ -37,26 +37,24 @@ See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 
 ## 3. The 9 handout queries (`docs/SemBench Queries.pdf`)
 
-Means of 6 runs per plan, two sessions on 2026-12-28 (about 21:00 and 23:00), empty cache [run]
+Means of 6 runs per plan, two sessions on 2026-12-29 (about 09:55 and 10:15), empty cache [run]
 ([results.md](../examples/bench/results.md)).
 
 | Query       | Plan                                                  | Data                  | Quality                          | Calls | Cost (USD) | Time (s) |
 | ----------- | ----------------------------------------------------- | --------------------- | -------------------------------- | ----: | ---------: | -------: |
-| Movie Q1    | `SemFrame`: sem_filter → project → limit(5)           | **first 20 reviews**  | P 1.00, R 1.00                   |    20 |    0.00059 |        4 |
-| Movie Q3    | `SemFrame`: where → sem_filter                        | 120 `taken_3` reviews | P 1.00, R 0.54, rel. error 0.46  |   120 |    0.00316 |       21 |
-| E-comm q1   | TableScan → SemFilter → Project                       | **20-row sample**     | F1 1.00                          |    20 |    0.00069 |        4 |
-| E-comm q3   | TableScan → SemMap → Project                          | **20-row sample**     | ARI 1.00                         |    20 |    0.00094 |        3 |
-| MMQA q1     | DuckDB view → SemMap (or `SemFrame.join`, same calls) | full                  | P 1.00, R 1.00                   |     1 |    0.00002 |        1 |
-| MMQA q2a    | `SemFrame`: sem_join(images) → project                | 100 images            | P 1.00, R 0.90                   |   104 |    0.00666 |       38 |
-| MMQA q7     | `SemFrame`: sem_join(images) → project                | 100 rows, 100 images  | P 1.00, R 0.97                   |   111 |    0.01310 |       37 |
-| Animals Q1  | `SemFrame`: sem_filter(image) → project               | 200 images            | P 0.75, R 0.73, rel. error 0.06  |   200 |    0.01563 |       64 |
-| Animals Q10 | TableScan → SemFilter → GroupBy → OrderBy → Limit(1)  | 200 images            | **right station** in 1 of 6 runs |   200 |    0.01571 |       68 |
+| Movie Q1    | `SemFrame`: sem_filter → project → limit(5)           | **first 20 reviews**  | P 1.00, R 1.00                   |    15 |    0.00043 |        9 |
+| Movie Q3    | `SemFrame`: where → sem_filter (batch 10)             | 120 `taken_3` reviews | P 0.78, R 0.60, rel. error 0.24  |    12 |    0.00132 |        6 |
+| E-comm q1   | TableScan → SemFilter → Project                       | **20-row sample**     | F1 1.00                          |    20 |    0.00069 |        5 |
+| E-comm q3   | TableScan → SemMap → Project                          | **20-row sample**     | ARI 1.00                         |    20 |    0.00092 |        5 |
+| MMQA q1     | DuckDB view → SemMap (or `SemFrame.join`, same calls) | full                  | P 1.00, R 1.00                   |     1 |    0.00002 |        3 |
+| MMQA q2a    | `SemFrame`: sem_join(images) → project                | 100 images            | P 1.00, R 0.90                   |    95 |    0.00626 |       44 |
+| MMQA q7     | `SemFrame`: sem_join(images) → project                | 100 rows, 100 images  | P 0.97, R 1.00                   |   118 |    0.01478 |       55 |
+| Animals Q1  | `SemFrame`: sem_filter(image) → project               | 200 images            | P 0.73, R 0.73, rel. error 0.06  |   200 |    0.01578 |       79 |
+| Animals Q10 | TableScan → SemFilter → GroupBy → OrderBy → Limit(1)  | 200 images            | **right station** in 3 of 6 runs |   200 |    0.01575 |       84 |
 
-Movie Q3 now runs with `batch_size=10` (the table row is batch 1). Mean of 3 runs: P 0.81, R 0.60,
-rel. error 0.26, 12 calls, $0.0014, 5.7 s; see `examples/bench/results.md`.
-
-Movie Q3 numbers are for the `clearly_positive` wording; `overall_verdict` had rel. error 0.20 in the same
-runs. Latency depends on the load of the proxy: compare seconds only inside one session.
+Movie Q3 numbers are for the `clearly_positive` wording at `BATCH_SIZE = 10` (3 runs); `overall_verdict` had
+rel. error 0.07 in the same runs. Results by batch size (1, 5, 10) are in `examples/bench/results.md`.
+Latency depends on the load of the proxy: compare seconds only inside one session.
 
 ## 4. Join optimizations
 
