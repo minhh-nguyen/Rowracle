@@ -38,6 +38,9 @@ the whole process. Movie Q3 judged 10 reviews per request in the first session a
 | animals_q1                             | P 0.73, R 0.73, rel. error 0.06  |   200 |    0.01578 |         79 [58 to 104] |
 | animals_q10                            | right station in 3 of 6 runs     |   200 |    0.01575 |         84 [72 to 105] |
 
+- **Animals Q10:** 4 of 12 together with the 6 runs of 2026-12-28 (same plan and model).
+- **E-commerce Q1 sample:** all 7 gold rows plus 13 random others, so 35% of the rows match, against 7 of about
+  44,500 in the full table. F1 1.00 here says little about the full query.
 - **Quality:** no plan is clearly worse than before except Movie Q3 precision in the literal wording (batch
   size, see below). Image join recall and the Animals Q10 score move between sessions with the same code.
 - **Cost:** lower for Movie Q1 (early stop) and Movie Q3 (batching); about the same elsewhere.
@@ -79,16 +82,19 @@ scale factor used here. Ours: the runs above (Movie Q3 at batch 10, 3 runs). Dra
 
 | Query (metric)          | This engine | LOTUS | Palimpzest | ThalamusDB | BigQuery |
 | ----------------------- | ----------: | ----: | ---------: | ---------: | -------: |
-| Movie Q1 (F1)           |        1.00 |  1.00 |       1.00 |       0.95 |     1.00 |
 | Movie Q3 (rel. error)   |        0.24 |  0.57 |       0.57 |       0.36 |     0.57 |
-| E-commerce Q1 (F1)      |        1.00 |  1.00 |       1.00 |       1.00 |     0.59 |
 | MMQA Q1 (F1)            |        1.00 |  1.00 |       1.00 |          - |     1.00 |
 | MMQA Q2a (F1)           |        0.93 |  0.91 |       0.91 |       0.57 |     0.00 |
 | MMQA Q7 (F1)            |        0.98 |  0.83 |       0.50 |       0.67 |     0.00 |
 | Animals Q1 (rel. error) |        0.06 |  0.27 |       0.27 |       0.27 |     0.27 |
 | Animals Q10 (score)     |        0.50 |  1.00 |       0.00 |       0.00 |     0.17 |
 
-Some rows use a sample (`movie_q1` first 20 reviews, E-commerce 20 rows), so they are not the full query.
+- **Different models:** ours is `gpt-6-luna`, theirs `gemini-2.5-flash`. A gap can come from the model as well as
+  from the engine, also in quality, so this table does not show that the engine is better.
+- **Left out:** Movie Q1 (first 20 reviews), E-commerce Q1 (20 rows that include all 7 gold rows) and E-commerce
+  Q3 (20-row sample, and another quality metric). They did not run on the data of the published runs.
+- **MMQA Q2a and Q7** were used to tune the join, and each has 5 gold pairs. Our q7 has no Europe filter.
+- **Animals Q1:** a low count error can hide errors that cancel out (P 0.73, R 0.73).
 
 ## Previous results (2026-12-28, 6 runs per plan)
 
