@@ -37,6 +37,7 @@ class SiglipPrefilter:
         self, labels: list[str], paths: list[str], top_k: int | None = None
     ) -> set[str]:
         import torch
+        from torch.nn.functional import normalize
 
         if top_k is None:
             top_k = self.top_k
@@ -47,28 +48,33 @@ class SiglipPrefilter:
         if not labels or not paths:
             return set()
 
-        batch_scores: list[Any] = []
+        image_vectors: list[Any] = []
         batch_size: int = 16
+
+        # The labels are the same for every image batch, so encode them once.
+        text_inputs: Any = self.processor(
+            text=labels, padding="max_length", truncation=True, return_tensors="pt"
+        )
+        with torch.inference_mode():
+            label_vectors: Any = normalize(
+                self.model.get_text_features(**text_inputs).pooler_output, dim=-1
+            )
 
         for start in range(0, len(paths), batch_size):
             batch: list[str] = paths[start : start + batch_size]
             images: list[Image.Image] = [on_white(Path(path)) for path in batch]
 
-            inputs: Any = self.processor(
-                text=labels,
-                images=images,
-                padding="max_length",
-                truncation=True,
-                return_tensors="pt",
-            )
-
+            image_inputs: Any = self.processor(images=images, return_tensors="pt")
             with torch.inference_mode():
-                outputs: Any = self.model(**inputs)
+                image_vectors.append(
+                    normalize(
+                        self.model.get_image_features(**image_inputs).pooler_output,
+                        dim=-1,
+                    )
+                )
 
-            # Shape: (number of labels, number of images in this batch)
-            batch_scores.append(outputs.logits_per_text)
-
-        scores: Any = torch.cat(batch_scores, dim=1)
+        # Cosine similarity, shape (number of labels, number of images).
+        scores: Any = label_vectors @ torch.cat(image_vectors).T
         k: int = min(top_k, len(paths))
         indices: list[int] = torch.topk(scores, k=k, dim=1).indices.flatten().tolist()
 

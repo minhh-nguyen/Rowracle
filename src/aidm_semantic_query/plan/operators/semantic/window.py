@@ -1,9 +1,10 @@
 """Sliding window shared by the semantic nodes that stream their rows."""
 
+import math
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
-from itertools import batched
+from itertools import batched, islice
 
 import pandas as pd
 
@@ -24,6 +25,7 @@ def stream_batches(
     rows: Iterable[Row],
     batch_size: int,
     run_batch: Callable[[tuple[Row, ...]], list[Row]],
+    row_goal: int | None = None,
 ) -> Iterator[Row]:
     """Run ``run_batch`` on groups of ``batch_size`` rows and yield its rows in order.
 
@@ -31,9 +33,22 @@ def stream_batches(
     slowest request. A LIMIT above stops the scan early, but can overshoot by
     MAX_WORKERS * batch_size rows.
     """
+    batches: Iterator[tuple[Row, ...]] = batched(rows, batch_size)
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+        if row_goal is not None:
+            window: int = max(1, math.ceil(row_goal / batch_size))
+            while window < MAX_WORKERS:
+                current_round: list[Future[list[Row]]] = [
+                    executor.submit(run_batch, batch)
+                    for batch in islice(batches, window)
+                ]
+                if not current_round:
+                    return
+                for future in current_round:
+                    yield from future.result()
+                window *= 2
         pending: deque[Future[list[Row]]] = deque()
-        for batch in batched(rows, batch_size):
+        for batch in batches:
             pending.append(executor.submit(run_batch, batch))
             if len(pending) == MAX_WORKERS:
                 yield from pending.popleft().result()

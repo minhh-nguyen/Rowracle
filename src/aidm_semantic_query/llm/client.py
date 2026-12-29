@@ -34,6 +34,12 @@ _registry_lock: threading.Lock = threading.Lock()
 
 #: Total tries for one request when the connection drops.
 MAX_CONNECTION_ATTEMPTS: int = 3
+#: The proxy allows 20 concurrent requests.
+MAX_CONCURRENT_REQUESTS: int = 20
+#: Shared by every client and thread of the process.
+_request_slots: threading.BoundedSemaphore = threading.BoundedSemaphore(
+    MAX_CONCURRENT_REQUESTS
+)
 
 
 def request_lock(request: dict[str, Any]) -> threading.Lock:
@@ -93,13 +99,15 @@ class LLMClient:
         """Send one request, trying again if the connection fails."""
         for attempt in range(1, MAX_CONNECTION_ATTEMPTS):
             try:
-                return execute_chat_completions_request(request)
+                with _request_slots:
+                    return execute_chat_completions_request(request)
             except (requests.ConnectionError, requests.Timeout) as error:
                 wait_seconds: int = 2 ** (attempt - 1)
                 logger.warning("Request failed, retry in %ds: %s", wait_seconds, error)
                 time.sleep(wait_seconds)
         # Last attempt: no try, so the error reaches the caller.
-        return execute_chat_completions_request(request)
+        with _request_slots:
+            return execute_chat_completions_request(request)
 
     def complete(
         self,
