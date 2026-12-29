@@ -5,6 +5,7 @@ The relational filter runs in DuckDB first, so only taken_3 reviews cost LLM req
 The kept rows (not only their count) are needed to report precision and recall.
 
 The query runs once per wording in ``INSTRUCTIONS``, to compare them.
+Each request judges ``BATCH_SIZE`` reviews.
 
 BigQuery original (SemBench/files/movie/query/bigquery/Q3.sql):
     SELECT COUNT(*) AS positive_review_cnt
@@ -42,6 +43,10 @@ INSTRUCTIONS: dict[str, str] = {
 }
 
 
+#: Reviews judged by one request; 1 sends one request per review.
+BATCH_SIZE: int = 10
+
+
 @dataclass(frozen=True)
 class Q3Metrics:
     predicted: int
@@ -57,7 +62,7 @@ def run_q3(reviews: pd.DataFrame, client: LLMClient, instruction: str) -> pd.Dat
     return (
         SemFrame.from_frame(reviews, client)
         .where("id = 'taken_3'")
-        .sem_filter(instruction)
+        .sem_filter(instruction, batch_size=BATCH_SIZE)
         .execute()
     )
 
@@ -85,7 +90,8 @@ class MovieQ3Benchmark(QueryBenchmark[pd.DataFrame, Q3Metrics]):
 
     def __init__(self, wording: str) -> None:
         self.wording: str = wording
-        self.variant = wording
+        # The batch size is part of the variant, so old runs are not mixed with these.
+        self.variant = f"{wording}+batch{BATCH_SIZE}"
 
     def scores(self, metrics: Q3Metrics) -> dict[str, float]:
         return {

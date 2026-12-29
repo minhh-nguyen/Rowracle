@@ -37,7 +37,7 @@ src/aidm_semantic_query/
   benchmark.py             # QueryBenchmark base class (template method), metrics
   llm/client.py            # LLMClient: the only path to the proxy, tracks cost
   plan/operators/          # Volcano operators: relational/ and semantic/
-  sem_ops/                 # filter.py, map.py, join/, classify.py, score.py (stub), common.py
+  sem_ops/                 # sem_filter.py, sem_map.py, sem_classify.py, sem_join/, batch.py, common.py, siglip_prefilter.py, score.py (stub)
   utils/how_to_use_api_proxy.py  # course reference; do not modify
   plan/optimizer.py        # predicate pushdown
   api/sem_frame.py         # SemFrame, the chainable query API
@@ -59,12 +59,13 @@ Read `docs/progress.md` first: it holds the per-query results, open issues and
 next steps. Keep it, `features.md` and `edge-cases.md` up to date when behaviour
 changes; do not copy their numbers into this file.
 
-In short (2026-12-28):
+In short (2026-12-29):
 
 - Semantic filter, map and join work on text and images; all 9 handout queries
   have plans, some only on a small sample.
 - `SemFrame` is the query API; `where()` and `join()` are the relational filter and join; the optimizer
   only pushes filters down.
+- `sem_filter`, `sem_map` and `sem_classify` take `batch_size` (default 1): several rows per request.
 - Missing: a data loader for `SemFrame`, a cost/quality policy, join reordering and selectivity
   estimates, `SUM`/`AVG` in `GroupBy`, `sem_score`, the `embedding` join strategy.
 - `SemBench/` is a git submodule pinned upstream; if missing, run

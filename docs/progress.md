@@ -1,6 +1,6 @@
 # Project progress
 
-Updated: 2026-12-28 (branch `feature/predicate-pushdown`: `image_caption` join, predicate pushdown).
+Updated: 2026-12-29 (branch `optimize/batching`: batched prompts, shared helpers, renamed `sem_ops` modules).
 Compiled from the code, `git log`, `benchmark/csv/` and `examples/bench/`. Labels:
 
 - **[code]** read in the code or covered by the offline tests.
@@ -9,19 +9,21 @@ Compiled from the code, `git log`, `benchmark/csv/` and `examples/bench/`. Label
 
 See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 
-## 1. Health check (2026-12-28)
+## 1. Health check (2026-12-29)
 
-- `uv run python -m pytest`: **237 passed** with the `siglip` extra installed [code]. flake8 was not run locally.
+- `uv run python -m pytest`: **270 passed** with the `siglip` extra installed [code]. The flake8 rules that can
+  fail CI were run locally; they report only `SemFrame` as undefined in its own annotations when flake8 runs on
+  Python 3.13, older than the project's 3.15.
 - All 9 handout benchmarks have run 3 or more times against the real API [run].
-- CI installs no `siglip` extra, so it skips `test_prefilter.py`. Predicate pushdown is checked offline only.
+- CI installs no `siglip` extra, so it skips `test_siglip_prefilter.py`. Predicate pushdown is checked offline only.
 - `benchmark/run_all.sh` runs every benchmark, 3 rounds by default.
 
 ## 2. Assignment requirements (`part-2-instructions.md`)
 
 | Requirement         | State           | Notes                                                                               |
 | ------------------- | --------------- | ----------------------------------------------------------------------------------- |
-| Semantic filter     | Done            | `sem_filter` / `SemFilter`, text and image                                          |
-| Semantic map        | Done            | `sem_map` / `SemMap`, text and image                                                |
+| Semantic filter     | Done            | `sem_filter` / `SemFilter`, text and image; `batch_size`                                          |
+| Semantic map        | Done            | `sem_map` / `SemMap`, text and image; `batch_size`                                                |
 | Semantic join       | Done            | `nested`, `classify`, `image_caption`, `verify`, SigLIP prefilter; no `embedding`   |
 | Projection          | Done            | `Project`                                                                           |
 | Relational filter   | Done            | `Filter` / `SemFrame.where`, pushed below semantic operators by `plan/optimizer.py` |
@@ -35,23 +37,37 @@ See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 
 ## 3. The 9 handout queries (`docs/SemBench Queries.pdf`)
 
-Means of 6 runs per plan, two sessions on 2026-12-28 (about 21:00 and 23:00), empty cache [run]
+Means of 6 runs per plan, two sessions on 2026-12-29 (about 09:55 and 10:15), empty cache [run]
 ([results.md](../examples/bench/results.md)).
 
 | Query       | Plan                                                  | Data                  | Quality                          | Calls | Cost (USD) | Time (s) |
 | ----------- | ----------------------------------------------------- | --------------------- | -------------------------------- | ----: | ---------: | -------: |
-| Movie Q1    | `SemFrame`: sem_filter → project → limit(5)           | **first 20 reviews**  | P 1.00, R 1.00                   |    20 |    0.00059 |        4 |
-| Movie Q3    | `SemFrame`: where → sem_filter                        | 120 `taken_3` reviews | P 1.00, R 0.54, rel. error 0.46  |   120 |    0.00316 |       21 |
-| E-comm q1   | TableScan → SemFilter → Project                       | **20-row sample**     | F1 1.00                          |    20 |    0.00069 |        4 |
-| E-comm q3   | TableScan → SemMap → Project                          | **20-row sample**     | ARI 1.00                         |    20 |    0.00094 |        3 |
-| MMQA q1     | DuckDB view → SemMap (or `SemFrame.join`, same calls) | full                  | P 1.00, R 1.00                   |     1 |    0.00002 |        1 |
-| MMQA q2a    | `SemFrame`: sem_join(images) → project                | 100 images            | P 1.00, R 0.90                   |   104 |    0.00666 |       38 |
-| MMQA q7     | `SemFrame`: sem_join(images) → project                | 100 rows, 100 images  | P 1.00, R 0.97                   |   111 |    0.01310 |       37 |
-| Animals Q1  | `SemFrame`: sem_filter(image) → project               | 200 images            | P 0.75, R 0.73, rel. error 0.06  |   200 |    0.01563 |       64 |
-| Animals Q10 | TableScan → SemFilter → GroupBy → OrderBy → Limit(1)  | 200 images            | **right station** in 1 of 6 runs |   200 |    0.01571 |       68 |
+| Movie Q1    | `SemFrame`: sem_filter → project → limit(5)           | **first 20 reviews**  | P 1.00, R 1.00                   |    15 |    0.00043 |        9 |
+| Movie Q3    | `SemFrame`: where → sem_filter (batch 10)             | 120 `taken_3` reviews | P 0.78, R 0.60, rel. error 0.24  |    12 |    0.00132 |        6 |
+| E-comm q1   | TableScan → SemFilter → Project                       | **20-row sample**     | F1 1.00                          |    20 |    0.00069 |        5 |
+| E-comm q3   | TableScan → SemMap → Project                          | **20-row sample**     | ARI 1.00                         |    20 |    0.00092 |        5 |
+| MMQA q1     | DuckDB view → SemMap (or `SemFrame.join`, same calls) | full                  | P 1.00, R 1.00                   |     1 |    0.00002 |        3 |
+| MMQA q2a    | `SemFrame`: sem_join(images) → project                | 100 images            | P 1.00, R 0.90                   |    95 |    0.00626 |       44 |
+| MMQA q7     | `SemFrame`: sem_join(images) → project                | 100 rows, 100 images  | P 0.97, R 1.00                   |   118 |    0.01478 |       55 |
+| Animals Q1  | `SemFrame`: sem_filter(image) → project               | 200 images            | P 0.73, R 0.73, rel. error 0.06  |   200 |    0.01578 |       79 |
+| Animals Q10 | TableScan → SemFilter → GroupBy → OrderBy → Limit(1)  | 200 images            | **right station** in 3 of 6 runs |   200 |    0.01575 |       84 |
 
-Movie Q3 numbers are for the `clearly_positive` wording; `overall_verdict` had rel. error 0.20 in the same
-runs. Latency depends on the load of the proxy: compare seconds only inside one session.
+Movie Q3 numbers are for the `clearly_positive` wording at `BATCH_SIZE = 10` (3 runs); `overall_verdict` had
+rel. error 0.07 in the same runs. Results by batch size (1, 5, 10) are in `examples/bench/results.md`.
+Latency depends on the load of the proxy: compare seconds only inside one session.
+
+## Cost-quality Pareto sweep (2026-12-29)
+
+`benchmark/plot/pareto_sweep.py`, 3 runs per setup, plots in `benchmark/plot/pareto_<query>.png` [run].
+Cost is at uncached list price; numbers and limits are in
+[results.md](../examples/bench/results.md#cost-quality-pareto-sweep-2026-12-29).
+
+| Query    | Metric | Pareto front                               | Main point                                      |
+| -------- | ------ | ------------------------------------------ | ----------------------------------------------- |
+| Movie Q3 | F1     | luna b20, luna b5, terra b10, sol b1       | F1 0.70 to 0.76 costs about 24 times more       |
+| E-comm q3| ARI    | luna b10, terra b10                        | 0.995 to 1.000 costs about 10 times more        |
+| MMQA q2a | F1     | SigLIP top_k 5                             | nested join: F1 0.29 at 15 times the cost       |
+| MMQA q7  | F1     | SigLIP top_k 5                             | terra: same F1, 5 times the cost of the default |
 
 ## 4. Join optimizations
 
@@ -90,6 +106,21 @@ Both are on by default. The older step from a `SemFilter` over the cross product
 Limits of this evidence: two queries, 5 gold pairs each (all of q2a's on one image), K = 5 chosen after the
 answers were known.
 
+## 4a. Batched prompts (2026-12-29)
+
+`gpt-6-luna`, 3 runs per size, empty cache, size 10 against size 1 [run] ([results.md](../examples/bench/results.md)).
+
+| Operator           | Query                       | Quality, 1 → 10         | Calls, 1 → 10 | Cost of size 10 | Time (s), 1 → 10 |
+| ------------------ | --------------------------- | ----------------------- | ------------: | --------------: | ---------------: |
+| `sem_filter`, text | Movie Q3 `clearly_positive` | F1 0.68 → 0.68          |      120 → 12 |             45% |       25.2 → 5.7 |
+| `sem_filter`, text | Movie Q3 `overall_verdict`  | F1 0.68 → 0.67          |      120 → 12 |             48% |       25.7 → 8.9 |
+| `sem_map`, text    | E-comm q3, 200 products     | ARI 0.993 → 0.989       |      200 → 20 |             75% |       31.5 → 5.5 |
+| `sem_filter`, image | Animals Q1                 | F1 0.73 → 0.80 (noisy)  |      200 → 20 |            107% |     not reported |
+
+A batch only saves the repeated instruction, so long rows and images gain little. Batch prompting is prior work
+(Cheng et al., EMNLP 2023). Batches use effort `low`, while single rows choose it by prompt length, so the
+`sem_map` numbers mix both effects.
+
 ## 5. Done, in order
 
 1. `LLMClient`, YAML config, logging, the course helper's cache.
@@ -107,6 +138,8 @@ answers were known.
 13. Relational hash join: `Join` / `SemFrame.join`.
 14. `image_caption` join strategy; `sem_map` sends its requests in parallel.
 15. `Filter` node and rule-based predicate pushdown (`plan/optimizer.py`), checked offline only.
+16. Batched prompts: `batch_size` in `sem_filter`, `sem_map` and `sem_classify`, with one shared runner, retry loop
+    and sliding window. Movie Q3 uses size 10; the default is 1.
 
 ## 6. Open issues, by priority
 
@@ -134,17 +167,18 @@ answers were known.
 8. `SemFrame` takes a DataFrame only (no data loader); ecomm q1, q3 and animals q10 do not use it.
 9. The optimizer only pushes filters down (no reordering, no estimates); `GroupBy` has no `SUM`/`AVG`; `sem_score` is an empty stub.
 10. Text-to-text joins always use `nested`: cost grows with rows × rows.
-11. `SemMap` sends one-row calls to `sem_map` from its own window of 20; the two levels of threads are
-    harmless but redundant.
+11. All answers of a batch share one output limit (4096 tokens). A batch that hits it falls back to single rows,
+    which costs more than no batching; not yet seen in a real run [code].
+12. The shared limit of 20 requests has no test in `tests/`, only offline probes.
 
 ### Cleanup
 
-12. `config.CACHE_DIR` does not point at the cache that is actually used (`utils/openai_cache/`).
-13. `scripts/tune_labels_per_call.py` still uses the old join conditions.
-14. `sanitize.sh` deletes the whole API cache without asking.
-15. Empty placeholders: `sql/`, `api/loader.py`, `functions/`.
-16. `main()` only prints a greeting; `python -m aidm_semantic_query` has no `__main__.py`.
-17. The scripts that drew the SigLIP charts and ran the on/off comparisons are not in the repository.
+13. `config.CACHE_DIR` does not point at the cache that is actually used (`utils/openai_cache/`).
+14. `scripts/tune_labels_per_call.py` still uses the old join conditions.
+15. `sanitize.sh` deletes the whole API cache without asking.
+16. Empty placeholders: `sql/`, `api/loader.py`, `functions/`.
+17. `main()` only prints a greeting; `python -m aidm_semantic_query` has no `__main__.py`.
+18. The scripts that drew the SigLIP charts and ran the on/off comparisons are not in the repository.
 
 ## 7. Suggested next steps
 
@@ -153,5 +187,8 @@ answers were known.
 3. Run Movie Q1 and both E-comm queries on larger data, estimating cost first.
 4. Order several semantic filters by sampled selectivity, then `SUM`/`AVG`.
 5. Test the prefilter on a join where it could fail (a negation, many matches per label).
-6. Measure predicate pushdown on a query with a filter after a join, then draw the cost-accuracy Pareto
-   plots for the testat.
+6. Choose `batch_size` from the length of the instruction and of the rows instead of a fixed number; measure
+   `sem_classify` in batches, and `sem_map` with long outputs.
+7. Measure predicate pushdown on a query with a filter after a join.
+8. Pareto plots: draw Movie Q3 by relative error too (its SemBench metric), add latency, and try a
+   luna-to-sol cascade between the cheap and the expensive end.

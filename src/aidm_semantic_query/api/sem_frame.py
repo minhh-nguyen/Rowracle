@@ -19,8 +19,9 @@ from aidm_semantic_query.plan.operators import (
 )
 from aidm_semantic_query.plan.operators.relational import Filter
 from aidm_semantic_query.plan.optimizer import optimize, referenced_columns
+from aidm_semantic_query.sem_ops.batch import check_batch_size
 from aidm_semantic_query.sem_ops.common import COLUMN_PATTERN
-from aidm_semantic_query.sem_ops.join import JoinStrategy
+from aidm_semantic_query.sem_ops.sem_join import JoinStrategy
 
 
 @dataclass(frozen=True)
@@ -61,15 +62,19 @@ class SemFrame:
             raise ValueError(f"instruction names no column: {instruction!r}")
         self._check_columns(*named_columns)
 
-    def sem_filter(self, instruction: str) -> SemFrame:
+    def sem_filter(self, instruction: str, batch_size: int = 1) -> SemFrame:
         self._check_instruction(instruction)
-        filtered: SemFilter = SemFilter(instruction, self.node, self.client)
+        check_batch_size(batch_size)
+        filtered: SemFilter = SemFilter(instruction, self.node, self.client, batch_size)
         return SemFrame(filtered, self.client, self.columns)  # filter keeps columns
 
-    def sem_map(self, instruction: str, output_columns: dict[str, str]) -> SemFrame:
+    def sem_map(
+        self, instruction: str, output_columns: dict[str, str], batch_size: int = 1
+    ) -> SemFrame:
         self._check_instruction(instruction)
+        check_batch_size(batch_size)
         mapped_node: SemMap = SemMap(
-            instruction, self.node, self.client, output_columns
+            instruction, self.node, self.client, output_columns, batch_size
         )
         kept_columns: tuple[str, ...] = tuple(
             column for column in self.columns if column not in output_columns

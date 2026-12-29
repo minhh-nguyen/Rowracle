@@ -1,14 +1,16 @@
 """Semantic filter node."""
 
-from collections import deque
 from collections.abc import Iterator
-from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 
 import pandas as pd
 
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.plan.operators.base import Node, Row
+from aidm_semantic_query.plan.operators.semantic.window import (
+    rows_to_frame,
+    stream_batches,
+)
 from aidm_semantic_query.sem_ops import sem_filter
 
 
@@ -19,26 +21,17 @@ class SemFilter:
     instruction: str
     child: Node
     client: LLMClient
+    batch_size: int = 1  #: Rows judged by one request.
+    # Rows a LIMIT above needs, set by the optimizer; None = no limit.
+    # Only sets how many requests to start with; Limit itself stops the scan.
+    row_goal: int | None = None
 
     def __iter__(self) -> Iterator[Row]:
-        def keeps(row: Row) -> bool:
+        def kept_rows(batch: tuple[Row, ...]) -> list[Row]:
             kept: pd.DataFrame = sem_filter(
-                pd.DataFrame([row]), self.instruction, self.client
+                rows_to_frame(batch), self.instruction, self.client, self.batch_size
             )
-            return not kept.empty
+            # The frame is indexed by position, so this returns the child's own rows.
+            return [batch[position] for position in kept.index]
 
-        # Sliding window: keep up to WINDOW requests in flight and yield results in
-        # input order. A batch barrier would wait for its slowest request.
-        window: int = 20
-        with ThreadPoolExecutor(max_workers=window) as executor:
-            pending: deque[tuple[Row, Future[bool]]] = deque()
-            for row in self.child:
-                pending.append((row, executor.submit(keeps, row)))
-                if len(pending) == window:
-                    head_row, head_verdict = pending.popleft()
-                    if head_verdict.result():
-                        yield head_row
-            while pending:
-                head_row, head_verdict = pending.popleft()
-                if head_verdict.result():
-                    yield head_row
+        return stream_batches(self.child, self.batch_size, kept_rows, self.row_goal)

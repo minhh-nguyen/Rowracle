@@ -41,7 +41,7 @@ SCENARIO_GAP: float = 0.9
 
 #: Runs from this time on were made with the current engine. Raise it when a change
 #: moves the results, so that old and new code are not averaged together.
-CURRENT_SINCE: str = "2026-12-28T21:00"
+CURRENT_SINCE: str = "2026-12-29T09:50"
 
 
 #: Below this share of really-sent requests a run was mostly answered by the cache.

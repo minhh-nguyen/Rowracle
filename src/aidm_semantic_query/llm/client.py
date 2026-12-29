@@ -4,13 +4,18 @@ Basic version: requests run one after another. Caching is done by the course
 helper ``execute_chat_completions_request``, which always caches.
 """
 
+import hashlib
+import json
 import logging
 import threading
+import time
 from dataclasses import dataclass
 from typing import Any
 
+import requests
+
 from aidm_semantic_query.llm.pricing import cost_for_chat_completion
-from aidm_semantic_query.llm.type import Effort
+from aidm_semantic_query.llm.type import ReasoningEffort
 from aidm_semantic_query.types import Config
 from aidm_semantic_query.utils.how_to_use_api_proxy import (
     execute_chat_completions_request,
@@ -20,12 +25,6 @@ logger: logging.Logger = logging.getLogger(__name__)
 #: One chat message, for example {"role": "user", "content": "Say hi"}.
 Message = dict[str, Any]
 
-import hashlib
-import json
-import time
-
-import requests
-
 #: One lock per distinct request, so two threads never run the same request at once.
 _request_locks: dict[str, threading.Lock] = {}
 #: Protects ``_request_locks`` itself while a new lock is being added.
@@ -34,6 +33,12 @@ _registry_lock: threading.Lock = threading.Lock()
 
 #: Total tries for one request when the connection drops.
 MAX_CONNECTION_ATTEMPTS: int = 3
+#: The proxy allows 20 concurrent requests.
+MAX_CONCURRENT_REQUESTS: int = 20
+#: Shared by every client and thread of the process.
+_request_slots: threading.BoundedSemaphore = threading.BoundedSemaphore(
+    MAX_CONCURRENT_REQUESTS
+)
 
 
 def request_lock(request: dict[str, Any]) -> threading.Lock:
@@ -83,31 +88,41 @@ class LLMClient:
             else:
                 total_characters += sum(len(part.get("text", "")) for part in content)
         if total_characters < 100:
-            return Effort.NONE.value
+            return ReasoningEffort.NONE.value
         elif total_characters < 1000:
-            return Effort.LOW.value
+            return ReasoningEffort.LOW.value
         else:
-            return Effort.MEDIUM.value
+            return ReasoningEffort.MEDIUM.value
 
     def _send(self, request: dict[str, Any]) -> dict[str, Any]:
         """Send one request, trying again if the connection fails."""
         for attempt in range(1, MAX_CONNECTION_ATTEMPTS):
             try:
-                return execute_chat_completions_request(request)
+                with _request_slots:
+                    return execute_chat_completions_request(request)
             except (requests.ConnectionError, requests.Timeout) as error:
                 wait_seconds: int = 2 ** (attempt - 1)
                 logger.warning("Request failed, retry in %ds: %s", wait_seconds, error)
                 time.sleep(wait_seconds)
         # Last attempt: no try, so the error reaches the caller.
-        return execute_chat_completions_request(request)
+        with _request_slots:
+            return execute_chat_completions_request(request)
 
-    def complete(self, messages: list[Message]) -> str:
+    def complete(
+        self,
+        messages: list[Message],
+        reasoning_effort: ReasoningEffort | None = None,
+    ) -> str:
         """Send one conversation and return the model's answer text."""
-        reasoning_effort: str = self._reasoning_effort(messages)
+        effort: str = (
+            self._reasoning_effort(messages)
+            if reasoning_effort is None
+            else reasoning_effort.value
+        )
         request: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
-            "reasoning_effort": reasoning_effort,
+            "reasoning_effort": effort,
             "temperature": self.temperature,
             "max_completion_tokens": self.max_completion_tokens,
         }

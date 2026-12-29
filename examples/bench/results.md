@@ -13,13 +13,88 @@ ran one after another, by a one-off script outside the repository. `time` covers
 loading). Cost is computed from the `usage` of the responses. Server-side prompt caching, if any, is not
 controlled.
 
-## Current results (2026-12-28, 6 runs per plan)
+## Current results (2026-12-29, 6 runs per plan)
+
+Two sessions of `bash benchmark/run_all.sh`, about 09:55 and 10:15, 3 rounds each, empty API cache per run,
+`gpt-6-luna`, branch `optimize/batching`. Source: the unlabelled rows of `benchmark/csv/` from 2026-12-29 09:50
+on. Since the previous results the engine stops early under `LIMIT` and caps concurrent requests at 20 for
+the whole process. Movie Q3 judged 10 reviews per request in the first session and 5 in the second, so it has
+3 runs per batch size.
+
+![Precision, recall, F1, cost and time per query](../../benchmark/plot/overview.png)
+
+| Query                                  | Quality                          | Calls | Cost (USD) | Time (s), mean [range] |
+| -------------------------------------- | -------------------------------- | ----: | ---------: | ---------------------: |
+| movie_q1                               | P 1.00, R 1.00                   |    15 |    0.00043 |            9 [5 to 17] |
+| movie_q3 (batch 5)                     | P 0.90, R 0.62, rel. error 0.31  |    24 |    0.00163 |            8 [7 to 10] |
+| movie_q3 (`overall_verdict`, batch 5)  | P 0.60, R 0.71, rel. error 0.19  |    24 |    0.00217 |           10 [8 to 11] |
+| movie_q3 (batch 10)                    | P 0.78, R 0.60, rel. error 0.24  |    12 |    0.00132 |             6 [5 to 8] |
+| movie_q3 (`overall_verdict`, batch 10) | P 0.67, R 0.71, rel. error 0.07  |    12 |    0.00176 |          14 [11 to 19] |
+| ecomm_q1 (20-row sample)               | F1 1.00                          |    20 |    0.00069 |             5 [3 to 9] |
+| ecomm_q3 (20-row sample)               | ARI 1.00                         |    20 |    0.00092 |            5 [3 to 10] |
+| mmqa_q1                                | P 1.00, R 1.00                   |     1 |    0.00002 |            3 [1 to 10] |
+| mmqa_q2a                               | P 1.00, R 0.90 (one run 0.40)    |    95 |    0.00626 |          44 [33 to 58] |
+| mmqa_q7                                | P 0.97, R 1.00 (one run P 0.83)  |   118 |    0.01478 |          55 [35 to 81] |
+| animals_q1                             | P 0.73, R 0.73, rel. error 0.06  |   200 |    0.01578 |         79 [58 to 104] |
+| animals_q10                            | right station in 3 of 6 runs     |   200 |    0.01575 |         84 [72 to 105] |
+
+- **Quality:** no plan is clearly worse than before except Movie Q3 precision in the literal wording (batch
+  size, see below). Image join recall and the Animals Q10 score move between sessions with the same code.
+- **Cost:** lower for Movie Q1 (early stop) and Movie Q3 (batching); about the same elsewhere.
+- **Time:** higher than on 2026-12-28 for many plans, also for `animals_q1`, whose calls and cost did not
+  change. These runs cannot separate a slower proxy from the new concurrency cap.
+- **Movie Q1:** `LIMIT 5` now sends 5 requests and then 10 more, so it saves 5 calls but waits for two rounds.
+- **Animals Q1:** recall is 0.73 in all 6 runs. In the first run all three missed images were labelled
+  `IMPALA, ZEBRA`; why is not known.
+- **Movie Q3 `overall_verdict`:** a low rel. error comes partly from false positives cancelling misses.
+
+### Movie Q3 by batch size
+
+All runs from 2026-12-28 21:00 on. Batch 1 and 10 include 3 runs each that were interleaved in one session.
+Batch 5 is 3 runs started in parallel (label `batch5_parallel`, 6 requests in flight per process) and the 3
+runs of the second session. Time is left out because the parallel runs are not comparable.
+
+| Wording            | Batch | Runs | Precision | Recall |   F1 | Kept (gold 14) | Cost (USD) |
+| ------------------ | ----: | ---: | --------: | -----: | ---: | -------------: | ---------: |
+| `clearly_positive` |     1 |    9 |      0.99 |   0.53 | 0.69 |            7.6 |    0.00313 |
+| `clearly_positive` |     5 |    6 |      0.90 |   0.61 | 0.72 |            9.5 |    0.00162 |
+| `clearly_positive` |    10 |    7 |      0.80 |   0.60 | 0.69 |           10.6 |    0.00136 |
+| `overall_verdict`  |     1 |    9 |      0.62 |   0.71 | 0.66 |           16.3 |    0.00352 |
+| `overall_verdict`  |     5 |    6 |      0.61 |   0.71 | 0.66 |           16.5 |    0.00212 |
+| `overall_verdict`  |    10 |    7 |      0.65 |   0.71 | 0.68 |           15.4 |    0.00168 |
+
+With the literal wording a larger batch keeps more reviews: precision falls, recall rises and F1 stays about
+the same. `overall_verdict` hardly moves. Both used `reasoning_effort = low`, so effort does not explain it.
+The cause is not known. Limits: one movie, 14 positive reviews.
+
+`benchmark/movie_q3.py` uses `BATCH_SIZE = 10`: it is the cheapest of the three and has the lowest count error
+on the literal wording. Batch 5 is the choice when precision matters more (0.90 against 0.80).
+
+### Against the published SemBench results
+
+![Quality, cost and time against LOTUS, Palimpzest, ThalamusDB and BigQuery](../../benchmark/plot/prior_work.png)
+
+Theirs: means of the published repeats with `gemini-2.5-flash` (`SemBench/files/<scenario>/metrics/`), at the
+scale factor used here. Ours: the runs above (Movie Q3 at batch 10, 3 runs). Drawn by `python -m benchmark.plot.compare_prior`.
+
+| Query (metric)          | This engine | LOTUS | Palimpzest | ThalamusDB | BigQuery |
+| ----------------------- | ----------: | ----: | ---------: | ---------: | -------: |
+| Movie Q1 (F1)           |        1.00 |  1.00 |       1.00 |       0.95 |     1.00 |
+| Movie Q3 (rel. error)   |        0.24 |  0.57 |       0.57 |       0.36 |     0.57 |
+| E-commerce Q1 (F1)      |        1.00 |  1.00 |       1.00 |       1.00 |     0.59 |
+| MMQA Q1 (F1)            |        1.00 |  1.00 |       1.00 |          - |     1.00 |
+| MMQA Q2a (F1)           |        0.93 |  0.91 |       0.91 |       0.57 |     0.00 |
+| MMQA Q7 (F1)            |        0.98 |  0.83 |       0.50 |       0.67 |     0.00 |
+| Animals Q1 (rel. error) |        0.06 |  0.27 |       0.27 |       0.27 |     0.27 |
+| Animals Q10 (score)     |        0.50 |  1.00 |       0.00 |       0.00 |     0.17 |
+
+Some rows use a sample (`movie_q1` first 20 reviews, E-commerce 20 rows), so they are not the full query.
+
+## Previous results (2026-12-28, 6 runs per plan)
 
 Two sessions of `bash benchmark/run_all.sh`, at about 21:00 and 23:00, 3 rounds each, empty API cache per run,
 `gpt-6-luna`. The second session ran after predicate pushdown was merged; call counts of these plans did not
 change. Source: the unlabelled rows of `benchmark/csv/` from 2026-12-28 21:00 on.
-
-![Precision, recall, F1, cost and time per query](../../benchmark/plot/overview.png)
 
 | Query                        | Quality                         | Calls | Cost (USD) | Time (s) |
 | ---------------------------- | ------------------------------- | ----: | ---------: | -------: |
@@ -61,38 +136,6 @@ slower (q2a, q7, Movie Q3) with about the same calls, which points to the proxy.
 - **Animals Q1:** rel. error 0.06 looks good, but F1 is 0.74: false positives replace the zebra images that
   are missed.
 - **Animals Q10:** the weakest query. It is an arg-max over counts, so a few false positives change the answer.
-
-### Against the published SemBench results
-
-![Quality, cost and time against LOTUS, Palimpzest, ThalamusDB and BigQuery](../../benchmark/plot/prior_work.png)
-
-Theirs: means of the published repeats with `gemini-2.5-flash` (`SemBench/files/<scenario>/metrics/`), at the
-scale factor used here. Ours: the 6 runs above. Drawn by `python -m benchmark.plot.compare_prior`.
-
-| Query (metric)          | This engine | LOTUS | Palimpzest | ThalamusDB | BigQuery |
-| ----------------------- | ----------: | ----: | ---------: | ---------: | -------: |
-| Movie Q1 (F1)           |        1.00 |  1.00 |       1.00 |       0.95 |     1.00 |
-| Movie Q3 (rel. error)   |        0.46 |  0.57 |       0.57 |       0.36 |     0.57 |
-| E-commerce Q1 (F1)      |        1.00 |  1.00 |       1.00 |       1.00 |     0.59 |
-| MMQA Q1 (F1)            |        1.00 |  1.00 |       1.00 |          - |     1.00 |
-| MMQA Q2a (F1)           |        0.93 |  0.91 |       0.91 |       0.57 |     0.00 |
-| MMQA Q7 (F1)            |        0.98 |  0.83 |       0.50 |       0.67 |     0.00 |
-| Animals Q1 (rel. error) |        0.06 |  0.27 |       0.27 |       0.27 |     0.27 |
-| Animals Q10 (F1)        |        0.17 |  1.00 |       0.00 |       0.00 |     0.17 |
-
-E-commerce Q3 is left out: we report ARI, SemBench reports accuracy.
-
-What can be claimed, and what cannot:
-
-- Quality is at least level with the published systems on Movie Q1, E-commerce Q1 and MMQA Q1, and higher on
-  MMQA Q7 and Animals Q1. On q2a it is about level with LOTUS (0.93 against 0.91, less than our own spread
-  between runs). It is clearly behind LOTUS on Animals Q10, and behind ThalamusDB on Movie Q3.
-- On the image joins our cost per run is far lower (q7: 0.013 USD against 0.08 to 3.6 USD). This mixes the
-  plan with a cheaper model, so it does not isolate the effect of the engine.
-- Movie Q1 and both E-commerce queries run on 20 rows here: their cost and time are **not** comparable.
-- The q7 prompt has no Europe condition (as `q7.sql` and the handout), and `top_k`, the caption prompt and
-  the 500-pair limit were tuned on q2a and q7. The published systems were not tuned that way.
-- A fair comparison needs the same model for every system. That has not been run.
 
 ## Summary of 2026-12-27 (mean of 3 runs)
 
@@ -823,3 +866,198 @@ Seconds from different days are not comparable: the latency of unchanged queries
 - **Not evidence of generalisation.** The caption sentence and the threshold of 500 were chosen after looking
   at the failures of exactly these two queries. No other query was tried. A logo-free image (an animal, a
   damaged product) may be turned into `unknown` by the strict sentence.
+
+## Reason-then-verdict in `sem_filter`: no gain (2026-12-29)
+
+Idea: ask for `{"reason": "<one sentence>", "verdict": true/false}` instead of one word, so that the model
+weighs both sides of a review before it decides. `gpt-6-luna`, 3 runs per configuration, an empty cache for
+each. The draft was not added to the engine.
+
+Kept only if all of these held (fixed before the first run): recall on `clearly_positive` up by at least
+2 of 14 gold reviews with precision at least 0.85, and no lower F1 on Animals Q1.
+
+| Query                        | Mode     | Predicted  | Precision | Recall |   F1 | Rel. error | Calls | Completion tok. | Cost (USD) |
+| ---------------------------- | -------- | ---------- | --------: | -----: | ---: | ---------: | ----: | --------------: | ---------: |
+| Movie Q3, `clearly_positive` | direct   | 8, 7, 7    |      1.00 |   0.52 | 0.69 |       0.48 |   120 |           3,887 |     0.0031 |
+|                              | reasoned | 6, 7, 7    |      1.00 |   0.48 | 0.64 |       0.52 |   120 |           7,888 |     0.0054 |
+| Movie Q3, `overall_verdict`  | direct   | 17, 18, 16 |      0.59 |   0.71 | 0.65 |       0.21 |   120 |           4,905 |     0.0037 |
+|                              | reasoned | 13, 18, 15 |      0.66 |   0.71 | 0.69 |       0.14 |   120 |           8,648 |     0.0059 |
+| Animals Q1 (gold 11)         | direct   | 11, 10, 10 |      0.78 |   0.73 | 0.75 |       0.06 |   200 |           4,515 |     0.0156 |
+|                              | reasoned | 10, 13, 10 |      0.74 |   0.73 | 0.73 |       0.12 |   202 |           9,746 |     0.0190 |
+
+Values other than `Predicted` are means of the 3 runs.
+
+- **Rejected:** recall on `clearly_positive` fell, and F1 on Animals Q1 fell slightly. Cost rose by about
+  60-75% on Q3 and 22% on Animals Q1.
+- The reasons of the rejected gold reviews show that the model reads them correctly and then applies
+  "clearly" strictly, for example "calls it the weakest of the trilogy, so it is not clearly positive".
+  The misses come from the wording, not from a lack of reasoning.
+- `overall_verdict` gained some precision with the same 10 true positives, but the predicted count varied
+  from 13 to 18 between runs, so 3 runs do not show a real improvement.
+- Four of the 14 gold reviews were kept by no configuration in any run (`2241817`, `2241826`, `2748201`,
+  `2527493`). With these two wordings, recall 0.71 was the observed ceiling.
+- Direct calls already send `reasoning_effort` `low` for instructions of this length, which may be why an
+  explicit reason adds little (not tested).
+
+## Batched `sem_filter`: several rows per request (2026-12-29)
+
+One request judges `batch_size` rows and returns a JSON object that maps each item number to true or false.
+`gpt-6-luna`, `reasoning_effort` `low` for every request (by text length, long batches would get `medium`),
+3 runs, an empty cache for each. Run 1 keeps the CSV order, runs 2 and 3 shuffle it. The draft was not added
+to the engine.
+
+A batch size was to be kept if it cost at most half of `batch_size` 1 and lost at most 0.03 F1 on both
+wordings (fixed before the first run). `taken_3` is Movie Q3 (14 positive of 120); `joker_2019` checks a
+mostly positive movie (34 positive of 52). Means of 3 runs:
+
+| Movie        | Wording            | Batch | Precision | Recall |   F1 | Rel. error | Calls | Cost vs. batch 1 |
+| ------------ | ------------------ | ----: | --------: | -----: | ---: | ---------: | ----: | ---------------: |
+| `taken_3`    | `clearly_positive` |     1 |      0.96 |   0.50 | 0.66 |       0.48 |   120 |             100% |
+|              |                    |     5 |      0.93 |   0.64 | 0.76 |       0.31 |    24 |              54% |
+|              |                    |    10 |      0.93 |   0.62 | 0.74 |       0.33 |    12 |              47% |
+|              |                    |    20 |      0.89 |   0.57 | 0.70 |       0.36 |     6 |              38% |
+| `taken_3`    | `overall_verdict`  |     1 |      0.63 |   0.71 | 0.67 |       0.14 |   120 |             100% |
+|              |                    |     5 |      0.62 |   0.71 | 0.66 |       0.17 |    24 |              58% |
+|              |                    |    10 |      0.65 |   0.71 | 0.68 |       0.10 |    12 |              50% |
+|              |                    |    20 |      0.72 |   0.71 | 0.71 |       0.05 |     6 |              44% |
+| `joker_2019` | `clearly_positive` |     1 |      1.00 |   0.66 | 0.79 |       0.34 |    52 |             100% |
+|              |                    |     5 |      1.00 |   0.75 | 0.85 |       0.25 |    11 |              65% |
+|              |                    |    10 |      1.00 |   0.73 | 0.84 |       0.27 |     6 |              49% |
+|              |                    |    20 |      1.00 |   0.72 | 0.83 |       0.28 |     3 |              46% |
+| `joker_2019` | `overall_verdict`  |     1 |      1.00 |   0.89 | 0.94 |       0.11 |    52 |             100% |
+|              |                    |     5 |      1.00 |   0.86 | 0.93 |       0.14 |    11 |              69% |
+|              |                    |    10 |      1.00 |   0.84 | 0.91 |       0.16 |     6 |              55% |
+|              |                    |    20 |      1.00 |   0.81 | 0.90 |       0.19 |     3 |              49% |
+
+- **Cost:** on `taken_3`, batch sizes 10 and 20 met both conditions. On `joker_2019`, size 10 missed the cost
+  bar on `overall_verdict` (55%) and size 20 lost 0.05 F1 there. At size 10, prompt tokens fell by about 55%.
+- **Recall:** batching moves the threshold of the model, but not in one direction: more rows were accepted
+  with `clearly_positive`, fewer with `overall_verdict` on `joker_2019`. The gain of 2 of 14 gold reviews at
+  size 5 on `taken_3` met the bar exactly. This does not show that the model compares the rows with each other.
+- **Latency:** no clear gain. Batch size 1 already sends 20 requests in parallel, and the times varied a lot.
+- No batch returned unusable JSON. Total cost of all 48 runs: about $0.07.
+- **Not tested:** images, joins, other models, and `LIMIT` plans, where batching reduces the saving from
+  stopping early.
+
+## Batched `sem_filter` on images (2026-12-29)
+
+Animals Q1 (200 images, gold 11), `gpt-6-luna`, `reasoning_effort` `low`, 3 runs, an empty cache for each;
+runs 2 and 3 shuffle the images. Every image directly follows its item label.
+
+A batch size was to be kept if it cost at most half of `batch_size` 1 and lost at most 0.03 F1 (fixed before
+the first run).
+
+| Batch | Predicted  | Precision | Recall |   F1 | Rel. error | Calls | Prompt tok. | Cost (USD) |
+| ----: | ---------- | --------: | -----: | ---: | ---------: | ----: | ----------: | ---------: |
+|     1 | 10, 9, 14  |      0.75 |   0.73 | 0.73 |       0.18 |   200 |     133,488 |     0.0159 |
+|     5 | 11, 12, 11 |      0.71 |   0.73 | 0.72 |       0.03 |    40 |     124,968 |     0.0183 |
+|    10 | 9, 9, 9    |      0.89 |   0.73 | 0.80 |       0.18 |    20 |     123,328 |     0.0170 |
+
+- **Quality did not drop:** recall is the same at every size, and size 10 had the highest F1.
+- **No saving:** images are most of the prompt, so batching cuts prompt tokens by only about 8%, and the cost
+  was 7-15% higher (cause not checked). Both sizes fail the cost bar.
+- The engine accepts image columns with `batch_size` above 1, but the default stays 1.
+- One query and one model only.
+
+## Movie Q3 through the engine with `batch_size` 10 (2026-12-29)
+
+`python -m benchmark.movie_q3`, `SemFrame` plan, `gpt-6-luna`, empty cache, **one run per wording**.
+The batch 1 column is the range of earlier runs without verification in `benchmark/csv/movie_q3.csv`
+(2026-12-28), so it was not measured side by side.
+
+| Wording          | Batch | Precision | Recall    | Predicted | Calls | Prompt tok. | Cost (USD)    | Time (s) |
+| ---------------- | ----: | --------: | --------: | --------: | ----: | ----------: | ------------: | -------: |
+| clearly_positive |     1 |      1.00 | 0.50-0.64 |       7-9 |   120 |      11,119 | 0.0030-0.0034 |    10-32 |
+| clearly_positive |    10 |      0.82 |      0.64 |        11 |    12 |       5,465 |        0.0014 |      5.2 |
+| overall_verdict  |     1 | 0.56-0.67 |      0.71 |     15-18 |   120 |      12,199 | 0.0033-0.0038 |    14-33 |
+| overall_verdict  |    10 |      0.63 |      0.71 |        16 |    12 |       5,573 |        0.0014 |      4.9 |
+
+Cost fell to about 45% of batch 1. F1 stays inside the batch 1 range for both wordings; `clearly_positive`
+traded precision for recall. One run cannot separate that from noise, and proxy load changes the times a lot.
+
+## Movie Q3: `batch_size` 1 and 10 interleaved (2026-12-29)
+
+`SemFrame` plan, `gpt-6-luna`, empty cache for every run, 3 runs per cell, the two sizes alternating in one
+session (label `batch_interleaved` in `benchmark/csv/movie_q3.csv`). Gold count 14. Values are means,
+ranges in brackets. These supersede the single run above.
+
+| Wording          | Batch | Precision        | Recall           |   F1 | Rel. error | Calls | Cost (USD) | Time (s)         |
+| ---------------- | ----: | ---------------- | ---------------- | ---: | ---------: | ----: | ---------: | ---------------- |
+| clearly_positive |     1 | 0.96 (0.88-1.00) | 0.52 (0.50-0.57) | 0.68 |       0.45 |   120 |     0.0031 | 25.2 (12.2-49.6) |
+| clearly_positive |    10 | 0.81 (0.80-0.82) | 0.60 (0.57-0.64) | 0.68 |       0.26 |    12 |     0.0014 | 5.7 (5.4-6.2)    |
+| overall_verdict  |     1 | 0.66 (0.59-0.71) | 0.71             | 0.68 |       0.10 |   120 |     0.0035 | 25.7 (17.9-34.1) |
+| overall_verdict  |    10 | 0.64 (0.63-0.67) | 0.71             | 0.67 |       0.12 |    12 |     0.0017 | 8.9 (7.3-10.9)   |
+
+- **Cost:** 45% (`clearly_positive`) and 48% (`overall_verdict`) of batch 1.
+- **Time:** every batch 10 run was faster than every batch 1 run; batch 1 times vary a lot with proxy load.
+- **Quality:** F1 is unchanged within noise. With `clearly_positive` the model accepts about 3 more reviews:
+  recall rises a little, precision falls, and the count error improves because batch 1 undercounts.
+- One query and one model only.
+
+## Batched `sem_map`: Ecomm Q3 (2026-12-29)
+
+Brand extraction on 200 products (40 most frequent brands, 5 rows each, shuffled), `SemMap` node, `gpt-6-luna`,
+empty cache, 3 runs per size, sizes alternating in one session (label `map_batch_interleaved` in
+`benchmark/csv/ecomm_q3.csv`). This sample is larger than the 20 rows of the regular benchmark, which already
+reaches ARI 1.00. Exact = predicted brand equals `brandName`, ignoring case. Means, ranges in brackets.
+
+| Batch |                 ARI | Exact | Calls | Prompt tok. | Completion tok. | Cost (USD) | Time (s)         |
+| ----: | ------------------: | ----: | ----: | ----------: | --------------: | ---------: | ---------------- |
+|     1 | 0.993 (0.988-0.995) | 0.993 |   200 |      56,288 |           7,101 |     0.0090 | 31.5 (23.9-38.9) |
+|    10 | 0.989 (0.987-0.992) | 0.982 |    20 |      44,788 |           2,236 |     0.0067 | 5.5 (4.5-6.0)    |
+
+The bar was the one used for `sem_filter`: at most 50% of the cost and at most 0.03 lower quality.
+
+- **Cost: bar missed.** Batch 10 costs 75% of batch 1. The product descriptions are most of the prompt, so
+  sharing the instruction saves only 20% of the prompt tokens.
+- **Quality: bar met.** ARI fell by 0.004 and exact matches by 0.012. Most batch errors are one pattern in every
+  run: "UCB" instead of "United Colors of Benetton", which batch 1 always spelled out.
+- **Time:** every batch 10 run was faster than every batch 1 run.
+- No batch needed a retry or the row-by-row fallback.
+- **Not a pure batching effect:** batch 1 picks its reasoning effort by prompt length (`medium` for 127 of the 200
+  rows), batches always use `low`. Part of the saved completion tokens and time can come from that.
+- One query, short outputs and text only; long outputs and images are not measured.
+
+## Cost-quality Pareto sweep (2026-12-29)
+
+`benchmark/plot/pareto_sweep.py`, raw runs in `benchmark/csv/pareto.csv`, one empty local cache per run,
+3 runs per setup (4 for q2a `default`). Quality is the mean, with min-max when it varies. **Cost is tokens at
+uncached list price**: the provider caches prompts, so the billed cost of a repeated run is lower and depends
+on what ran before (E-comm q3 `terra` batch 10: $0.066 in run 1, $0.013 to $0.014 in runs 2 and 3, same tokens).
+The `cost_usd` column of the CSV holds the billed value.
+
+| Query     | Setup             |             Quality | Calls | Cost (USD) | Time (s) |
+| --------- | ----------------- | ------------------: | ----: | ---------: | -------: |
+| Movie Q3  | luna b1           | F1 0.65 (0.61-0.67) |   120 |     0.0031 |       15 |
+|           | luna b5           | F1 0.72 (0.70-0.75) |    24 |     0.0016 |        4 |
+|           | luna b10          |             F1 0.67 |    12 |     0.0014 |        4 |
+|           | luna b20          | F1 0.70 (0.70-0.72) |     6 |     0.0013 |        3 |
+|           | terra b1          | F1 0.67 (0.60-0.73) |   120 |     0.0178 |       15 |
+|           | terra b10         |             F1 0.73 |    12 |     0.0093 |        2 |
+|           | sol b1            | F1 0.76 (0.73-0.78) |   120 |     0.0311 |       15 |
+|           | sol b10           | F1 0.71 (0.67-0.73) |    12 |     0.0167 |        2 |
+| E-comm q3 | luna b1           |           ARI 0.994 |   200 |     0.0091 |       39 |
+| (200 rows)| luna b10          |           ARI 0.995 |    20 |     0.0056 |        4 |
+|           | terra b10         |           ARI 1.000 |    20 |     0.0548 |        4 |
+|           | sol b10           |           ARI 1.000 |    20 |     0.1095 |        3 |
+| MMQA q2a  | default (top_k 10)|             F1 1.00 |   108 |     0.0068 |       30 |
+|           | top_k 5           |             F1 1.00 |    32 |     0.0021 |       21 |
+|           | top_k 20          | F1 0.92 (0.75-1.00) |   181 |     0.0114 |       42 |
+|           | no SigLIP         |             F1 1.00 |   299 |     0.0187 |       48 |
+|           | no verify         | F1 0.94 (0.91-1.00) |   105 |     0.0066 |       20 |
+|           | nested, no SigLIP | F1 0.29 (0.24-0.40) |   600 |     0.0315 |       61 |
+|           | terra             |             F1 1.00 |    75 |     0.0294 |       14 |
+| MMQA q7   | default (top_k 10)|             F1 1.00 |   112 |     0.0129 |       23 |
+|           | top_k 5           |             F1 1.00 |    84 |     0.0103 |       23 |
+|           | top_k 20          |             F1 1.00 |   160 |     0.0197 |       32 |
+|           | no SigLIP         |             F1 1.00 |   162 |     0.0197 |       31 |
+|           | no verify         | F1 0.94 (0.83-1.00) |   110 |     0.0143 |       25 |
+|           | terra             |             F1 1.00 |    88 |     0.0695 |       21 |
+
+- **Ablation on q2a:** `image_caption` instead of `nested` raises F1 from 0.29 to 1.00 at 60% of the cost;
+  SigLIP then cuts the cost to about a third (top_k 10) or a ninth (top_k 5). On q7 SigLIP saves 35% and 48%.
+- **Stronger models:** `terra` and `sol` add little quality for 5 to 24 times the cost.
+- **Limits:** 3 runs, and the Movie Q3 ranges overlap. Movie Q3 is plotted by F1 although SemBench scores this
+  count by relative error. Both joins were also used to tune the prompts and `top_k`, so `top_k` 5 is not shown
+  to generalise. q2a has 5 gold pairs. No stronger model was run on the `nested` join. `seconds` of a few runs
+  around 10:46-10:48 are inflated because two sweeps ran at once.
