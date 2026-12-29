@@ -1,5 +1,7 @@
 """GroupBy and OrderBy are purely relational, so they are tested without any model."""
 
+import pytest
+
 from rowracle.plan.operators import GroupBy, Limit, OrderBy, Row
 
 SIGHTINGS: list[Row] = [
@@ -65,3 +67,20 @@ def test_group_order_limit_returns_the_largest_group() -> None:
         ),
     )
     assert list(largest_station) == [{"City": "Paris", "StationID": 7, "row_count": 3}]
+
+
+@pytest.mark.parametrize(
+    ("descending", "expected"), [(False, [1, 2, None]), (True, [2, 1, None])]
+)
+def test_order_by_puts_missing_values_last(
+    descending: bool, expected: list[int | None]
+) -> None:
+    rows: list[Row] = [{"score": 2}, {"score": None}, {"score": 1}]
+    ordered: OrderBy = OrderBy(sort_column="score", child=rows, descending=descending)
+    assert [row["score"] for row in ordered] == expected
+
+
+def test_order_by_keeps_input_order_of_rows_without_a_value() -> None:
+    rows: list[Row] = [{"id": 1, "score": None}, {"id": 2, "score": None}]
+    ordered: OrderBy = OrderBy(sort_column="score", child=rows, descending=True)
+    assert [row["id"] for row in ordered] == [1, 2]

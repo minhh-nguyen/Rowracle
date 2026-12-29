@@ -28,7 +28,7 @@ See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 | Relational filter   | Done            | `Filter` / `Rowracle.where`, pushed below semantic operators by `plan/optimizer.py` |
 | Relational join     | Done            | `Join` / `Rowracle.join`: inner hash join on one key                                |
 | `GROUP BY`          | **Partial**     | `COUNT(*)` only                                                                     |
-| `ORDER BY`          | Done            | One column; fails on `None` values                                                  |
+| `ORDER BY`          | Done            | One column; `None` values come last                                                 |
 | `COUNT`, `LIMIT`    | Done            |                                                                                     |
 | Composable plans    | Done            | Volcano-style nodes                                                                 |
 | Python query API    | **Partial**     | `Rowracle`; DataFrame input only; 5 of the 9 benchmarks use it                      |
