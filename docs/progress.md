@@ -11,7 +11,7 @@ See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 
 ## 1. Health check (2026-12-29)
 
-- `uv run python -m pytest`: **261 passed** with the `siglip` extra installed [code]. The flake8 rules that can
+- `uv run python -m pytest`: **264 passed** with the `siglip` extra installed [code]. The flake8 rules that can
   fail CI were run locally; they report only `SemFrame` as undefined in its own annotations when flake8 runs on
   Python 3.13, older than the project's 3.15.
 - All 9 handout benchmarks have run 3 or more times against the real API [run].
@@ -158,7 +158,7 @@ A batch only saves the repeated instruction, so long rows and images gain little
 10. Text-to-text joins always use `nested`: cost grows with rows × rows.
 11. All answers of a batch share one output limit (4096 tokens). A batch that hits it falls back to single rows,
     which costs more than no batching; not yet seen in a real run [code].
-12. The limit of 20 requests is per node: two chained semantic nodes reached 39 at once in an offline probe [code].
+12. The row goal of a `LIMIT` and the shared limit of 20 requests have no test in `tests/`, only offline probes.
 
 ### Cleanup
 

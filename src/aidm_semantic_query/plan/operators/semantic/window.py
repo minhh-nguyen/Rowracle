@@ -30,8 +30,11 @@ def stream_batches(
     """Run ``run_batch`` on groups of ``batch_size`` rows and yield its rows in order.
 
     Up to MAX_WORKERS batches are in flight. Waiting for all of them would stall on the
-    slowest request. A LIMIT above stops the scan early, but can overshoot by
-    MAX_WORKERS * batch_size rows.
+    slowest request.
+
+    ``row_goal`` is the number of rows a LIMIT above needs. The scan then starts with
+    just enough batches to reach it and doubles them each round. Once the window is
+    full, it can still overshoot by up to MAX_WORKERS * batch_size rows.
     """
     batches: Iterator[tuple[Row, ...]] = batched(rows, batch_size)
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:

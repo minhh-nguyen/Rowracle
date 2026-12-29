@@ -81,8 +81,8 @@ Instructions name columns in braces: `{text}` for a text value and `{uri:image}`
 instruction: size 10 cut the cost of Movie Q3 to about half, saved 25% on E-Commerce Q3 and nothing on images
 ([results.md](examples/bench/results.md)).
 
-Because `SemFilter` and `SemMap` keep up to 20 requests in flight, a `limit` after them may pay for up to
-20 × `batch_size` rows that it then does not use.
+A `limit` tells the `SemFilter` and `SemMap` below it how many rows it needs: they start with just enough requests
+and double them each round. A filter that keeps few rows can still pay for up to 20 × `batch_size` rows too many.
 
 ### Semantic join
 
@@ -336,7 +336,7 @@ src/aidm_semantic_query/
         sem_filter.py        # keep the rows for which a claim holds
         sem_map.py           # add columns the model derives from each row
         sem_join/            # core.py (validate, pick, verify) and one module per strategy
-        prefilter.py         # SigLIP image prefilter (optional extra)
+        siglip_prefilter.py  # SigLIP image prefilter (optional extra)
         sem_classify.py      # one label per row
         score.py             # stub
     llm/                     # LLMClient, pricing, reasoning effort levels

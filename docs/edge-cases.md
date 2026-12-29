@@ -89,8 +89,8 @@ Each row: situation → behavior → evidence. Evidence labels:
 | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `Count` over a child with no rows                                                     | Returns `{count: 0}`                                                                                                                                                  | [test] `test_count_is_zero_when_no_row_passes`                                            |
 | `Count` placed on `SemFilter`                                                         | Must wait for every request to finish; no early stop                                                                                                                  | [code] (blocking node)                                                                    |
-| `Limit` on `SemFilter`                                                                | Stops once `LIMIT n` rows are reached, but the window of 20 requests was already sent, so it can cost ~20-24 calls even for a small `n`; each call holds `batch_size` rows                            | [test] only asserts `calls <= 20`                                                         |
-| `Limit` on `SemMap`                                                                   | Stops early instead of scanning all rows, but the parallel window of 20 sends ~21 requests for `LIMIT 2`; each call holds `batch_size` rows                                                              | [test] `test_limit_stops_sem_map_early`                                                   |
+| `Limit` on `SemFilter`                                                                | Stops once `LIMIT n` rows are reached, starting with just enough requests for `n` rows and doubling them each round; a selective filter can overshoot by up to 20 requests of `batch_size` rows                            | [test] only asserts `calls <= 20`                                                         |
+| `Limit` on `SemMap`                                                                   | Stops early instead of scanning all rows, starting with just enough requests for the limit when run through `SemFrame`; a bare `Limit` node still fills the window of 20                                                              | [test] `test_limit_stops_sem_map_early`                                                   |
 | `Join` (relational): a key is `None` or `NaN`                                         | Matches nothing, as in SQL                                                                                                                                            | [test] `test_null_keys_never_match`                                                       |
 | `Join`: one side is empty                                                             | No rows                                                                                                                                                               | [test] `test_an_empty_side_gives_no_rows`                                                 |
 | `Join` over semantic sub-plans                                                        | Each side is read once, so no request is repeated                                                                                                                     | [test] `test_each_child_is_scanned_once`                                                  |
@@ -172,8 +172,8 @@ Each row: situation → behavior → evidence. Evidence labels:
 1. `sem_filter` treats a badly formatted answer as unclear: it retries, then drops the row with a warning log (it no longer returns False silently).
 2. An unmarked column pointing to a nonexistent image is sent as text.
 3. `validate_image_columns` does not attach a row number to `TypeError`.
-4. The parallel window of 20 requests makes a small `LIMIT` on `SemFilter` or `SemMap` still cost ~20–24 calls, each with
-   `batch_size` rows.
+4. A `LIMIT` over a filter that keeps few rows still overshoots by up to 20 requests of `batch_size` rows, once the
+   window has grown to its full size. The row goal is set by the optimizer, so a plan run without `SemFrame.execute()` has none.
 5. The `embedding` join strategy and `sem_score` are not implemented; text-to-text joins cost one request per pair.
 6. The image prefilter assumes that the condition means "the image shows the label", and that no label matches more than 5 images.
 7. The relational join is inner and on one key only.
@@ -181,5 +181,4 @@ Each row: situation → behavior → evidence. Evidence labels:
 9. The 960 px threshold is fixed, not chosen per query.
 10. All answers of a batch share `max_tokens` (4096). Long `sem_map` outputs can hit it; the batch is then paid for
    and its rows are asked again one by one.
-11. The limit of 20 requests is per node: two chained `SemFilter` nodes reached 39 requests at once (offline probe),
-   above the 20 the proxy allows.
+11. The limit of 20 requests is per process: two benchmarks running at the same time can exceed the proxy limit together.
