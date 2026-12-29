@@ -1,12 +1,14 @@
 """SiglipPrefilter's ranking logic, with a fake model (no download, no API)."""
 
+import math
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from PIL import Image
 
-from aidm_semantic_query.sem_ops.prefilter import SiglipPrefilter, on_white
+from aidm_semantic_query.sem_ops.siglip_prefilter import SiglipPrefilter, on_white
 
 torch: Any = pytest.importorskip("torch")
 transformers: Any = pytest.importorskip("transformers")
@@ -17,21 +19,34 @@ CHANNEL: dict[str, int] = {"red": 0, "green": 1}
 
 class FakeProcessor:
     def __call__(
-        self, text: list[str], images: list[Image.Image], **_: object
+        self,
+        text: list[str] | None = None,
+        images: list[Image.Image] | None = None,
+        **_: object,
     ) -> dict[str, Any]:
-        return {"labels": text, "pixels": [image.getpixel((0, 0)) for image in images]}
+        if text is not None:
+            return {"labels": text}
+        return {"pixels": [image.getpixel((0, 0)) for image in images or []]}
 
 
 class FakeModel:
-    def __call__(self, labels: list[str], pixels: list[tuple[int, ...]]) -> Any:
-        scores: list[list[float]] = [
-            [float(pixel[CHANNEL[label]]) for pixel in pixels] for label in labels
+    def __init__(self) -> None:
+        self.text_calls: int = 0
+
+    def get_text_features(self, labels: list[str]) -> SimpleNamespace:
+        self.text_calls += 1
+        vectors: list[list[float]] = [
+            [float(CHANNEL[label] == axis) for axis in range(3)] for label in labels
         ]
+        return SimpleNamespace(pooler_output=torch.tensor(vectors))
 
-        class Output:
-            logits_per_text: Any = torch.tensor(scores)
-
-        return Output()
+    def get_image_features(self, pixels: list[tuple[int, ...]]) -> SimpleNamespace:
+        # The third value gives every image the same length, so normalizing keeps the order.
+        vectors: list[list[float]] = [
+            [float(red), float(green), math.sqrt(300**2 - red**2 - green**2)]
+            for red, green, _ in pixels
+        ]
+        return SimpleNamespace(pooler_output=torch.tensor(vectors))
 
 
 @pytest.fixture(autouse=True)
@@ -67,6 +82,14 @@ def test_keeps_the_union_of_each_labels_best_images(tmp_path: Path) -> None:
         "20.png",
         "00.png",
     }
+
+
+def test_labels_are_encoded_once_for_all_image_batches(tmp_path: Path) -> None:
+    prefilter: SiglipPrefilter = SiglipPrefilter(top_k=2)
+
+    prefilter.keep(["red", "green"], make_images(tmp_path))  # 40 images, 3 batches
+
+    assert prefilter.model.text_calls == 1
 
 
 def test_top_k_larger_than_the_images_keeps_them_all(tmp_path: Path) -> None:

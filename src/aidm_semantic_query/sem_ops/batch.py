@@ -12,14 +12,14 @@ from typing import Any
 
 import requests
 
-from aidm_semantic_query.llm.client import LLMClient, Message
+from aidm_semantic_query.llm.client import MAX_CONCURRENT_REQUESTS, LLMClient, Message
 from aidm_semantic_query.llm.type import ReasoningEffort
 from aidm_semantic_query.sem_ops.common import complete_with_retry
 
 logger: logging.Logger = logging.getLogger(__name__)
 
 #: The proxy allows 20 concurrent requests.
-MAX_WORKERS: int = 20
+MAX_WORKERS: int = MAX_CONCURRENT_REQUESTS
 #: Added to a batch prompt when the items hold images.
 IMAGE_ITEM_NOTE: str = "The images of an item directly follow its label. "
 
@@ -81,7 +81,7 @@ def run_in_batches[Result](
         logger.warning(
             "No usable batch answer; running its %d rows one by one", len(batch)
         )
-        return [run_row(row) for row in batch]
+        return run_parallel(run_row, batch)
 
     batch_results: list[list[Result]] = run_parallel(
         run_batch, batched(rows, batch_size)

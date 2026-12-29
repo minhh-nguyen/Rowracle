@@ -118,6 +118,19 @@ def push_down(condition: str, node: Node) -> Node:
             return Filter(condition, node)
 
 
+def push_row_goal(num_rows: int, node: Node) -> Node:
+    """Tell the semantic nodes under a LIMIT how many rows it needs."""
+    match node:
+        case SemFilter() | SemMap():
+            return replace(
+                node, row_goal=num_rows, child=push_row_goal(num_rows, node.child)
+            )
+        case Project() | Filter():
+            return replace(node, child=push_row_goal(num_rows, node.child))
+        case _:
+            return node
+
+
 def optimize(node: Node) -> Node:
     """Return an equivalent plan with every Filter pushed down."""
     match node:
@@ -131,15 +144,11 @@ def optimize(node: Node) -> Node:
                 left_node=optimize(node.left_node),
                 right_node=optimize(node.right_node),
             )
-        case (
-            SemFilter()
-            | SemMap()
-            | Project()
-            | Limit()
-            | OrderBy()
-            | Count()
-            | GroupBy()
-        ):
+        case Limit():
+            return replace(
+                node, child=push_row_goal(node.num_rows, optimize(node.child))
+            )
+        case SemFilter() | SemMap() | Project() | OrderBy() | Count() | GroupBy():
             return replace(node, child=optimize(node.child))
         case _:
             raise TypeError(f"unknown node: {type(node).__name__}")

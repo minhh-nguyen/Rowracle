@@ -22,6 +22,9 @@ class SemFilter:
     child: Node
     client: LLMClient
     batch_size: int = 1  #: Rows judged by one request.
+    # Rows the consumer still needs (from LIMIT); None = no limit.
+    # stream_batches stops early once this many rows are produced.
+    row_goal: int | None = None
 
     def __iter__(self) -> Iterator[Row]:
         def kept_rows(batch: tuple[Row, ...]) -> list[Row]:
@@ -31,4 +34,4 @@ class SemFilter:
             # The frame is indexed by position, so this returns the child's own rows.
             return [batch[position] for position in kept.index]
 
-        return stream_batches(self.child, self.batch_size, kept_rows)
+        return stream_batches(self.child, self.batch_size, kept_rows, self.row_goal)

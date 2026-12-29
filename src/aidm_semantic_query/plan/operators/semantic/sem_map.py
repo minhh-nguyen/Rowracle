@@ -24,6 +24,9 @@ class SemMap:
     output_columns: dict[str, str]  # new column name: describe column
     #: Rows answered by one request.
     batch_size: int = 1
+    # Rows the consumer still needs (from LIMIT); None = no limit.
+    # stream_batches stops early once this many rows are produced.
+    row_goal: int | None = None
 
     def __iter__(self) -> Iterator[Row]:
         def map_rows(batch: tuple[Row, ...]) -> list[Row]:
@@ -37,4 +40,4 @@ class SemMap:
             )
             return mapped.to_dict(orient="records")
 
-        return stream_batches(self.child, self.batch_size, map_rows)
+        return stream_batches(self.child, self.batch_size, map_rows, self.row_goal)
