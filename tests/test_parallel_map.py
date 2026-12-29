@@ -7,6 +7,7 @@ from typing import Any
 import pandas as pd
 
 from aidm_semantic_query.llm.client import Message
+from aidm_semantic_query.llm.type import ReasoningEffort
 from aidm_semantic_query.sem_ops.map import sem_map
 from tests.client.fake_client import FakeClient
 
@@ -21,7 +22,11 @@ class PairedClient(FakeClient):
         super().__init__()
         self.barrier: threading.Barrier = threading.Barrier(2, timeout=2)
 
-    def complete(self, messages: list[Message]) -> str:
+    def complete(
+        self,
+        messages: list[Message],
+        reasoning_effort: ReasoningEffort | None = None,
+    ) -> str:
         self.barrier.wait()  # a sequential sem_map times out here
         content: Any = messages[1]["content"]
         found: re.Match[str] | None = re.search(r"«(\d+)»", content)

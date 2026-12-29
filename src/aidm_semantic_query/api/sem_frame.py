@@ -61,9 +61,13 @@ class SemFrame:
             raise ValueError(f"instruction names no column: {instruction!r}")
         self._check_columns(*named_columns)
 
-    def sem_filter(self, instruction: str) -> SemFrame:
+    def sem_filter(self, instruction: str, batch_size: int = 1) -> SemFrame:
         self._check_instruction(instruction)
-        filtered: SemFilter = SemFilter(instruction, self.node, self.client)
+        if batch_size < 1:
+            raise ValueError(f"batch_size must be at least 1, got {batch_size}")
+        filtered: SemFilter = SemFilter(
+            instruction, self.node, self.client, batch_size
+        )
         return SemFrame(filtered, self.client, self.columns)  # filter keeps columns
 
     def sem_map(self, instruction: str, output_columns: dict[str, str]) -> SemFrame:

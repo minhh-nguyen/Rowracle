@@ -823,3 +823,95 @@ Seconds from different days are not comparable: the latency of unchanged queries
 - **Not evidence of generalisation.** The caption sentence and the threshold of 500 were chosen after looking
   at the failures of exactly these two queries. No other query was tried. A logo-free image (an animal, a
   damaged product) may be turned into `unknown` by the strict sentence.
+
+## Reason-then-verdict in `sem_filter`: no gain (2026-12-29)
+
+Idea: ask for `{"reason": "<one sentence>", "verdict": true/false}` instead of one word, so that the model
+weighs both sides of a review before it decides. `gpt-6-luna`, 3 runs per configuration, an empty cache for
+each. The draft was not added to the engine.
+
+Kept only if all of these held (fixed before the first run): recall on `clearly_positive` up by at least
+2 of 14 gold reviews with precision at least 0.85, and no lower F1 on Animals Q1.
+
+| Query                        | Mode     | Predicted  | Precision | Recall |   F1 | Rel. error | Calls | Completion tok. | Cost (USD) |
+| ---------------------------- | -------- | ---------- | --------: | -----: | ---: | ---------: | ----: | --------------: | ---------: |
+| Movie Q3, `clearly_positive` | direct   | 8, 7, 7    |      1.00 |   0.52 | 0.69 |       0.48 |   120 |           3,887 |     0.0031 |
+|                              | reasoned | 6, 7, 7    |      1.00 |   0.48 | 0.64 |       0.52 |   120 |           7,888 |     0.0054 |
+| Movie Q3, `overall_verdict`  | direct   | 17, 18, 16 |      0.59 |   0.71 | 0.65 |       0.21 |   120 |           4,905 |     0.0037 |
+|                              | reasoned | 13, 18, 15 |      0.66 |   0.71 | 0.69 |       0.14 |   120 |           8,648 |     0.0059 |
+| Animals Q1 (gold 11)         | direct   | 11, 10, 10 |      0.78 |   0.73 | 0.75 |       0.06 |   200 |           4,515 |     0.0156 |
+|                              | reasoned | 10, 13, 10 |      0.74 |   0.73 | 0.73 |       0.12 |   202 |           9,746 |     0.0190 |
+
+Values other than `Predicted` are means of the 3 runs.
+
+- **Rejected:** recall on `clearly_positive` fell, and F1 on Animals Q1 fell slightly. Cost rose by about
+  60-75% on Q3 and 22% on Animals Q1.
+- The reasons of the rejected gold reviews show that the model reads them correctly and then applies
+  "clearly" strictly, for example "calls it the weakest of the trilogy, so it is not clearly positive".
+  The misses come from the wording, not from a lack of reasoning.
+- `overall_verdict` gained some precision with the same 10 true positives, but the predicted count varied
+  from 13 to 18 between runs, so 3 runs do not show a real improvement.
+- Four of the 14 gold reviews were kept by no configuration in any run (`2241817`, `2241826`, `2748201`,
+  `2527493`). With these two wordings, recall 0.71 was the observed ceiling.
+- Direct calls already send `reasoning_effort` `low` for instructions of this length, which may be why an
+  explicit reason adds little (not tested).
+
+## Batched `sem_filter`: several rows per request (2026-12-29)
+
+One request judges `batch_size` rows and returns a JSON object that maps each item number to true or false.
+`gpt-6-luna`, `reasoning_effort` `low` for every request (by text length, long batches would get `medium`),
+3 runs, an empty cache for each. Run 1 keeps the CSV order, runs 2 and 3 shuffle it. The draft was not added
+to the engine.
+
+A batch size was to be kept if it cost at most half of `batch_size` 1 and lost at most 0.03 F1 on both
+wordings (fixed before the first run). `taken_3` is Movie Q3 (14 positive of 120); `joker_2019` checks a
+mostly positive movie (34 positive of 52). Means of 3 runs:
+
+| Movie        | Wording            | Batch | Precision | Recall |   F1 | Rel. error | Calls | Cost vs. batch 1 |
+| ------------ | ------------------ | ----: | --------: | -----: | ---: | ---------: | ----: | ---------------: |
+| `taken_3`    | `clearly_positive` |     1 |      0.96 |   0.50 | 0.66 |       0.48 |   120 |             100% |
+|              |                    |     5 |      0.93 |   0.64 | 0.76 |       0.31 |    24 |              54% |
+|              |                    |    10 |      0.93 |   0.62 | 0.74 |       0.33 |    12 |              47% |
+|              |                    |    20 |      0.89 |   0.57 | 0.70 |       0.36 |     6 |              38% |
+| `taken_3`    | `overall_verdict`  |     1 |      0.63 |   0.71 | 0.67 |       0.14 |   120 |             100% |
+|              |                    |     5 |      0.62 |   0.71 | 0.66 |       0.17 |    24 |              58% |
+|              |                    |    10 |      0.65 |   0.71 | 0.68 |       0.10 |    12 |              50% |
+|              |                    |    20 |      0.72 |   0.71 | 0.71 |       0.05 |     6 |              44% |
+| `joker_2019` | `clearly_positive` |     1 |      1.00 |   0.66 | 0.79 |       0.34 |    52 |             100% |
+|              |                    |     5 |      1.00 |   0.75 | 0.85 |       0.25 |    11 |              65% |
+|              |                    |    10 |      1.00 |   0.73 | 0.84 |       0.27 |     6 |              49% |
+|              |                    |    20 |      1.00 |   0.72 | 0.83 |       0.28 |     3 |              46% |
+| `joker_2019` | `overall_verdict`  |     1 |      1.00 |   0.89 | 0.94 |       0.11 |    52 |             100% |
+|              |                    |     5 |      1.00 |   0.86 | 0.93 |       0.14 |    11 |              69% |
+|              |                    |    10 |      1.00 |   0.84 | 0.91 |       0.16 |     6 |              55% |
+|              |                    |    20 |      1.00 |   0.81 | 0.90 |       0.19 |     3 |              49% |
+
+- **Cost:** on `taken_3`, batch sizes 10 and 20 met both conditions. On `joker_2019`, size 10 missed the cost
+  bar on `overall_verdict` (55%) and size 20 lost 0.05 F1 there. At size 10, prompt tokens fell by about 55%.
+- **Recall:** batching moves the threshold of the model, but not in one direction: more rows were accepted
+  with `clearly_positive`, fewer with `overall_verdict` on `joker_2019`. The gain of 2 of 14 gold reviews at
+  size 5 on `taken_3` met the bar exactly. This does not show that the model compares the rows with each other.
+- **Latency:** no clear gain. Batch size 1 already sends 20 requests in parallel, and the times varied a lot.
+- No batch returned unusable JSON. Total cost of all 48 runs: about $0.07.
+- **Not tested:** images, joins, other models, and `LIMIT` plans, where batching reduces the saving from
+  stopping early.
+
+## Batched `sem_filter` on images (2026-12-29)
+
+Animals Q1 (200 images, gold 11), `gpt-6-luna`, `reasoning_effort` `low`, 3 runs, an empty cache for each;
+runs 2 and 3 shuffle the images. Every image directly follows its item label.
+
+A batch size was to be kept if it cost at most half of `batch_size` 1 and lost at most 0.03 F1 (fixed before
+the first run).
+
+| Batch | Predicted  | Precision | Recall |   F1 | Rel. error | Calls | Prompt tok. | Cost (USD) |
+| ----: | ---------- | --------: | -----: | ---: | ---------: | ----: | ----------: | ---------: |
+|     1 | 10, 9, 14  |      0.75 |   0.73 | 0.73 |       0.18 |   200 |     133,488 |     0.0159 |
+|     5 | 11, 12, 11 |      0.71 |   0.73 | 0.72 |       0.03 |    40 |     124,968 |     0.0183 |
+|    10 | 9, 9, 9    |      0.89 |   0.73 | 0.80 |       0.18 |    20 |     123,328 |     0.0170 |
+
+- **Quality did not drop:** recall is the same at every size, and size 10 had the highest F1.
+- **No saving:** images are most of the prompt, so batching cuts prompt tokens by only about 8%, and the cost
+  was 7-15% higher (cause not checked). Both sizes fail the cost bar.
+- The engine accepts image columns with `batch_size` above 1, but the default stays 1.
+- One query and one model only.

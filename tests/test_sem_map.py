@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 from aidm_semantic_query.llm.client import Message
+from aidm_semantic_query.llm.type import ReasoningEffort
 from aidm_semantic_query.plan.operators import Limit, SemMap, TableScan
 from aidm_semantic_query.sem_ops.common import MAX_RETRIES
 from aidm_semantic_query.sem_ops.map import sem_map
@@ -120,7 +121,11 @@ PNG_BYTES: bytes = base64.b64decode(
 class OneBadRowClient(DoublingClient):
     """Doubles the id, but never returns valid JSON for the row with id 2."""
 
-    def complete(self, messages: list[Message]) -> str:
+    def complete(
+        self,
+        messages: list[Message],
+        reasoning_effort: ReasoningEffort | None = None,
+    ) -> str:
         answer: str = super().complete(messages)
         return "Sorry, I cannot" if "[id]: «2»" in messages[1]["content"] else answer
 

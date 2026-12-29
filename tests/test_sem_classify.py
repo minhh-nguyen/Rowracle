@@ -7,8 +7,9 @@ import pandas as pd
 import pytest
 
 from aidm_semantic_query.llm.client import Message
-from aidm_semantic_query.sem_ops.common import MAX_RETRIES
+from aidm_semantic_query.llm.type import ReasoningEffort
 from aidm_semantic_query.sem_ops.classify import match_label, sem_classify
+from aidm_semantic_query.sem_ops.common import MAX_RETRIES
 from tests.client.fake_client import FakeClient
 from tests.image_fixtures import real_png_bytes
 
@@ -23,7 +24,11 @@ class ScriptedClient(FakeClient):
         super().__init__()
         self.scripted_answers: list[str] = list(scripted_answers)
 
-    def complete(self, messages: list[Message]) -> str:
+    def complete(
+        self,
+        messages: list[Message],
+        reasoning_effort: ReasoningEffort | None = None,
+    ) -> str:
         super().complete(messages)  # still records the request and counts the call
         return self.scripted_answers.pop(0)
 
@@ -38,7 +43,11 @@ class AnswerByRowClient(FakeClient):
         super().__init__()
         self.answer_by_row_value: dict[str, str] = answer_by_row_value
 
-    def complete(self, messages: list[Message]) -> str:
+    def complete(
+        self,
+        messages: list[Message],
+        reasoning_effort: ReasoningEffort | None = None,
+    ) -> str:
         super().complete(messages)  # still records the request and counts the call
         user_text: str = messages[1]["content"]
         return next(
@@ -131,7 +140,9 @@ def test_answer_with_a_non_string_label_gives_none(answer: str) -> None:
 
 def test_label_containing_quotes_and_braces_round_trips() -> None:
     labels: list[str] = ['The "Fair" {Grounds}']
-    assert classify_one_row('{"label": "The \\"Fair\\" {Grounds}"}', labels) == labels[0]
+    assert (
+        classify_one_row('{"label": "The \\"Fair\\" {Grounds}"}', labels) == labels[0]
+    )
 
 
 def test_unusable_answer_is_retried_until_it_is_usable() -> None:

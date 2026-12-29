@@ -4,6 +4,7 @@ from collections import deque
 from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
+from itertools import batched
 
 import pandas as pd
 
@@ -19,26 +20,29 @@ class SemFilter:
     instruction: str
     child: Node
     client: LLMClient
+    #: Rows judged by one request.
+    batch_size: int = 1
 
     def __iter__(self) -> Iterator[Row]:
-        def keeps(row: Row) -> bool:
+        def kept_rows(batch: tuple[Row, ...]) -> list[Row]:
             kept: pd.DataFrame = sem_filter(
-                pd.DataFrame([row]), self.instruction, self.client
+                pd.DataFrame(list(batch)),
+                self.instruction,
+                self.client,
+                self.batch_size,
             )
-            return not kept.empty
+            # The frame is indexed by position, so this yields the child's own rows.
+            return [batch[position] for position in kept.index]
 
         # Sliding window: keep up to WINDOW requests in flight and yield results in
-        # input order. A batch barrier would wait for its slowest request.
+        # input order. Waiting for all of them would stall on the slowest request.
+        # A LIMIT above can therefore overshoot by WINDOW * batch_size rows.
         window: int = 20
         with ThreadPoolExecutor(max_workers=window) as executor:
-            pending: deque[tuple[Row, Future[bool]]] = deque()
-            for row in self.child:
-                pending.append((row, executor.submit(keeps, row)))
+            pending: deque[Future[list[Row]]] = deque()
+            for batch in batched(self.child, self.batch_size):
+                pending.append(executor.submit(kept_rows, batch))
                 if len(pending) == window:
-                    head_row, head_verdict = pending.popleft()
-                    if head_verdict.result():
-                        yield head_row
+                    yield from pending.popleft().result()
             while pending:
-                head_row, head_verdict = pending.popleft()
-                if head_verdict.result():
-                    yield head_row
+                yield from pending.popleft().result()

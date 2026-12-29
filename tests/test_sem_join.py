@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 from aidm_semantic_query.llm.client import Message
+from aidm_semantic_query.llm.type import ReasoningEffort
 from aidm_semantic_query.plan.operators import Row, SemFilter, SemJoin
 from aidm_semantic_query.sem_ops.join import sem_join
 from tests.client.fake_client import FakeClient
@@ -18,7 +19,11 @@ CONDITION: str = "Is {right_id} a multiple of {left_id}?"
 class MultipleClient(FakeClient):
     """Answers True when right_id is a multiple of left_id, read from the prompt."""
 
-    def complete(self, messages: list[Message]) -> str:
+    def complete(
+        self,
+        messages: list[Message],
+        reasoning_effort: ReasoningEffort | None = None,
+    ) -> str:
         content: Any = messages[1]["content"]
         text: str = content if isinstance(content, str) else content[0]["text"]
         left_id: int = int(re.search(r"\[left_id\]: «(\d+)»", text)[1])  # type: ignore[index]

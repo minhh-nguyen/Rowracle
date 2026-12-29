@@ -140,12 +140,17 @@ Columns are mentioned in curly braces:
 - In the "claim" sentence sent to the model, `{column}` is replaced by the column name, while `{column:image}` is **removed entirely** (replaced by an empty string),
   so that a column name such as `ImagePath` does not leak into the prompt.
 
-### `sem_filter(df, instruction, client)`
+### `sem_filter(df, instruction, client, batch_size=1)`
 
 - For each row: sends the system prompt "Answer with exactly one word: True or False" together with the context and the claim.
 - `parse_bool_answer`: takes the answer, `strip().lower()`, drops a trailing period. Returns True for `true`, False for `false`, and None for anything else.
 - `complete_bool`: a None answer is sent back with the reminder "Answer with exactly one word: True or False." and retried, at most `1 + MAX_RETRIES` = 6 calls. After that the row is dropped and a warning is logged.
 - Returns the rows whose result is True.
+- With `batch_size` above 1, one request judges several rows and answers with a JSON object of item number to
+  true/false (reasoning effort fixed to `low`). An unusable answer is retried, then the rows of that batch are judged one by one.
+- `SemFrame.sem_filter(instruction, batch_size=...)` passes it to the `SemFilter` node, which groups the child rows into
+  batches. The window then holds 20 batches, so a `Limit` above can cost up to 20 × `batch_size` rows.
+  Movie Q3 uses `batch_size=10`; the default stays 1.
 
 ### `sem_map(df, instruction, client, output_columns)`
 
