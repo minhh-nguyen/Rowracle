@@ -28,6 +28,7 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 import pandas as pd
+from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
 
 from aidm_semantic_query.api.sem_frame import SemFrame
 from aidm_semantic_query.benchmark import RUNS_DIR, append_run, benchmark_cache
@@ -302,10 +303,21 @@ def plot(query_name: str, runs: pd.DataFrame) -> Path:
         fmt="o",
         color="gray",
         capsize=3,
+        label="dominated",
     )
+    # Above the gray markers, so a front of a single point stays visible.
     axes.step(
-        front["cost_usd"], front["quality"], where="post", color="tab:blue", marker="o"
+        front["cost_usd"],
+        front["quality"],
+        where="post",
+        color="tab:blue",
+        marker="o",
+        markersize=9,
+        zorder=3,
+        label="Pareto front",
     )
+    costs: list[float] = points["cost_usd"].tolist()
+    leftmost: float = min(costs)
     # Setups that landed on (almost) the same point share one label.
     labels: dict[tuple[float, float], list[str]] = {}
     for label, cost, quality in zip(
@@ -314,17 +326,41 @@ def plot(query_name: str, runs: pd.DataFrame) -> Path:
         spot: tuple[float, float] = (float(f"{cost:.2g}"), round(float(quality), 3))
         labels.setdefault(spot, []).append(str(label))
     for spot, names in labels.items():
+        # Left of the cheapest point: on its right the front line would cross it.
+        is_leftmost: bool = spot[0] <= float(f"{leftmost:.2g}")
         axes.annotate(
             ", ".join(names),
             spot,
             textcoords="offset points",
-            xytext=(5, 4),
+            xytext=(-6, 5) if is_leftmost else (6, 5),
+            ha="right" if is_leftmost else "left",
             fontsize=8,
         )
     axes.set_xscale("log")
+    # Ticks at 1, 2 and 5 only: the default log labels run into each other.
+    axes.xaxis.set_major_locator(LogLocator(subs=(1.0, 2.0, 5.0)))
+    axes.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:g}"))
+    axes.xaxis.set_minor_formatter(NullFormatter())
+    axes.margins(x=0.22, y=0.08)
+    # Paying more than the last front point buys no quality: extend it, dashed.
+    right_edge: float = axes.get_xlim()[1]
+    front_costs: list[float] = front["cost_usd"].tolist()
+    front_qualities: list[float] = front["quality"].tolist()
+    axes.hlines(
+        front_qualities[-1],
+        front_costs[-1],
+        right_edge,
+        colors="tab:blue",
+        linestyles="dashed",
+    )
+    axes.set_xlim(right=right_edge)
+    # Below the axes, where it can hide no point or error bar.
+    axes.legend(loc="upper center", bbox_to_anchor=(0.5, -0.11), ncols=2, fontsize=8)
     axes.set_xlabel("cost per run at uncached list price (USD, log scale)")
     axes.set_ylabel(QUERIES[query_name].quality_name)
-    repeats: str = f"{grouped.size().min()}-{grouped.size().max()}"
+    runs_per_setup: list[int] = grouped.size().tolist()
+    fewest, most = min(runs_per_setup), max(runs_per_setup)
+    repeats: str = str(fewest) if fewest == most else f"{fewest}-{most}"
     axes.set_title(f"{query_name}: mean of {repeats} runs, bars = min-max")
     axes.grid(alpha=0.3)
     path: Path = PLOT_DIR / f"pareto_{query_name}.png"
