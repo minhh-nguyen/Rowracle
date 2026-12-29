@@ -12,6 +12,7 @@ from aidm_semantic_query.api.sem_frame import SemFrame
 from aidm_semantic_query.llm.client import Message
 from aidm_semantic_query.llm.type import ReasoningEffort
 from aidm_semantic_query.sem_ops import sem_classify, sem_map
+from aidm_semantic_query.sem_ops import batch as batch_module
 from aidm_semantic_query.sem_ops.common import MAX_RETRIES
 from tests.client.fake_client import FakeClient
 
@@ -135,3 +136,26 @@ def test_other_http_errors_still_stop_the_query(status: int) -> None:
             PEOPLE, "Length of {name}?", client, {"length": "letters"}, batch_size=5
         )
     assert client.stats.calls == 1
+
+
+@pytest.mark.parametrize("batch_size", [1, 5])
+def test_a_plan_node_opens_no_second_thread_pool(
+    batch_size: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The node's sliding window is the only pool; each call gets a single batch."""
+
+    def fail(*_: object, **__: object) -> None:
+        raise AssertionError("run_in_batches opened a pool for a single batch")
+
+    monkeypatch.setattr(batch_module, "ThreadPoolExecutor", fail)
+    client: FakeClient = FakeClient(
+        "True" if batch_size == 1 else json.dumps({str(i): True for i in range(1, 6)})
+    )
+
+    kept: pd.DataFrame = (
+        SemFrame.from_frame(PEOPLE, client)
+        .sem_filter("Is {name} a name?", batch_size=batch_size)
+        .execute()
+    )
+
+    assert kept["name"].tolist() == PEOPLE["name"].tolist()

@@ -55,10 +55,10 @@ def run_in_batches[Result](
     row, so it does not lose its rows. Any other HTTP error reaches the caller.
     """
     check_batch_size(batch_size)
-    if batch_size == 1:
-        return run_parallel(run_row, rows)
 
     def run_batch(batch: tuple[dict[Hashable, Any], ...]) -> list[Result]:
+        if batch_size == 1:
+            return [run_row(batch[0])]
         results: list[Result] | None = None
         try:
             results = complete_with_retry(
@@ -83,7 +83,9 @@ def run_in_batches[Result](
         )
         return run_parallel(run_row, batch)
 
-    batch_results: list[list[Result]] = run_parallel(
-        run_batch, batched(rows, batch_size)
-    )
+    batches: list[tuple[dict[Hashable, Any], ...]] = list(batched(rows, batch_size))
+    if len(batches) == 1:
+        # A plan node passes one batch per call, from a thread pool of its own.
+        return run_batch(batches[0])
+    batch_results: list[list[Result]] = run_parallel(run_batch, batches)
     return [result for results in batch_results for result in results]

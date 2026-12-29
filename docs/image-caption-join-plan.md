@@ -43,7 +43,7 @@ input order. Without it, step 2 of the strategy is the slowest part of the join.
 
 Done when: a test with a client that answers slowly for the first row still returns rows in input order.
 
-### 2. Let the join choose the SigLIP `top_k` (`sem_ops/prefilter.py`)
+### 2. Let the join choose the SigLIP `top_k` (`sem_ops/siglip_prefilter.py`)
 
 `keep()` of `SiglipPrefilter`, and of the `ImagePrefilter` protocol, takes an optional `top_k` that overrides
 the instance value. One loaded model then serves both strategies (a prefilter per `top_k` would load SigLIP

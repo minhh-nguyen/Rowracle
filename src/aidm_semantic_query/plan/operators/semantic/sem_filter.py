@@ -22,8 +22,8 @@ class SemFilter:
     child: Node
     client: LLMClient
     batch_size: int = 1  #: Rows judged by one request.
-    # Rows the consumer still needs (from LIMIT); None = no limit.
-    # stream_batches stops early once this many rows are produced.
+    # Rows a LIMIT above needs, set by the optimizer; None = no limit.
+    # Only sets how many requests to start with; Limit itself stops the scan.
     row_goal: int | None = None
 
     def __iter__(self) -> Iterator[Row]:
