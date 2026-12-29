@@ -2415,22 +2415,17 @@ source = { editable = "." }
 dependencies = [
     { name = "dotenv" },
     { name = "duckdb" },
-    { name = "ipykernel" },
-    { name = "kaggle" },
-    { name = "kagglehub" },
-    { name = "matplotlib" },
     { name = "opencv-python-headless" },
     { name = "pandas" },
+    { name = "pillow" },
     { name = "pyarrow" },
     { name = "pydantic" },
-    { name = "pytest" },
     { name = "pyyaml" },
     { name = "requests" },
 ]
 
 [package.optional-dependencies]
 siglip = [
-    { name = "pillow" },
     { name = "protobuf" },
     { name = "sentencepiece" },
     { name = "torch" },
@@ -2439,6 +2434,10 @@ siglip = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "ipykernel" },
+    { name = "kaggle" },
+    { name = "kagglehub" },
+    { name = "matplotlib" },
     { name = "pytest" },
 ]
 
@@ -2446,17 +2445,12 @@ dev = [
 requires-dist = [
     { name = "dotenv", specifier = ">=0.9.9" },
     { name = "duckdb", specifier = ">=1.5.0" },
-    { name = "ipykernel", specifier = ">=7.4.0" },
-    { name = "kaggle", specifier = ">=2.2.5" },
-    { name = "kagglehub", specifier = ">=1.0.3" },
-    { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "opencv-python-headless", specifier = ">=5.1.0.95" },
     { name = "pandas", specifier = ">=3.1.2" },
-    { name = "pillow", marker = "extra == 'siglip'", specifier = ">=13.0.0" },
+    { name = "pillow", specifier = ">=13.0.0" },
     { name = "protobuf", marker = "extra == 'siglip'", specifier = ">=7.37.0" },
     { name = "pyarrow", specifier = ">=26.0.1" },
     { name = "pydantic", specifier = ">=2.14.4" },
-    { name = "pytest", specifier = ">=9.2.0" },
     { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "requests", specifier = ">=2.34.2" },
     { name = "sentencepiece", marker = "extra == 'siglip'", specifier = ">=0.2.3" },
@@ -2466,7 +2460,13 @@ requires-dist = [
 provides-extras = ["siglip"]
 
 [package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=8.3" }]
+dev = [
+    { name = "ipykernel", specifier = ">=7.4.0" },
+    { name = "kaggle", specifier = ">=2.2.5" },
+    { name = "kagglehub", specifier = ">=1.0.3" },
+    { name = "matplotlib", specifier = ">=3.11.2" },
+    { name = "pytest", specifier = ">=9.2.0" },
+]
 
 [[package]]
 name = "rpds-py"

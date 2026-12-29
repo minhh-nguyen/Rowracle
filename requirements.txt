@@ -51,7 +51,6 @@ idna==3.20
 iniconfig==2.3.1
     # via pytest
 ipykernel==7.4.0
-    # via rowracle
 ipython==9.19.1
     # via ipykernel
 ipython-pygments-lexers==1.2.0
@@ -72,9 +71,7 @@ jupyter-core==5.9.1
 jupytext==1.19.8
     # via kaggle
 kaggle==2.2.5
-    # via rowracle
 kagglehub==1.0.3
-    # via rowracle
 kagglesdk==0.1.40
     # via
     #   kaggle
@@ -86,7 +83,6 @@ markdown-it-py==4.4.0
     #   jupytext
     #   mdit-py-plugins
 matplotlib==3.11.2
-    # via rowracle
 matplotlib-inline==0.2.2
     # via
     #   ipykernel
@@ -122,7 +118,9 @@ parso==0.8.8
 pexpect==4.9.0 ; sys_platform != 'emscripten' and sys_platform != 'win32'
     # via ipython
 pillow==13.0.0
-    # via matplotlib
+    # via
+    #   matplotlib
+    #   rowracle
 platformdirs==4.15.1
     # via jupyter-core
 pluggy==1.7.0
@@ -155,7 +153,6 @@ pygments==2.21.0
 pyparsing==3.3.4
     # via matplotlib
 pytest==9.2.0
-    # via rowracle
 python-dateutil==4.0.0
     # via
     #   jupyter-client

@@ -219,8 +219,8 @@ labels × images  →  SigLIP: top 10 per label  →  caption  →  match as tex
 - **Automatic, with no parameter.** It is used when the condition has exactly one text column on one side
   and one image column (`{col:image}`) on the other; text joins never load the model. It is applied before
   the strategy is chosen, so it also shrinks a forced `nested` join.
-- **Optional dependency**: `uv sync --extra siglip` (torch, transformers, sentencepiece, protobuf,
-  pillow). A plain `uv sync` removes them again. If the model cannot be loaded (`ImportError`,
+- **Optional dependency**: `uv sync --extra siglip` (torch, transformers, sentencepiece,
+  protobuf). A plain `uv sync` removes them again. If the model cannot be loaded (`ImportError`,
   `OSError`), a warning is logged and the join runs without the prefilter.
 - The model is loaded once per process. The first run downloads it from Hugging Face; after that,
   `export HF_HUB_OFFLINE=1` stops it from contacting the hub.
