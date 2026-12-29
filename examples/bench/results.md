@@ -915,3 +915,38 @@ the first run).
   was 7-15% higher (cause not checked). Both sizes fail the cost bar.
 - The engine accepts image columns with `batch_size` above 1, but the default stays 1.
 - One query and one model only.
+
+## Movie Q3 through the engine with `batch_size` 10 (2026-12-29)
+
+`python -m benchmark.movie_q3`, `SemFrame` plan, `gpt-6-luna`, empty cache, **one run per wording**.
+The batch 1 column is the range of earlier runs without verification in `benchmark/csv/movie_q3.csv`
+(2026-12-28), so it was not measured side by side.
+
+| Wording          | Batch | Precision | Recall    | Predicted | Calls | Prompt tok. | Cost (USD)    | Time (s) |
+| ---------------- | ----: | --------: | --------: | --------: | ----: | ----------: | ------------: | -------: |
+| clearly_positive |     1 |      1.00 | 0.50-0.64 |       7-9 |   120 |      11,119 | 0.0030-0.0034 |    10-32 |
+| clearly_positive |    10 |      0.82 |      0.64 |        11 |    12 |       5,465 |        0.0014 |      5.2 |
+| overall_verdict  |     1 | 0.56-0.67 |      0.71 |     15-18 |   120 |      12,199 | 0.0033-0.0038 |    14-33 |
+| overall_verdict  |    10 |      0.63 |      0.71 |        16 |    12 |       5,573 |        0.0014 |      4.9 |
+
+Cost fell to about 45% of batch 1. F1 stays inside the batch 1 range for both wordings; `clearly_positive`
+traded precision for recall. One run cannot separate that from noise, and proxy load changes the times a lot.
+
+## Movie Q3: `batch_size` 1 and 10 interleaved (2026-12-29)
+
+`SemFrame` plan, `gpt-6-luna`, empty cache for every run, 3 runs per cell, the two sizes alternating in one
+session (label `batch_interleaved` in `benchmark/csv/movie_q3.csv`). Gold count 14. Values are means,
+ranges in brackets. These supersede the single run above.
+
+| Wording          | Batch | Precision        | Recall           |   F1 | Rel. error | Calls | Cost (USD) | Time (s)         |
+| ---------------- | ----: | ---------------- | ---------------- | ---: | ---------: | ----: | ---------: | ---------------- |
+| clearly_positive |     1 | 0.96 (0.88-1.00) | 0.52 (0.50-0.57) | 0.68 |       0.45 |   120 |     0.0031 | 25.2 (12.2-49.6) |
+| clearly_positive |    10 | 0.81 (0.80-0.82) | 0.60 (0.57-0.64) | 0.68 |       0.26 |    12 |     0.0014 | 5.7 (5.4-6.2)    |
+| overall_verdict  |     1 | 0.66 (0.59-0.71) | 0.71             | 0.68 |       0.10 |   120 |     0.0035 | 25.7 (17.9-34.1) |
+| overall_verdict  |    10 | 0.64 (0.63-0.67) | 0.71             | 0.67 |       0.12 |    12 |     0.0017 | 8.9 (7.3-10.9)   |
+
+- **Cost:** 45% (`clearly_positive`) and 48% (`overall_verdict`) of batch 1.
+- **Time:** every batch 10 run was faster than every batch 1 run; batch 1 times vary a lot with proxy load.
+- **Quality:** F1 is unchanged within noise. With `clearly_positive` the model accepts about 3 more reviews:
+  recall rises a little, precision falls, and the count error improves because batch 1 undercounts.
+- One query and one model only.
