@@ -327,6 +327,7 @@ src/aidm_semantic_query/
     plan/optimizer.py        # predicate pushdown
     plan/type.py             # JoinType enum
     sem_ops/
+        batch.py             # parallel requests, one row or a batch per request
         common.py            # {col} / {col:image} parsing, image encoding, answer retries
         filter.py, map.py    # sem_filter, sem_map
         join/                # core.py (validate, pick, verify) and one module per strategy

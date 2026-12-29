@@ -37,7 +37,7 @@ src/aidm_semantic_query/
   benchmark.py             # QueryBenchmark base class (template method), metrics
   llm/client.py            # LLMClient: the only path to the proxy, tracks cost
   plan/operators/          # Volcano operators: relational/ and semantic/
-  sem_ops/                 # filter.py, map.py, join/, classify.py, score.py (stub), common.py
+  sem_ops/                 # filter.py, map.py, join/, classify.py, score.py (stub), common.py, batch.py
   utils/how_to_use_api_proxy.py  # course reference; do not modify
   plan/optimizer.py        # predicate pushdown
   api/sem_frame.py         # SemFrame, the chainable query API
