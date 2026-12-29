@@ -3,6 +3,7 @@
 import threading
 
 from aidm_semantic_query.llm.client import LLMClient, LLMStats, Message
+from aidm_semantic_query.llm.type import ReasoningEffort
 
 
 class FakeClient(LLMClient):
@@ -22,10 +23,17 @@ class FakeClient(LLMClient):
         self.debug: bool = False
         #: Every request received, so tests can check what was sent to the model.
         self.requests: list[list[Message]] = []
+        #: The effort asked for by each request, None when the caller left it open.
+        self.efforts: list[ReasoningEffort | None] = []
 
-    def complete(self, messages: list[Message]) -> str:
+    def complete(
+        self,
+        messages: list[Message],
+        reasoning_effort: ReasoningEffort | None = None,
+    ) -> str:
         """Record the request and return the fixed answer."""
         with self._stats_lock:
+            self.efforts.append(reasoning_effort)
             self.requests.append(messages)
             self.stats.calls += 1
         return self.answer

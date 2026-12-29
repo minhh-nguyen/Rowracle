@@ -9,6 +9,7 @@ import hashlib
 import json
 
 from aidm_semantic_query.llm.client import Message
+from aidm_semantic_query.llm.type import ReasoningEffort
 from aidm_semantic_query.sem_ops.common import MAX_RETRIES, complete_json
 from tests.client.fake_client import FakeClient
 
@@ -23,7 +24,11 @@ class ScriptedClient(FakeClient):
         super().__init__()
         self.answers: list[str] = answers
 
-    def complete(self, messages: list[Message]) -> str:
+    def complete(
+        self,
+        messages: list[Message],
+        reasoning_effort: ReasoningEffort | None = None,
+    ) -> str:
         index: int = min(len(self.requests), len(self.answers) - 1)
         # complete_json keeps appending to the same list, so record a copy of each request.
         super().complete(list(messages))

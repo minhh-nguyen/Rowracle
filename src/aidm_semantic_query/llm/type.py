@@ -1,7 +1,7 @@
 from enum import Enum
 
 
-class Effort(Enum):
+class ReasoningEffort(Enum):
     NONE = "none"
     LOW = "low"
     HIGH = "high"

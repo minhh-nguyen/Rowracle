@@ -6,7 +6,12 @@ import pandas as pd
 import pytest
 
 from aidm_semantic_query.llm.client import Message
-from aidm_semantic_query.sem_ops.common import MAX_RETRIES, BOOL_FORMAT_REMINDER, parse_bool_answer
+from aidm_semantic_query.llm.type import ReasoningEffort
+from aidm_semantic_query.sem_ops.common import (
+    BOOL_FORMAT_REMINDER,
+    MAX_RETRIES,
+    parse_bool_answer,
+)
 from aidm_semantic_query.sem_ops.filter import sem_filter
 from tests.client.fake_client import FakeClient
 
@@ -21,7 +26,11 @@ class ScriptedClient(FakeClient):
         super().__init__()
         self.answers: list[str] = answers
 
-    def complete(self, messages: list[Message]) -> str:
+    def complete(
+        self,
+        messages: list[Message],
+        reasoning_effort: ReasoningEffort | None = None,
+    ) -> str:
         index: int = min(len(self.requests), len(self.answers) - 1)
         super().complete(list(messages))  # copy: complete_bool appends to the same list
         return self.answers[index]
@@ -29,7 +38,13 @@ class ScriptedClient(FakeClient):
 
 @pytest.mark.parametrize(
     "answer, expected",
-    [("True", True), ("true.", True), (" TRUE\n", True), ("False", False), ("false", False)],
+    [
+        ("True", True),
+        ("true.", True),
+        (" TRUE\n", True),
+        ("False", False),
+        ("false", False),
+    ],
 )
 def test_clean_answers_are_parsed(answer: str, expected: bool) -> None:
     assert parse_bool_answer(answer) is expected

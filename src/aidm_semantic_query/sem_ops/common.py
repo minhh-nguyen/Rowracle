@@ -121,6 +121,19 @@ def validate_image_columns(df: pd.DataFrame, image_columns: frozenset[str]) -> N
                 raise FileNotFoundError(f"row {row_number}: {error}") from error
 
 
+def reject_image_path(column: str, value: object) -> None:
+    """Raise if a text column holds an image file: the model would not see the image."""
+    if (
+        isinstance(value, str)
+        and Path(value).suffix.lower() in IMAGE_SUFFIXES
+        and Path(value).is_file()
+    ):
+        raise ValueError(
+            f"column {column!r} holds the image file {value!r}; "
+            f"mark it in the instruction as {{{column}:image}}"
+        )
+
+
 def build_messages(
     row: dict[Hashable, Any],
     columns: list[str],
@@ -142,15 +155,7 @@ def build_messages(
             image_contents.append(marked_image_part(column, value))
             context += f"[{column}]: (attached image {len(image_contents)})\n"
             continue
-        if (
-            isinstance(value, str)
-            and Path(value).suffix.lower() in IMAGE_SUFFIXES
-            and Path(value).is_file()
-        ):
-            raise ValueError(
-                f"column {column!r} holds the image file {value!r}; "
-                f"mark it in the instruction as {{{column}:image}}"
-            )
+        reject_image_path(column, value)
         context += f"[{column}]: «{value}»\n"
     text: str = f"Context:\n{context}\nClaim: {claim}"
     content: str | list[dict[str, Any]]
@@ -164,6 +169,83 @@ def build_messages(
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": content},
     ]
+
+
+def build_batch_messages(
+    rows: list[dict[Hashable, Any]],
+    columns: list[str],
+    claim: str,
+    *,
+    image_columns: frozenset[str] = frozenset(),
+) -> list[Message]:
+    """Build one request that judges several rows against the same claim.
+
+    Without image columns the user message is one string. With them it is a list of
+    parts, and every image directly follows the label of its item, so the model can
+    tell the images apart.
+    """
+    text_columns: list[str] = [
+        column for column in columns if column not in image_columns
+    ]
+    items: list[str] = []
+    item_images: list[list[ImageContent]] = []
+    for item_number, row in enumerate(rows, start=1):
+        for column in text_columns:
+            reject_image_path(column, row[column])
+        context: str = "".join(
+            f"[{column}]: «{row[column]}»\n" for column in text_columns
+        )
+        items.append(f"Item {item_number}:\n{context}")
+        item_images.append(
+            [
+                marked_image_part(column, row[column])
+                for column in columns
+                if column in image_columns
+            ]
+        )
+
+    BATCH_TEXT_PROMPT: str = (
+        "You will be given one claim and several numbered items. "
+        "Decide for every item whether the claim is true for that item. "
+        "Return only a JSON object that maps every item number to true or false, "
+        'for example {"1": true, "2": false}.'
+    )
+
+    BATCH_IMAGE_PROMPT: str = (
+        "You will be given one claim and several numbered items, each an image. "
+        "Each image follows its item label. Decide for every item separately whether "
+        "the claim is true for its image. "
+        "Return only a JSON object that maps every item number to true or false, "
+        'for example {"1": true, "2": false}.'
+    )
+
+    system_prompt: str = BATCH_IMAGE_PROMPT if image_columns else BATCH_TEXT_PROMPT
+    content: str | list[Any]
+    if image_columns:
+        content = [{"type": "text", "text": f"Claim: {claim}"}]
+        for item, images in zip(items, item_images):
+            content += [{"type": "text", "text": item}, *images]
+    else:
+        content = f"Claim: {claim}\n\n" + "\n".join(items)
+    return [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": content},
+    ]
+
+
+def parse_batch_answer(answer: str, row_count: int) -> list[bool] | None:
+    """Return one verdict per item, in item order, or None if the answer is unusable."""
+    batch_answer: list[bool] = []
+    keys: list[str] = [str(item_number) for item_number in range(1, row_count + 1)]
+    parsed_json_object: dict[str, Any] | None = parse_json_object(answer, keys)
+    if parsed_json_object is None:
+        return None
+    for key in keys:
+        value: object = parsed_json_object[key]
+        if not isinstance(value, bool):
+            return None
+        batch_answer.append(value)
+    return batch_answer
 
 
 logger: logging.Logger = logging.getLogger(__name__)

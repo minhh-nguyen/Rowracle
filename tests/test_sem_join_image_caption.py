@@ -8,6 +8,7 @@ import pytest
 
 from aidm_semantic_query.api.sem_frame import SemFrame
 from aidm_semantic_query.llm.client import Message
+from aidm_semantic_query.llm.type import ReasoningEffort
 from aidm_semantic_query.sem_ops.common import encode_image
 from aidm_semantic_query.sem_ops.join import JoinStrategy, image_caption, sem_join
 from aidm_semantic_query.sem_ops.join.image_caption import (
@@ -56,7 +57,11 @@ class CaptionClient(FakeClient):
             for path, name in name_by_image.items()
         }
 
-    def complete(self, messages: list[Message]) -> str:
+    def complete(
+        self,
+        messages: list[Message],
+        reasoning_effort: ReasoningEffort | None = None,
+    ) -> str:
         super().complete(messages)
         request: str = str(messages[1])
         name: str | None = next(

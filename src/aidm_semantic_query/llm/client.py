@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from aidm_semantic_query.llm.pricing import cost_for_chat_completion
-from aidm_semantic_query.llm.type import Effort
+from aidm_semantic_query.llm.type import ReasoningEffort
 from aidm_semantic_query.types import Config
 from aidm_semantic_query.utils.how_to_use_api_proxy import (
     execute_chat_completions_request,
@@ -83,11 +83,11 @@ class LLMClient:
             else:
                 total_characters += sum(len(part.get("text", "")) for part in content)
         if total_characters < 100:
-            return Effort.NONE.value
+            return ReasoningEffort.NONE.value
         elif total_characters < 1000:
-            return Effort.LOW.value
+            return ReasoningEffort.LOW.value
         else:
-            return Effort.MEDIUM.value
+            return ReasoningEffort.MEDIUM.value
 
     def _send(self, request: dict[str, Any]) -> dict[str, Any]:
         """Send one request, trying again if the connection fails."""
@@ -101,13 +101,21 @@ class LLMClient:
         # Last attempt: no try, so the error reaches the caller.
         return execute_chat_completions_request(request)
 
-    def complete(self, messages: list[Message]) -> str:
+    def complete(
+        self,
+        messages: list[Message],
+        reasoning_effort: ReasoningEffort | None = None,
+    ) -> str:
         """Send one conversation and return the model's answer text."""
-        reasoning_effort: str = self._reasoning_effort(messages)
+        effort: str = (
+            self._reasoning_effort(messages)
+            if reasoning_effort is None
+            else reasoning_effort.value
+        )
         request: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
-            "reasoning_effort": reasoning_effort,
+            "reasoning_effort": effort,
             "temperature": self.temperature,
             "max_completion_tokens": self.max_completion_tokens,
         }

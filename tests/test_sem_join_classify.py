@@ -9,6 +9,7 @@ import pandas as pd
 import pytest
 
 from aidm_semantic_query.llm.client import Message
+from aidm_semantic_query.llm.type import ReasoningEffort
 from aidm_semantic_query.sem_ops.join import JoinStrategy, sem_join
 from aidm_semantic_query.sem_ops.join import classify as join_classify_module
 from tests.client.fake_client import FakeClient
@@ -28,7 +29,11 @@ class LogoClient(FakeClient):
         super().__init__()
         self.airlines_by_image: dict[str, list[str]] = airlines_by_image
 
-    def complete(self, messages: list[Message]) -> str:
+    def complete(
+        self,
+        messages: list[Message],
+        reasoning_effort: ReasoningEffort | None = None,
+    ) -> str:
         super().complete(messages)  # records the request and counts the call
         image_url: str = messages[1]["content"][1]["image_url"]["url"]
         candidates: list[str] = re.findall(
@@ -221,7 +226,11 @@ def test_answer_values_that_are_not_true_do_not_match(tmp_path: Path) -> None:
 class RejectingClient(LogoClient):
     """Classifies like LogoClient; in the verify step it rejects United."""
 
-    def complete(self, messages: list[Message]) -> str:
+    def complete(
+        self,
+        messages: list[Message],
+        reasoning_effort: ReasoningEffort | None = None,
+    ) -> str:
         if "Candidates: " in messages[0]["content"]:
             return super().complete(messages)  # classify question
         FakeClient.complete(self, messages)  # verify question: only record it

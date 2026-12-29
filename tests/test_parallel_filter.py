@@ -4,6 +4,7 @@ import re
 from typing import Any
 
 from aidm_semantic_query.llm.client import Message
+from aidm_semantic_query.llm.type import ReasoningEffort
 from aidm_semantic_query.plan.operators import Row, SemFilter
 from tests.client.fake_client import FakeClient
 
@@ -14,7 +15,11 @@ ROW_COUNT: int = 45
 class EvenIdClient(FakeClient):
     """Answers True for even ids, False for odd ids, based on the prompt text."""
 
-    def complete(self, messages: list[Message]) -> str:
+    def complete(
+        self,
+        messages: list[Message],
+        reasoning_effort: ReasoningEffort | None = None,
+    ) -> str:
         content: Any = messages[1]["content"]
         text: str = content if isinstance(content, str) else content[0]["text"]
         self.requests.append(messages)
