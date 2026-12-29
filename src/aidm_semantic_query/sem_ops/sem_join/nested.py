@@ -3,7 +3,7 @@
 import pandas as pd
 
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.sem_ops.filter import sem_filter
+from aidm_semantic_query.sem_ops.sem_filter import sem_filter
 
 
 def join_nested(

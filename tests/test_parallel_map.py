@@ -8,7 +8,7 @@ import pandas as pd
 
 from aidm_semantic_query.llm.client import Message
 from aidm_semantic_query.llm.type import ReasoningEffort
-from aidm_semantic_query.sem_ops.map import sem_map
+from aidm_semantic_query.sem_ops.sem_map import sem_map
 from tests.client.fake_client import FakeClient
 
 INSTRUCTION: str = "Repeat the id. Id: {id}"

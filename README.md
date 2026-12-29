@@ -68,8 +68,8 @@ Every node is an iterator of rows (the Volcano model), so nodes compose freely.
 | ----------------------------- | -------------------------------- | ------------------------------------ | ---------------------------------- |
 | `TableScan`                   | `from_frame`                     | streams                              | none                               |
 | `Filter`                      | `where(condition)`               | streams                              | none                               |
-| `SemFilter`                   | `sem_filter(instruction)`        | streams, up to 20 requests in flight | one per row                        |
-| `SemMap`                      | `sem_map(instruction, outputs)`  | streams, up to 20 requests in flight | one per row, any number of columns |
+| `SemFilter`                   | `sem_filter(instruction)`        | streams, up to 20 requests in flight | one per `batch_size` rows          |
+| `SemMap`                      | `sem_map(instruction, outputs)`  | streams, up to 20 requests in flight | one per `batch_size` rows          |
 | `SemJoin`                     | `sem_join(other, condition)`     | waits for both inputs                | depends on the strategy            |
 | `Join`                        | `join(other, left_on, right_on)` | relational hash join on one key      | none                               |
 | `Project`                     | `project(*columns)`              | streams                              | none                               |
@@ -77,8 +77,12 @@ Every node is an iterator of rows (the Volcano model), so nodes compose freely.
 | `Count`, `GroupBy`, `OrderBy` | `count`, `group_by`, `order_by`  | wait for their input                 | none                               |
 
 Instructions name columns in braces: `{text}` for a text value and `{uri:image}` for an image path.
-Because `SemFilter` keeps up to 20 rows in flight, a `limit` after it may pay for a few rows that it then
-does not use.
+`sem_filter` and `sem_map` take `batch_size` (default 1, one request per row). Larger batches save the repeated
+instruction: size 10 cut the cost of Movie Q3 to about half, saved 25% on E-Commerce Q3 and nothing on images
+([results.md](examples/bench/results.md)).
+
+Because `SemFilter` and `SemMap` keep up to 20 requests in flight, a `limit` after them may pay for up to
+20 × `batch_size` rows that it then does not use.
 
 ### Semantic join
 
@@ -323,16 +327,17 @@ src/aidm_semantic_query/
     plan/operators/
         base.py              # Row and the Node interface
         relational/          # TableScan, Filter, Join, Project, Limit, Count, GroupBy, OrderBy
-        semantic/            # SemFilter, SemMap, SemJoin
+        semantic/            # SemFilter, SemMap, SemJoin, window.py (sliding window)
     plan/optimizer.py        # predicate pushdown
     plan/type.py             # JoinType enum
     sem_ops/
         batch.py             # parallel requests, one row or a batch per request
         common.py            # {col} / {col:image} parsing, image encoding, answer retries
-        filter.py, map.py    # sem_filter, sem_map
-        join/                # core.py (validate, pick, verify) and one module per strategy
+        sem_filter.py        # keep the rows for which a claim holds
+        sem_map.py           # add columns the model derives from each row
+        sem_join/            # core.py (validate, pick, verify) and one module per strategy
         prefilter.py         # SigLIP image prefilter (optional extra)
-        classify.py          # sem_classify: one label per row
+        sem_classify.py      # one label per row
         score.py             # stub
     llm/                     # LLMClient, pricing, reasoning effort levels
     benchmark.py             # QueryBenchmark base class and metrics

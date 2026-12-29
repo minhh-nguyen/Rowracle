@@ -1,7 +1,7 @@
 # Plan: the `image_caption` semantic join strategy
 
 **Status (2026-12-28): implemented and merged.** This is the plan as written; names in the code may differ
-(see `sem_ops/join/image_caption.py` and [features.md](features.md)).
+(see `sem_ops/sem_join/image_caption.py` and [features.md](features.md)).
 
 Branch `feature/extract-join`. Goal: a third physical join strategy that raises precision and recall on
 text-to-image joins (mmqa_q2a, mmqa_q7). `AUTO` picks it for one text column
@@ -36,7 +36,7 @@ The idea is close to the `project-sim-filter` join of LOTUS (arXiv 2407.11418).
 
 Each step ends with green tests (`uv run python -m pytest`) and can be its own commit.
 
-### 1. Run `sem_map` in parallel (`sem_ops/map.py`)
+### 1. Run `sem_map` in parallel (`sem_ops/sem_map.py`)
 
 Same pattern as `sem_filter`: `ThreadPoolExecutor(max_workers=20)` and `executor.map`, which keeps the
 input order. Without it, step 2 of the strategy is the slowest part of the join.
@@ -52,7 +52,7 @@ twice). Classify keeps 5; `image_caption` passes 10, as measured, once it exists
 Done when: the existing prefilter tests pass and a new test shows that the argument overrides the instance
 value.
 
-### 3. Build the two generic prompts (`sem_ops/join/image_caption.py`)
+### 3. Build the two generic prompts (`sem_ops/sem_join/image_caption.py`)
 
 Two pure functions, so they can be tested without a client.
 
@@ -70,7 +70,7 @@ def _caption_match_condition(condition: str, image_column: str, name_column: str
 
 Done when: a test shows the exact two strings for the q2a condition.
 
-### 4. Add the strategy (`sem_ops/join/`)
+### 4. Add the strategy (`sem_ops/sem_join/`)
 
 ```python
 class JoinStrategy(Enum):

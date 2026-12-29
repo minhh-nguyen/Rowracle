@@ -6,7 +6,7 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from aidm_semantic_query.sem_ops.filter import sem_filter
+from aidm_semantic_query.sem_ops.sem_filter import sem_filter
 from tests.client.fake_client import FakeClient
 from tests.image_fixtures import real_png_bytes
 

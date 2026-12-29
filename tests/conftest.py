@@ -2,7 +2,7 @@
 
 import pytest
 
-from aidm_semantic_query.sem_ops.join import core as join_core
+from aidm_semantic_query.sem_ops.sem_join import core as join_core
 from tests.client.fake_client import FakeClient
 
 

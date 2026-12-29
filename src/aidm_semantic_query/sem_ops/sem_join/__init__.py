@@ -8,6 +8,6 @@ strategy. Each strategy lives in its own module:
 - ``image_caption``: one request per image to caption it, then a text join.
 """
 
-from aidm_semantic_query.sem_ops.join.core import JoinStrategy, sem_join
+from aidm_semantic_query.sem_ops.sem_join.core import JoinStrategy, sem_join
 
 __all__ = ["JoinStrategy", "sem_join"]
