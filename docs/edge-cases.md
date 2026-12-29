@@ -75,6 +75,7 @@ Each row: situation → behavior → evidence. Evidence labels:
 | `sem_classify`: unusable JSON or missing `"label"` key                             | Retried up to 5 times; if still unusable, row gets `None` (`dtype=object`, not `NaN`)                                             | [test] `test_unusable_answer_is_retried_until_it_is_usable`, `test_row_is_kept_with_none_after_all_retries_fail` |
 | `sem_classify`: empty input DataFrame                                              | Returns empty DataFrame with original columns + `output_column` and makes 0 calls                                                 | [test] `test_empty_frame_keeps_its_columns_and_calls_nothing`                                                    |
 | `batch_size` > 1: broken JSON, a missing item number, or an unusable value for one item | The whole batch is asked again, at most 5 retries; then its rows are asked one by one, so no row is lost | [test] `test_parse_batch_answer`, `test_map_batch_with_a_missing_key_falls_back_to_single_rows` |
+| Batch answer keys copy the item label (`"Item 1"` instead of `"1"`) | Accepted as item 1, without a retry | [test] `test_parse_batch_answer`; seen once in a real `sem_map` run |
 | `batch_size` below 1 | Early error; `SemFrame` raises while the plan is built | [test] `test_batch_size_below_one_is_rejected`, `test_sem_frame_map_rejects_batch_size_below_one` |
 | `batch_size` > 1: a column holds `[1, None]` | The nodes keep the values as they are, so prompts and results do not depend on which rows share a batch | [test] `test_values_do_not_depend_on_the_batch_size` |
 | `batch_size` > 1: the proxy rejects the batch with HTTP 400 (e.g. output limit) | The batch is not sent again; its rows are asked one by one, with a warning log. A single row that gets HTTP 400 still stops the query | [test] `test_a_rejected_batch_is_run_row_by_row` |
@@ -182,3 +183,5 @@ Each row: situation → behavior → evidence. Evidence labels:
 10. All answers of a batch share `max_tokens` (4096). Long `sem_map` outputs can hit it; the batch is then paid for
    and its rows are asked again one by one.
 11. The limit of 20 requests is per process: two benchmarks running at the same time can exceed the proxy limit together.
+12. The provider caches prompts: the same run is billed less when repeated, even with an empty local cache. Compare
+    configurations by tokens at uncached list price, as the Pareto plots do.

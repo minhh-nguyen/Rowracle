@@ -28,6 +28,7 @@ def test_unclear_answers_are_not_parsed(answer: str) -> None:
     "answer, expected",
     [
         ('{"2": false, "1": true}', [True, False]),
+        ('{"Item 1": true, "Item 2" : false}', [True, False]),
         ('{"1": true}', None),
         ('{"1": true, "2": "false"}', None),
         ("True", None),

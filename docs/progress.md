@@ -11,7 +11,7 @@ See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 
 ## 1. Health check (2026-12-29)
 
-- `uv run python -m pytest`: **269 passed** with the `siglip` extra installed [code]. The flake8 rules that can
+- `uv run python -m pytest`: **270 passed** with the `siglip` extra installed [code]. The flake8 rules that can
   fail CI were run locally; they report only `SemFrame` as undefined in its own annotations when flake8 runs on
   Python 3.13, older than the project's 3.15.
 - All 9 handout benchmarks have run 3 or more times against the real API [run].
@@ -55,6 +55,19 @@ Means of 6 runs per plan, two sessions on 2026-12-29 (about 09:55 and 10:15), em
 Movie Q3 numbers are for the `clearly_positive` wording at `BATCH_SIZE = 10` (3 runs); `overall_verdict` had
 rel. error 0.07 in the same runs. Results by batch size (1, 5, 10) are in `examples/bench/results.md`.
 Latency depends on the load of the proxy: compare seconds only inside one session.
+
+## Cost-quality Pareto sweep (2026-12-29)
+
+`benchmark/plot/pareto_sweep.py`, 3 runs per setup, plots in `benchmark/plot/pareto_<query>.png` [run].
+Cost is at uncached list price; numbers and limits are in
+[results.md](../examples/bench/results.md#cost-quality-pareto-sweep-2026-12-29).
+
+| Query    | Metric | Pareto front                               | Main point                                      |
+| -------- | ------ | ------------------------------------------ | ----------------------------------------------- |
+| Movie Q3 | F1     | luna b20, luna b5, terra b10, sol b1       | F1 0.70 to 0.76 costs about 24 times more       |
+| E-comm q3| ARI    | luna b10, terra b10                        | 0.995 to 1.000 costs about 10 times more        |
+| MMQA q2a | F1     | SigLIP top_k 5                             | nested join: F1 0.29 at 15 times the cost       |
+| MMQA q7  | F1     | SigLIP top_k 5                             | terra: same F1, 5 times the cost of the default |
 
 ## 4. Join optimizations
 
@@ -176,5 +189,6 @@ A batch only saves the repeated instruction, so long rows and images gain little
 5. Test the prefilter on a join where it could fail (a negation, many matches per label).
 6. Choose `batch_size` from the length of the instruction and of the rows instead of a fixed number; measure
    `sem_classify` in batches, and `sem_map` with long outputs.
-7. Measure predicate pushdown on a query with a filter after a join, then draw the cost-accuracy Pareto
-   plots for the testat.
+7. Measure predicate pushdown on a query with a filter after a join.
+8. Pareto plots: draw Movie Q3 by relative error too (its SemBench metric), add latency, and try a
+   luna-to-sol cascade between the cheap and the expensive end.

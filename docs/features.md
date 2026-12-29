@@ -287,7 +287,7 @@ Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
 
 ## 8. Test suite (offline, no API cost)
 
-`uv run python -m pytest` → **269 tests pass** (25 files, run with the `siglip` extra installed). Without
+`uv run python -m pytest` → **270 tests pass** (25 files, run with the `siglip` extra installed). Without
 the extra, `sem_ops/test_siglip_prefilter.py` is skipped, as in CI. Test groups:
 
 | File (under `tests/`) | Count | Checks |
@@ -305,7 +305,7 @@ the extra, `sem_ops/test_siglip_prefilter.py` is skipped, as in CI. Test groups:
 | `sem_ops/test_sem_map.py` | 19 | columns, JSON parsing, retries, images, parallel rows |
 | `sem_ops/test_sem_classify.py` | 35 | label matching, retries, `None`, empty input, images |
 | `sem_ops/test_batching.py` | 16 | batched filter, map and classify: order, fallback, images, rejected batch |
-| `sem_ops/test_parse_answers.py` | 13 | True/False and batch answer parsing |
+| `sem_ops/test_parse_answers.py` | 14 | True/False and batch answer parsing |
 | `sem_ops/test_complete_json.py` | 6 | retry conversation and cache keys |
 | `sem_ops/test_image_columns.py` | 11 | image markers, what is sent, rejected values |
 | `sem_ops/test_validate_image_columns.py` | 5 | validation before any call |

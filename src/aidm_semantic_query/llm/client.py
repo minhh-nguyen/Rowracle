@@ -4,10 +4,15 @@ Basic version: requests run one after another. Caching is done by the course
 helper ``execute_chat_completions_request``, which always caches.
 """
 
+import hashlib
+import json
 import logging
 import threading
+import time
 from dataclasses import dataclass
 from typing import Any
+
+import requests
 
 from aidm_semantic_query.llm.pricing import cost_for_chat_completion
 from aidm_semantic_query.llm.type import ReasoningEffort
@@ -19,12 +24,6 @@ from aidm_semantic_query.utils.how_to_use_api_proxy import (
 logger: logging.Logger = logging.getLogger(__name__)
 #: One chat message, for example {"role": "user", "content": "Say hi"}.
 Message = dict[str, Any]
-
-import hashlib
-import json
-import time
-
-import requests
 
 #: One lock per distinct request, so two threads never run the same request at once.
 _request_locks: dict[str, threading.Lock] = {}

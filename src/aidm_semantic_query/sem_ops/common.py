@@ -1,9 +1,15 @@
+import base64
 import json
 import logging
+import math
+import mimetypes
 import re
 from collections.abc import Callable, Hashable
+from pathlib import Path
 from typing import Any, Literal, TypedDict
 
+import cv2
+import numpy as np
 import pandas as pd
 
 from aidm_semantic_query.llm.client import LLMClient, Message
@@ -12,20 +18,14 @@ from aidm_semantic_query.llm.type import ReasoningEffort
 #: Column references in an instruction, e.g. "{reviewText}" or "{ImagePath:image}".
 #: The optional ":image" suffix is not captured, so findall still returns bare names.
 COLUMN_PATTERN: re.Pattern[str] = re.compile(r"\{(\w+)(?::image)?\}")
+#: Some batch answers copy the item label into the key: "Item 1" instead of "1".
+ITEM_KEY_PATTERN: re.Pattern[str] = re.compile(r'"Item (\d+)"\s*:')
 #: Column references marked as images, e.g. "{ImagePath:image}"; the name is captured.
 IMAGE_COLUMN_PATTERN: re.Pattern[str] = re.compile(r"\{(\w+):image\}")
 #: A whole answer wrapped in a Markdown code fence, with or without "json".
 CODE_FENCE_PATTERN: re.Pattern[str] = re.compile(
     r"```(?:json)?\s*(.*?)\s*```", re.DOTALL
 )
-
-import base64
-import math
-import mimetypes
-from pathlib import Path
-
-import cv2
-import numpy as np
 
 IMAGE_SUFFIXES: frozenset[str] = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp"})
 #: Longest side, in pixels, of an image sent to the model. 960 kept accuracy on a 40-row
@@ -278,7 +278,9 @@ def parse_items[Result](
 
     ``parse_item`` checks the JSON value of one item and returns None to reject it.
     """
-    items: dict[str, Any] | None = parse_json_object(answer, item_keys(row_count))
+    items: dict[str, Any] | None = parse_json_object(
+        ITEM_KEY_PATTERN.sub(r'"\1":', answer), item_keys(row_count)
+    )
     if items is None:
         return None
     results: list[Result] = []
