@@ -1,18 +1,17 @@
 """Classify join: one request per image, judging every candidate label on its own."""
 
 from collections.abc import Hashable
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pandas as pd
 
 from aidm_semantic_query.llm.client import LLMClient, Message
+from aidm_semantic_query.sem_ops.batch import run_parallel
 from aidm_semantic_query.sem_ops.common import (
-    COLUMN_PATTERN,
-    IMAGE_COLUMN_PATTERN,
     build_messages,
     complete_json,
     parse_bool_answer,
+    parse_claim,
 )
 
 #: Longer candidate lists are split over several requests per image.
@@ -28,10 +27,7 @@ def join_classify(
     client: LLMClient,
 ) -> pd.DataFrame:
     """Return the rows of ``unique_pairs`` that match, asking once per item."""
-    image_columns: frozenset[str] = frozenset(IMAGE_COLUMN_PATTERN.findall(condition))
-    claim: str = COLUMN_PATTERN.sub(
-        lambda match: "" if match[1] in image_columns else match[1], condition
-    )
+    claim, image_columns = parse_claim(condition)
     # The model answers with JSON keys, which are always strings.
     label_by_name: dict[str, Any] = {
         str(label): label for label in unique_pairs[label_column].dropna().unique()
@@ -68,10 +64,9 @@ def join_classify(
             if parse_bool_answer(str(answer[name])) is True
         ]
 
-    with ThreadPoolExecutor(max_workers=20) as executor:
-        matched_keys: set[tuple[Any, ...]] = {
-            key for keys in executor.map(match_item, requests) for key in keys
-        }
+    matched_keys: set[tuple[Any, ...]] = {
+        key for keys in run_parallel(match_item, requests) for key in keys
+    }
 
     mask: list[bool] = [
         key in matched_keys

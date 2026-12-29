@@ -2,23 +2,24 @@
 
 The instruction names the columns to read, e.g. "Which airline is this? {uri:image}";
 they can hold text or images. A row gets None if no label fits.
-One request per row. The labels come from the other table of JOIN operator
+With ``batch_size`` above 1, one request labels several rows. The labels come from the other table of JOIN operator
 """
 
 import json
 from collections.abc import Hashable
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pandas as pd
 
 from aidm_semantic_query.llm.client import LLMClient, Message
+from aidm_semantic_query.sem_ops.batch import IMAGE_ITEM_NOTE, run_in_batches
 from aidm_semantic_query.sem_ops.common import (
-    COLUMN_PATTERN,
-    IMAGE_COLUMN_PATTERN,
+    build_batch_messages,
     build_messages,
     complete_json,
+    parse_claim,
     parse_columns,
+    parse_items,
 )
 
 NO_LABEL: str = "none"
@@ -40,13 +41,11 @@ def sem_classify(
     labels: list[str],
     client: LLMClient,
     output_column: str = "label",  # column which contains result
+    batch_size: int = 1,
 ) -> pd.DataFrame:
     """Return a copy of ``df`` with the matching label, or None, for each row."""
     columns: list[str] = parse_columns(instruction, df)
-    image_columns: frozenset[str] = frozenset(IMAGE_COLUMN_PATTERN.findall(instruction))
-    claim: str = COLUMN_PATTERN.sub(
-        lambda match: "" if match[1] in image_columns else match[1], instruction
-    )
+    claim, image_columns = parse_claim(instruction)
     system_prompt: str = (
         "You will be given some context, a question and a list of labels. "
         f"Labels: {json.dumps(labels)}. "
@@ -54,19 +53,37 @@ def sem_classify(
         f'or "{NO_LABEL}" if no label fits.'
     )
 
-    def classify_row(row: dict[Hashable, Any]) -> str | None:
-        """Send one request for one row and return the matched label."""
+    batch_prompt: str = (
+        "You will be given one question, called the claim, several numbered items and "
+        f"a list of labels. {IMAGE_ITEM_NOTE if image_columns else ''}"
+        f"Labels: {json.dumps(labels)}. "
+        "Answer the question for every item separately. "
+        "Return only a JSON object that maps every item number to one label from the "
+        f'list, or to "{NO_LABEL}" if no label fits.'
+    )
+
+    def classify_row(row: dict[Hashable, Any]) -> object:
+        """Send one request for one row and return the label as the model wrote it."""
         messages: list[Message] = build_messages(
             row, columns, claim, system_prompt, image_columns=image_columns
         )
-        answer: dict[str, Any] = complete_json(client, messages, ["label"])
-        return match_label(answer["label"], labels)
+        return complete_json(client, messages, ["label"])["label"]
 
-    # The proxy allows 20 concurrent requests; map() returns results in row order.
-    with ThreadPoolExecutor(max_workers=20) as executor:
-        predicted_labels: list[str | None] = list(
-            executor.map(classify_row, df.to_dict(orient="records"))
-        )
+    answer_labels: list[object] = run_in_batches(
+        df.to_dict(orient="records"),
+        batch_size,
+        client,
+        run_row=classify_row,
+        build_batch=lambda batch: build_batch_messages(
+            batch, columns, claim, batch_prompt, image_columns=image_columns
+        ),
+        parse_batch=lambda answer, row_count: parse_items(
+            answer, row_count, lambda value: value if isinstance(value, str) else None
+        ),
+    )
+    predicted_labels: list[str | None] = [
+        match_label(answer_label, labels) for answer_label in answer_labels
+    ]
 
     # dtype=object keeps None; a plain list would turn it into NaN.
     label_column: pd.Series = pd.Series(predicted_labels, index=df.index, dtype=object)

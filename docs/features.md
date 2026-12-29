@@ -23,8 +23,8 @@ The interface is Python: the `SemFrame` class (section 2.1); there is no separat
 | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `TableScan(connection, table, columns, where="")` | `SELECT columns FROM "table" [WHERE ...]` on DuckDB, returns one dict per row | `where` filters in SQL, before the LLM is called. The optimizer fills it (section 2.3). The string is concatenated straight into the SQL (see edge-cases). |
 | `Filter(condition, child)` | Keeps the rows that satisfy a SQL condition | No LLM call. Streams, one DuckDB query per row. |
-| `SemFilter(instruction, child, client)`                                          | Keeps the rows for which the LLM answers True                                               | Parallel (sliding window of 20), see section 3. 1 request per row (plus retries on malformed answers).                                                               |
-| `SemMap(instruction, child, client, output_columns)`                             | Adds new columns from the LLM's JSON answer                                                 | Parallel (sliding window of 20), see section 3. 1 request per row (plus retries). Returns the enriched row.                                                          |
+| `SemFilter(instruction, child, client, batch_size=1)`                                      | Keeps the rows for which the LLM answers True                                               | Parallel (sliding window of 20), see section 3. 1 request per row (plus retries on malformed answers).                                                               |
+| `SemMap(instruction, child, client, output_columns, batch_size=1)`                             | Adds new columns from the LLM's JSON answer                                                 | Parallel (sliding window of 20), see section 3. 1 request per row (plus retries). Returns the enriched row.                                                          |
 | `SemJoin(left_node, right_node, condition, client, strategy=AUTO, verify=True)`   | Yields `{**left, **right}` for every pair that satisfies the condition                      | **Blocking**. Calls `sem_join`, section 4. Column names must differ between the two sides.                                                                           |
 | `Join(left_node, right_node, left_on, right_on)`                                 | Relational equi-join: yields `{**left, **right}` where `left[left_on] == right[right_on]`   | Hash join, no LLM call, section 2.2. Blocks on the right side only; streams the left side.                                                                           |
 | `Project(columns, child)`                                                        | Keeps only the given columns                                                                |                                                                                                                                                                      |
@@ -124,6 +124,15 @@ condition on the key of a `Join` is pushed into one side only.
 
 ## 4. Semantic operators (`sem_ops/`)
 
+### Shared helpers
+
+- `common.py`: `parse_claim` (instruction to claim and image columns), `text_line`, `build_messages` (one row),
+  `build_batch_messages` (several rows), `complete_with_retry` (the only retry loop), `parse_items`.
+- `batch.py`: `run_parallel` (thread pool) and `run_in_batches` (split, ask, retry, fall back to single rows).
+  An operator supplies its prompts, its parser and how to handle one row.
+- `plan/operators/semantic/window.py`: `stream_batches`, the sliding window of `SemFilter` and `SemMap`.
+- `batch_size=1` sends the one-row prompts, so its requests match older cached and measured ones.
+
 ### Instruction syntax
 
 Columns are mentioned in curly braces:
@@ -152,7 +161,9 @@ Columns are mentioned in curly braces:
   batches. The window then holds 20 batches, so a `Limit` above can cost up to 20 × `batch_size` rows.
   Movie Q3 uses `batch_size=10`; the default stays 1.
 
-### `sem_map(df, instruction, client, output_columns)`
+### `sem_map(df, instruction, client, output_columns, batch_size=1)`
+
+- `batch_size` above 1 asks for one JSON object per item. Tested offline only: no cost or quality measured yet.
 
 - `output_columns = {new_column_name: description}`; the model is asked to return **one JSON object** with exactly those keys.
 - Strips a ` ```json ` code fence if present (`strip_code_fence`).
@@ -161,7 +172,9 @@ Columns are mentioned in curly braces:
   (test: `test_each_retry_request_has_a_new_cache_key`). When the attempts run out and it is still broken, every key gets `None` and the pipeline moves on.
 - An output column with the same name as an input column replaces that column. The input data is not modified (`test_sem_map_does_not_modify_input`).
 
-### `sem_classify(df, instruction, labels, client, output_column="label")`
+### `sem_classify(df, instruction, labels, client, output_column="label", batch_size=1)`
+
+- `batch_size` above 1 asks for one label per item. Tested offline only: no cost or quality measured yet.
 
 - Assigns each row one label from a list of strings, or `None` if no label fits.
 - Asks for `{"label": ...}` through `complete_json`; matching ignores case and outer spaces.
@@ -270,7 +283,7 @@ Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
 
 ## 8. Test suite (offline, no API cost)
 
-`uv run python -m pytest` → **237 tests pass** (23 files, run with the `siglip` extra installed). Without
+`uv run python -m pytest` → **257 tests pass** (25 files, run with the `siglip` extra installed). Without
 the extra, `test_prefilter.py` is skipped, as in CI. Test groups:
 
 | File                                              | Count | Checks                                                            |
@@ -282,6 +295,8 @@ the extra, `test_prefilter.py` is skipped, as in CI. Test groups:
 | `test_sem_join_classify.py`                       |    15 | classify strategy, several labels per image, long lists, `verify` |
 | `test_join.py`                                    |    13 | relational `Join` and `SemFrame.join`                              |
 | `test_sem_filter_retry.py`                        |    13 | True/False parsing, retries, dropping a row with a warning        |
+| `test_sem_filter_batch.py`                        |    14 | batched filter: order, retry, fallback, images, `SemFrame`        |
+| `test_sem_batch_shared.py`                        |     6 | batched `sem_map` and `sem_classify`, values kept as they are     |
 | `test_sem_join.py`                                |    11 | nested `SemJoin`, empty sides, shared column names, strategies    |
 | `test_image_columns.py`                           |    10 | image markers and errors                                          |
 | `test_sem_join_prefilter.py`                      |     9 | prefilter inside the join, with a fake prefilter                  |

@@ -11,7 +11,7 @@ See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 
 ## 1. Health check (2026-12-28)
 
-- `uv run python -m pytest`: **237 passed** with the `siglip` extra installed [code]. flake8 was not run locally.
+- `uv run python -m pytest`: **257 passed** with the `siglip` extra installed [code]. flake8 was not run locally.
 - All 9 handout benchmarks have run 3 or more times against the real API [run].
 - CI installs no `siglip` extra, so it skips `test_prefilter.py`. Predicate pushdown is checked offline only.
 - `benchmark/run_all.sh` runs every benchmark, 3 rounds by default.
