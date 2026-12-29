@@ -96,7 +96,7 @@ flowchart TB
     PAIRS --> KIND{"what does the<br/>condition read?"}
 
     KIND -- "text x text" --> TT["nested<br/>one text request per pair"]
-    KIND -- "one image column x<br/>one image column" --> II["if SigLIP loads: keep the 10 closest<br/>right images per left image,<br/>both directions, then nested, two images per request"]
+    KIND -- "one image column x<br/>one image column" --> II["nested<br/>one request per pair, two images"]
     KIND -- "anything else" --> REST["nested<br/>one request per pair"]
     KIND -- "one text column x<br/>columns with an image" --> PRE["if there is exactly one image column<br/>and SigLIP loads: keep the<br/>top images per label"]
 
@@ -119,7 +119,7 @@ flowchart TB
 | Condition reads                                                 | `AUTO` picks    | SigLIP                   | Verify | Requests (N, M = distinct values)       |
 | --------------------------------------------------------------- | --------------- | ------------------------ | ------ | --------------------------------------- |
 | text x text                                                     | `nested`        | no                       | no     | N x M                                   |
-| one image column x one image column                             | `nested`        | yes, per pair            | no     | up to 21 x N in a self-join, two images |
+| one image column x one image column                             | `nested`        | no                       | no     | N x M, two images                       |
 | one text column x one image column                              | `image_caption` | yes                      | yes    | images + match + matched pairs          |
 | one text column x several item columns with an image, 2+ labels | `classify`      | yes, if one image column | yes    | per item and 50 labels, + matched pairs |
 | one text column x several item columns with an image, 1 label   | `nested`        | yes, if one image column | no     | one per item                            |
@@ -131,10 +131,8 @@ Limits:
 
 - `nested` grows with N x M: 100 x 100 distinct values are 10,000 requests. The `embedding` strategy that
   would narrow text pairs is not implemented.
-- An image x image join is prefiltered: each left image keeps its 10 closest right images, every chosen pair is
-  asked in both directions, and a pair of the same image is always asked. SigLIP measures how alike two images
-  look, not the condition: on q9 samples it kept 0.75-1.00 of the true pairs of 20 images, 0.66-0.78 of
-  100 images and 0.38-0.44 of 300 images (`docs/progress.md`).
+- An image x image join asks about every pair, without a prefilter: 100 x 100 images are 10,000 requests. A
+  SigLIP pair filter was tried and removed because it lost too many true pairs (`docs/progress.md`).
 - In an image x image join the column names are removed from the claim, so the model is not told which
   attached image is which. A symmetric condition ("same animal?") is less affected than an ordered one
   ("is the first larger?").

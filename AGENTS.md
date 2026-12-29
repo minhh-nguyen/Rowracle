@@ -63,8 +63,8 @@ In short (2026-12-29):
 
 - Semantic filter, map and join work on text and images; all 9 handout queries
   have plans, some only on a small sample.
-- SigLIP prefilters text x image and image x image joins (optional `siglip` extra); image x image was run end to end
-  on small q9 samples only (100 images: F1 0.66 with `top_k` 20, now 10; 1 run).
+- SigLIP prefilters text x image joins (optional `siglip` extra); image x image joins run `nested` on every pair
+  (a SigLIP pair filter was tried and removed, see `docs/progress.md`).
 - `Rowracle` is the query API; `where()` and `join()` are the relational filter and join; the optimizer
   only pushes filters down.
 - `sem_filter`, `sem_map` and `sem_classify` take `batch_size` (default 1): several rows per request.

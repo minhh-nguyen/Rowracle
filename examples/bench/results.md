@@ -333,7 +333,8 @@ The engine prefilters joins only. This run used a one-off script: SigLIP keeps t
 
 ## Image x image join: SigLIP top 20, then `nested` (2026-12-29)
 
-The engine now keeps 10 images per image, not 20; no end-to-end run with 10 yet.
+This prefilter was removed afterwards: image × image joins run `nested` on every pair. Plain `nested` was not run
+on these samples, except on 20 images, where the prefilter kept every pair.
 
 SemBench E-commerce q9 (not one of the 9 handout queries): pairs of distinct products with the same category and
 dominant color. Random samples of the q9 selection (1,551 images), condition "`{a:image}` and `{b:image}` depict

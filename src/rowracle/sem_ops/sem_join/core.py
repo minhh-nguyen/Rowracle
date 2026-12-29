@@ -72,8 +72,8 @@ def sem_join(
     image_column: str | None = _single_image_column(sides, image_columns)
     strategy = _pick_strategy(strategy, sides, image_column, unique_pairs)
 
-    # SigLIP ranks images locally before any request; a text join has none to rank.
-    # Here the text column gives the labels, and each label keeps its closest images.
+    # use SigLIP to prefiler and ranks images
+    # ranks images against names, so it has nothing to do on a text join.
     if sides is not None and image_column is not None:
         prefilter: SiglipPrefilter | None = _load_prefilter()
         if prefilter is not None:
@@ -85,20 +85,6 @@ def sem_join(
             )
             unique_pairs = _prefilter_pairs(
                 unique_pairs, sides[0], image_column, prefilter, top_k
-            )
-
-    # Two images have no label side, so compare them with each other instead.
-    is_image_pair: bool = (
-        len(left_columns) == 1
-        and len(right_columns) == 1
-        and left_columns[0] in image_columns
-        and right_columns[0] in image_columns
-    )
-    if is_image_pair:
-        prefilter = _load_prefilter()
-        if prefilter is not None:
-            unique_pairs = _prefilter_image_pairs(
-                unique_pairs, left_columns[0], right_columns[0], prefilter
             )
 
     matched_pairs: pd.DataFrame
@@ -122,7 +108,7 @@ def sem_join(
 
 def _pick_strategy(
     requested_strategy: JoinStrategy,
-    sides: tuple[str, list[str]] | None,  # e.g. ("Track", ["uri"]) | None
+    sides: tuple[str, list[str]] | None,
     image_column: str | None,
     unique_pairs: pd.DataFrame,
 ) -> JoinStrategy:
@@ -151,10 +137,8 @@ def _pick_strategy(
 
 
 def _split_sides(
-    left_columns: list[str],  # e.g. ["Track"]
-    right_columns: list[str],  # e.g. ["uri"]
-    image_columns: frozenset[str],  # e.g. {"uri"}, from "{uri:image}"
-) -> tuple[str, list[str]] | None:  # e.g. ("Track", ["uri"])
+    left_columns: list[str], right_columns: list[str], image_columns: frozenset[str]
+) -> tuple[str, list[str]] | None:
     """Return (label column, item columns), or None if there is no such split.
 
     One side must be a single text column (the labels) and the other side must
@@ -209,28 +193,3 @@ def _prefilter_pairs(
     paths: list[str] = unique_pairs[image_column].dropna().drop_duplicates().tolist()
     kept_paths: set[str] = prefilter.keep(labels, paths, top_k=top_k)
     return unique_pairs.loc[unique_pairs[image_column].isin(list(kept_paths))]
-
-
-def _prefilter_image_pairs(
-    unique_pairs: pd.DataFrame,
-    left_column: str,
-    right_column: str,
-    prefilter: SiglipPrefilter,
-) -> pd.DataFrame:
-    """Return the pairs that SigLIP keeps for two image columns.
-
-    See `SiglipPrefilter.keep_pairs`: closest images, those pairs reversed,
-    and identical paths.
-    """
-    left_paths: list[str] = (
-        unique_pairs[left_column].dropna().drop_duplicates().tolist()
-    )
-    right_paths: list[str] = (
-        unique_pairs[right_column].dropna().drop_duplicates().tolist()
-    )
-    kept_pairs: set[tuple[str, str]] = prefilter.keep_pairs(left_paths, right_paths)
-    mask: list[bool] = [
-        pair in kept_pairs
-        for pair in zip(unique_pairs[left_column], unique_pairs[right_column])
-    ]
-    return unique_pairs.loc[mask]

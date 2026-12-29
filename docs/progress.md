@@ -1,6 +1,6 @@
 # Project progress
 
-Updated: 2026-12-29 (branch `main`: SigLIP prefilter for image × image joins).
+Updated: 2026-12-29 (branch `main`: image × image joins run `nested` without a prefilter).
 Compiled from the code, `git log`, `benchmark/csv/` and `examples/bench/`. Labels:
 
 - **[code]** read in the code or covered by the offline tests.
@@ -11,7 +11,7 @@ See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 
 ## 1. Health check (2026-12-29)
 
-- `uv run python -m pytest`: **281 passed** with the `siglip` extra installed [code]. The flake8 rules that can
+- `uv run python -m pytest`: **273 passed** with the `siglip` extra installed [code]. The flake8 rules that can
   fail CI were run locally on Python 3.12 and report nothing. The project needs Python 3.12 or newer [code].
 - All 9 handout benchmarks have run 3 or more times against the real API [run].
 - CI installs no `siglip` extra, so it skips `test_siglip_prefilter.py`. Predicate pushdown is checked offline only.
@@ -142,8 +142,8 @@ A batch only saves the repeated instruction, so long rows and images gain little
 15. `Filter` node and rule-based predicate pushdown (`plan/optimizer.py`), checked offline only.
 16. Batched prompts: `batch_size` in `sem_filter`, `sem_map` and `sem_classify`, with one shared runner, retry loop
     and sliding window. Movie Q3 uses size 10; the default is 1.
-17. SigLIP prefilter for image × image joins: `keep_pairs` keeps the 10 closest other right images per
-    left image, those pairs reversed, and identical paths.
+17. Tried and removed: a SigLIP pair prefilter for image × image joins (`keep_pairs`, in commits `2156649` and
+    `3c5fad7`). It saved requests but lost too many true pairs, so these joins run `nested` on every pair again.
     Recall of the filter alone on E-commerce q9 samples (real SigLIP, no API calls, range over
     3 random samples). It is the upper bound for the whole join, because the LLM never sees a
     dropped pair:
@@ -155,7 +155,7 @@ A batch only saves the repeated instruction, so long rows and images gain little
     | 300 | 90,000 | 0.26–0.27 | 0.38–0.44 | 4,748–4,870 | 0.53–0.60 |
 
     A score threshold instead of `top_k` kept about 2,600 pairs at 300 images with recall 0.25.
-    The engine used 5 at first, then 20 for one test, and now uses the default 10 of `SiglipPrefilter`.
+    The engine used 5 at first, then 20 for one test, then 10.
 
     End to end through `sem_join` with `top_k=20` (not the current 10), then `nested`, seed 0, `gpt-6-luna`, 1 run each, identical
     pairs not scored [run]:
@@ -187,8 +187,7 @@ A batch only saves the repeated instruction, so long rows and images gain little
 6. The image prefilter assumes the condition means "the image shows the label": negations and unrelated
    properties can silently lose matches. A label with more matching images than `top_k` (10) can lose
    some. Not tested; runs marked `top_k` 5 predate this default.
-   - Image × image joins: the filter keeps images that look alike, and with 10 per image it
-     drops 56 to 62% of the true pairs of 300 images (q9 samples, section 5) [run].
+   - Image × image joins have no prefilter, so their cost grows with rows × rows.
 7. The prefilter does not reuse image vectors between joins [code].
 8. `Rowracle` takes a DataFrame only (no data loader); ecomm q1, q3 and animals q10 do not use it.
 9. The optimizer only pushes filters down (no reordering, no estimates); `GroupBy` has no `SUM`/`AVG`; `sem_score` is an empty stub.
@@ -212,8 +211,7 @@ A batch only saves the repeated instruction, so long rows and images gain little
 2. Data loader for `Rowracle`; this matters most for the held-out queries.
 3. Run Movie Q1 and both E-comm queries on larger data, estimating cost first.
 4. Order several semantic filters by sampled selectivity, then `SUM`/`AVG`.
-5. Test the prefilter on a join where it could fail (a negation, many matches per label). For image × image,
-   repeat the q9 runs (3 per size) and commit the measuring script; the current one was not kept.
+5. Test the prefilter on a join where it could fail (a negation, many matches per label).
 6. Choose `batch_size` from the length of the instruction and of the rows instead of a fixed number; measure
    `sem_classify` in batches, and `sem_map` with long outputs.
 7. Measure predicate pushdown on a query with a filter after a join.
