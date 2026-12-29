@@ -163,7 +163,8 @@ Columns are mentioned in curly braces:
 
 ### `sem_map(df, instruction, client, output_columns, batch_size=1)`
 
-- `batch_size` above 1 asks for one JSON object per item. Tested offline only: no cost or quality measured yet.
+- `batch_size` above 1 asks for one JSON object per item. On Ecomm Q3 (200 rows) batch 10 kept the quality and was
+  faster, but still cost 75% of batch 1 (`examples/bench/results.md`). The default stays 1.
 
 - `output_columns = {new_column_name: description}`; the model is asked to return **one JSON object** with exactly those keys.
 - Strips a ` ```json ` code fence if present (`strip_code_fence`).
