@@ -40,7 +40,7 @@ src/aidm_semantic_query/
   sem_ops/                 # sem_filter.py, sem_map.py, sem_classify.py, sem_join/, batch.py, common.py, siglip_prefilter.py, score.py (stub)
   utils/how_to_use_api_proxy.py  # course reference; do not modify
   plan/optimizer.py        # predicate pushdown
-  api/sem_frame.py         # SemFrame, the chainable query API
+  api/sem_q.py             # SemQ, the chainable query API
   functions/, sql/, api/loader.py  # placeholders
 tests/                     # offline pytest tests with FakeClient
 benchmark/                 # runnable benchmark queries, one file each (not shipped)
@@ -63,10 +63,10 @@ In short (2026-12-29):
 
 - Semantic filter, map and join work on text and images; all 9 handout queries
   have plans, some only on a small sample.
-- `SemFrame` is the query API; `where()` and `join()` are the relational filter and join; the optimizer
+- `SemQ` is the query API; `where()` and `join()` are the relational filter and join; the optimizer
   only pushes filters down.
 - `sem_filter`, `sem_map` and `sem_classify` take `batch_size` (default 1): several rows per request.
-- Missing: a data loader for `SemFrame`, a cost/quality policy, join reordering and selectivity
+- Missing: a data loader for `SemQ`, a cost/quality policy, join reordering and selectivity
   estimates, `SUM`/`AVG` in `GroupBy`, `sem_score`, the `embedding` join strategy.
 - `SemBench/` is a git submodule pinned upstream; if missing, run
   `git submodule update --init --recursive`. Do not modify it.

@@ -30,7 +30,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
 
-from aidm_semantic_query.api.sem_frame import SemFrame
+from aidm_semantic_query.api.sem_q import SemQ
 from aidm_semantic_query.benchmark import RUNS_DIR, append_run, benchmark_cache
 from aidm_semantic_query.config import PROJECT_ROOT, Config, load_config
 from aidm_semantic_query.llm.client import LLMClient
@@ -124,14 +124,14 @@ def run_mmqa_q7(setup: Setup, client: LLMClient) -> float:
 
 NO_SIGLIP: Patch = (core, "_load_prefilter", lambda: None)
 NO_VERIFY: Patch = (
-    SemFrame,
+    SemQ,
     "sem_join",
-    partialmethod(SemFrame.sem_join, verify=False),
+    partialmethod(SemQ.sem_join, verify=False),
 )
 NESTED: Patch = (
-    SemFrame,
+    SemQ,
     "sem_join",
-    partialmethod(SemFrame.sem_join, strategy=JoinStrategy.NESTED),
+    partialmethod(SemQ.sem_join, strategy=JoinStrategy.NESTED),
 )
 
 
