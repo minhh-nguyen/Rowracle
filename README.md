@@ -329,7 +329,7 @@ is in the submodule; the course query list is on Moodle.
 
 ```text
 src/aidm_semantic_query/
-    api/sem_frame.py         # SemQ: the user-facing query API
+    api/sem_q.py             # SemQ: the user-facing query API
     plan/operators/
         base.py              # Row and the Node interface
         relational/          # TableScan, Filter, Join, Project, Limit, Count, GroupBy, OrderBy
