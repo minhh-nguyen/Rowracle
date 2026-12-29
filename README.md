@@ -24,6 +24,7 @@ tree, and only the semantic operators call the model.
 flowchart TB
     Q["benchmark/*.py<br/>one file per handout query"] --> API["SemFrame (api/)<br/>chainable, lazy, checks column names"]
     API --> PLAN["plan/operators/<br/>tree of relational and semantic nodes"]
+    Q -. "some queries skip SemFrame" .-> PLAN
     PLAN --> REL["relational nodes<br/>scan, join, project, limit,<br/>count, group by, order by"]
     PLAN --> SEM["semantic nodes<br/>SemFilter, SemMap, SemJoin"]
     REL --> DB[("DuckDB<br/>tables registered from pandas")]
@@ -92,21 +93,25 @@ the full tables. `AUTO` chooses a path by which side holds images:
 ```mermaid
 flowchart TB
     IN["sem_join(left, right, condition)"] --> PAIRS["distinct value pairs"]
-    PAIRS --> KIND{"which sides<br/>hold images?"}
+    PAIRS --> KIND{"what does the<br/>condition read?"}
 
-    KIND -- "none: text x text" --> TT["nested<br/>one text request per pair"]
-    KIND -- "both: image x image" --> II["nested<br/>two images per request"]
-    KIND -- "one: text x image" --> PRE["SigLIP keeps the<br/>top images per label"]
+    KIND -- "text x text" --> TT["nested<br/>one text request per pair"]
+    KIND -- "image x image" --> II["nested<br/>two images per request"]
+    KIND -- "anything else" --> REST["nested<br/>one request per pair"]
+    KIND -- "one text column x<br/>columns with an image" --> PRE["if there is exactly one image column<br/>and SigLIP loads: keep the<br/>top images per label"]
 
-    PRE -- "one image column" --> CAP["image_caption<br/>caption each image,<br/>then match captions with labels"]
+    PRE -- "one item column,<br/>an image" --> CAP["image_caption<br/>caption each image,<br/>then match captions with labels"]
     PRE -- "several item columns,<br/>2+ labels" --> CLS["classify<br/>per item: which of these labels?"]
     PRE -- "several item columns,<br/>1 label" --> ONE["nested<br/>one request per pair"]
 
-    CAP --> VERIFY["verify<br/>ask again on the original pair"]
-    CLS --> VERIFY
+    CAP --> CHECK{"verify?"}
+    CLS --> CHECK
+    CHECK -- "True (default)" --> VERIFY["ask again on the original pair"]
+    CHECK -- "False" --> OUT["merge with both tables"]
 
-    TT --> OUT["merge with both tables"]
+    TT --> OUT
     II --> OUT
+    REST --> OUT
     ONE --> OUT
     VERIFY --> OUT
 ```
