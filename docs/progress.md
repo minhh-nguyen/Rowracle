@@ -52,6 +52,9 @@ Means of 6 runs per plan, two sessions on 2026-12-29 (about 09:55 and 10:15), em
 | Animals Q1  | `SemFrame`: sem_filter(image) → project               | 200 images            | P 0.73, R 0.73, rel. error 0.06  |   200 |    0.01578 |       79 |
 | Animals Q10 | TableScan → SemFilter → GroupBy → OrderBy → Limit(1)  | 200 images            | **right station** in 3 of 6 runs |   200 |    0.01575 |       84 |
 
+The E-comm q1 sample holds all 7 gold rows plus 13 random others, so its F1 says little about the full table.
+Animals Q10 was right in 4 of 12 runs when the 6 runs of 2026-12-28 are counted too.
+
 Movie Q3 numbers are for the `clearly_positive` wording at `BATCH_SIZE = 10` (3 runs); `overall_verdict` had
 rel. error 0.07 in the same runs. Results by batch size (1, 5, 10) are in `examples/bench/results.md`.
 Latency depends on the load of the proxy: compare seconds only inside one session.
@@ -162,8 +165,7 @@ A batch only saves the repeated instruction, so long rows and images gain little
 6. The image prefilter assumes the condition means "the image shows the label": negations and unrelated
    properties can silently lose matches. A label with more matching images than `top_k` (5, or 10 for
    `image_caption`) can lose some. Not tested.
-7. The prefilter encodes the label texts again for every batch of 16 images, and image vectors are not
-   reused between joins [code]. Encoding once should lower the ranking time (about 8 s on q7) [estimate].
+7. The prefilter does not reuse image vectors between joins [code].
 8. `SemFrame` takes a DataFrame only (no data loader); ecomm q1, q3 and animals q10 do not use it.
 9. The optimizer only pushes filters down (no reordering, no estimates); `GroupBy` has no `SUM`/`AVG`; `sem_score` is an empty stub.
 10. Text-to-text joins always use `nested`: cost grows with rows × rows.
