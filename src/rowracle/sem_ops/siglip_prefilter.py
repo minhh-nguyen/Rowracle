@@ -1,17 +1,9 @@
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 
 from PIL import Image
 
 MODEL_NAME: str = "google/siglip-base-patch16-224"
-
-
-class ImagePrefilter(Protocol):
-    def keep(
-        self, labels: list[str], paths: list[str], top_k: int | None = None
-    ) -> set[str]:
-        """Return the paths worth sending to the LLM for at least one label."""
-        ...
 
 
 def on_white(path: Path) -> Image.Image:
@@ -36,6 +28,7 @@ class SiglipPrefilter:
     def keep(
         self, labels: list[str], paths: list[str], top_k: int | None = None
     ) -> set[str]:
+        """Return the paths worth sending to the LLM for at least one label."""
         import torch
         from torch.nn.functional import normalize
 

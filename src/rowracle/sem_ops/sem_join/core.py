@@ -14,7 +14,7 @@ from rowracle.llm.client import LLMClient
 from rowracle.sem_ops.common import COLUMN_PATTERN, IMAGE_COLUMN_PATTERN
 from rowracle.sem_ops.sem_filter import sem_filter
 from rowracle.sem_ops.sem_join import classify, image_caption, nested
-from rowracle.sem_ops.siglip_prefilter import ImagePrefilter, SiglipPrefilter
+from rowracle.sem_ops.siglip_prefilter import SiglipPrefilter
 
 
 class JoinStrategy(Enum):
@@ -75,7 +75,7 @@ def sem_join(
     # use SigLIP to prefiler and ranks images
     # ranks images against names, so it has nothing to do on a text join.
     if sides is not None and image_column is not None:
-        prefilter: ImagePrefilter | None = _load_prefilter()
+        prefilter: SiglipPrefilter | None = _load_prefilter()
         if prefilter is not None:
             # None keeps the prefilter's own default.
             top_k: int | None = (
@@ -168,7 +168,7 @@ def _single_image_column(
 
 
 @functools.cache
-def _load_prefilter() -> ImagePrefilter | None:
+def _load_prefilter() -> SiglipPrefilter | None:
     """Load SigLIP once per process; None if it cannot be loaded."""
     try:
         return SiglipPrefilter()
@@ -183,7 +183,7 @@ def _prefilter_pairs(
     unique_pairs: pd.DataFrame,
     label_column: str,
     image_column: str,
-    prefilter: ImagePrefilter,
+    prefilter: SiglipPrefilter,
     top_k: int | None,
 ) -> pd.DataFrame:
     """Return the pairs whose image the prefilter keeps for at least one label."""

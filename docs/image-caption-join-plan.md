@@ -45,7 +45,7 @@ Done when: a test with a client that answers slowly for the first row still retu
 
 ### 2. Let the join choose the SigLIP `top_k` (`sem_ops/siglip_prefilter.py`)
 
-`keep()` of `SiglipPrefilter`, and of the `ImagePrefilter` protocol, takes an optional `top_k` that overrides
+`keep()` of `SiglipPrefilter` takes an optional `top_k` that overrides
 the instance value. One loaded model then serves both strategies (a prefilter per `top_k` would load SigLIP
 twice). Classify keeps 5; `image_caption` passes 10, as measured, once it exists (step 4).
 
