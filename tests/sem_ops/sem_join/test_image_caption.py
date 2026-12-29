@@ -6,10 +6,10 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from aidm_semantic_query.api.sem_q import SemQ
-from aidm_semantic_query.llm.client import Message
-from aidm_semantic_query.sem_ops.sem_join import JoinStrategy, image_caption, sem_join
-from aidm_semantic_query.sem_ops.sem_join.image_caption import (
+from rowracle.api.rowracle import Rowracle
+from rowracle.llm.client import Message
+from rowracle.sem_ops.sem_join import JoinStrategy, image_caption, sem_join
+from rowracle.sem_ops.sem_join.image_caption import (
     _caption_match_condition,
     _image_caption_instruction,
 )
@@ -128,7 +128,7 @@ def test_auto_picks_image_caption_for_text_against_images(tmp_path: Path) -> Non
     assert client.stats.calls == 4  # 2 captions + 2 labels x 1 caption
 
 
-def test_sem_q_passes_the_strategy_and_a_wider_prefilter(
+def test_rowracle_passes_the_strategy_and_a_wider_prefilter(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     images: list[str] = make_images(tmp_path, 1)
@@ -137,9 +137,9 @@ def test_sem_q_passes_the_strategy_and_a_wider_prefilter(
     use_prefilter(monkeypatch, prefilter)
 
     result: pd.DataFrame = (
-        SemQ.from_frame(airlines("Delta"), client)
+        Rowracle.from_frame(airlines("Delta"), client)
         .sem_join(
-            SemQ.from_frame(pd.DataFrame({"uri": images}), client),
+            Rowracle.from_frame(pd.DataFrame({"uri": images}), client),
             CONDITION,
             verify=False,
             strategy=IMAGE_CAPTION,

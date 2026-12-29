@@ -28,7 +28,6 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.axes import Axes
 
-from aidm_semantic_query.benchmark import RUNS_DIR
 from benchmark.plot.plot_runs import (
     BASELINE_COLOUR,
     MUTED,
@@ -39,6 +38,7 @@ from benchmark.plot.plot_runs import (
     f1_per_run,
     rows_where,
 )
+from rowracle.benchmark import RUNS_DIR
 
 PROJECT_ROOT: Path = Path(__file__).resolve().parents[2]
 TARGET: Path = Path(__file__).parent / "prior_work.png"

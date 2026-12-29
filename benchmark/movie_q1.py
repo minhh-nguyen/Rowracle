@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from aidm_semantic_query.api.sem_q import SemQ
-from aidm_semantic_query.benchmark import QueryBenchmark
-from aidm_semantic_query.config import PROJECT_ROOT
-from aidm_semantic_query.llm.client import LLMClient
+from rowracle.api.rowracle import Rowracle
+from rowracle.benchmark import QueryBenchmark
+from rowracle.config import PROJECT_ROOT
+from rowracle.llm.client import LLMClient
 
 REVIEWS_CSV: Path = PROJECT_ROOT / "SemBench/files/movie/data/sf_2000/Reviews.csv"
 #: Small sample while developing: one LLM request per row costs real budget.
@@ -25,7 +25,7 @@ def run_q1(reviews_df: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     """Semantic part in Python, relational part (projection + LIMIT) in DuckDB."""
 
     return (
-        SemQ.from_frame(frame=reviews_df, client=client)
+        Rowracle.from_frame(frame=reviews_df, client=client)
         .sem_filter(
             instruction="Determine if the following movie review is clearly positive. Review: {reviewText}"
         )

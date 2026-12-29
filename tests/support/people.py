@@ -3,7 +3,7 @@
 import duckdb
 import pandas as pd
 
-from aidm_semantic_query.plan.operators import TableScan
+from rowracle.plan.operators import TableScan
 
 PEOPLE: pd.DataFrame = pd.DataFrame(
     {

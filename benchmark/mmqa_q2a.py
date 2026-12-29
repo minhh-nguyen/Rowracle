@@ -15,10 +15,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from aidm_semantic_query.api.sem_q import SemQ
-from aidm_semantic_query.benchmark import QueryBenchmark, precision_recall
-from aidm_semantic_query.config import PROJECT_ROOT
-from aidm_semantic_query.llm.client import LLMClient
+from rowracle.api.rowracle import Rowracle
+from rowracle.benchmark import QueryBenchmark, precision_recall
+from rowracle.config import PROJECT_ROOT
+from rowracle.llm.client import LLMClient
 
 #: SemBench's MMQA scale factor is the number of images (sf_100 = 100 images).
 #: The course says to start small to manage cost. The largest folder the generator
@@ -43,8 +43,8 @@ def run_q2a(
             image_blob.append({"uri": str(path)})
 
     images_df: pd.DataFrame = pd.DataFrame(image_blob)
-    images_ds: SemQ = SemQ.from_frame(images_df, client)
-    ap_warrior_ds: SemQ = SemQ.from_frame(ap_warrior_df, client)
+    images_ds: Rowracle = Rowracle.from_frame(images_df, client)
+    ap_warrior_ds: Rowracle = Rowracle.from_frame(ap_warrior_df, client)
 
     return (
         ap_warrior_ds.sem_join(

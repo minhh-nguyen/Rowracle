@@ -8,8 +8,8 @@ import re
 import threading
 from collections.abc import Callable
 
-from aidm_semantic_query.llm.client import LLMClient, LLMStats, Message
-from aidm_semantic_query.llm.type import ReasoningEffort
+from rowracle.llm.client import LLMClient, LLMStats, Message
+from rowracle.llm.type import ReasoningEffort
 
 
 def user_text(messages: list[Message]) -> str:

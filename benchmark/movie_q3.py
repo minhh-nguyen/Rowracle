@@ -19,14 +19,14 @@ from pathlib import Path
 
 import pandas as pd
 
-from aidm_semantic_query.api.sem_q import SemQ
-from aidm_semantic_query.benchmark import (
+from rowracle.api.rowracle import Rowracle
+from rowracle.benchmark import (
     QueryBenchmark,
     precision_recall,
     relative_error,
 )
-from aidm_semantic_query.config import PROJECT_ROOT
-from aidm_semantic_query.llm.client import LLMClient
+from rowracle.config import PROJECT_ROOT
+from rowracle.llm.client import LLMClient
 
 REVIEWS_CSV: Path = PROJECT_ROOT / "SemBench/files/movie/data/sf_2000/Reviews.csv"
 #: "clearly_positive" follows the SQL text; "overall_verdict" is closer to the gold label,
@@ -60,7 +60,7 @@ def run_q3(reviews: pd.DataFrame, client: LLMClient, instruction: str) -> pd.Dat
     """Return the taken_3 reviews that satisfy ``instruction``."""
 
     return (
-        SemQ.from_frame(reviews, client)
+        Rowracle.from_frame(reviews, client)
         .where("id = 'taken_3'")
         .sem_filter(instruction, batch_size=BATCH_SIZE)
         .execute()

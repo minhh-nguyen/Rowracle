@@ -2,13 +2,13 @@
 
 import pandas as pd
 
-from aidm_semantic_query.api.sem_q import SemQ
+from rowracle.api.rowracle import Rowracle
 from tests.support.fake_clients import FakeClient
 from tests.support.people import PEOPLE
 
 
-def make_people(client: FakeClient) -> SemQ:
-    return SemQ.from_frame(PEOPLE, client)
+def make_people(client: FakeClient) -> Rowracle:
+    return Rowracle.from_frame(PEOPLE, client)
 
 
 def test_filter_after_sem_filter_is_pushed_down() -> None:
@@ -53,7 +53,7 @@ def test_filter_is_not_pushed_below_limit() -> None:
 
 def test_filter_after_sem_join_is_pushed_into_its_side() -> None:
     client: FakeClient = FakeClient(answer="True")
-    cities: SemQ = SemQ.from_frame(
+    cities: Rowracle = Rowracle.from_frame(
         pd.DataFrame({"city": ["Bonn", "Ulm"]}), client
     )
 
@@ -85,7 +85,7 @@ def test_sql_value_keyword_is_not_a_column() -> None:
     frame: pd.DataFrame = pd.DataFrame({"day": pd.to_datetime(["2020-01-01"])})
 
     result: pd.DataFrame = (
-        SemQ.from_frame(frame, FakeClient()).where("day < current_date").execute()
+        Rowracle.from_frame(frame, FakeClient()).where("day < current_date").execute()
     )
 
     assert len(result) == 1

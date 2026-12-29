@@ -7,9 +7,9 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from aidm_semantic_query.llm.client import Message
-from aidm_semantic_query.sem_ops.sem_join import JoinStrategy, sem_join
-from aidm_semantic_query.sem_ops.sem_join import core as join_core
+from rowracle.llm.client import Message
+from rowracle.sem_ops.sem_join import JoinStrategy, sem_join
+from rowracle.sem_ops.sem_join import core as join_core
 from tests.support.fake_clients import FakeClient
 from tests.support.images import data_url, write_png
 

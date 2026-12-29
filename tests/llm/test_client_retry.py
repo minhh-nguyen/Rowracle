@@ -5,13 +5,13 @@ from typing import Any
 import pytest
 import requests
 
-from aidm_semantic_query.llm import client as client_module
-from aidm_semantic_query.llm.client import (
+from rowracle.llm import client as client_module
+from rowracle.llm.client import (
     MAX_CONNECTION_ATTEMPTS,
     LLMClient,
     Message,
 )
-from aidm_semantic_query.types import Config, Model
+from rowracle.types import Config, Model
 
 MESSAGES: list[Message] = [{"role": "user", "content": "Say True"}]
 RESPONSE: dict[str, Any] = {

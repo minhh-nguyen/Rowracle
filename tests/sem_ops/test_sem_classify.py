@@ -6,9 +6,9 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from aidm_semantic_query.llm.client import Message
-from aidm_semantic_query.sem_ops.common import MAX_RETRIES
-from aidm_semantic_query.sem_ops.sem_classify import match_label, sem_classify
+from rowracle.llm.client import Message
+from rowracle.sem_ops.common import MAX_RETRIES
+from rowracle.sem_ops.sem_classify import match_label, sem_classify
 from tests.support.fake_clients import FakeClient, ScriptedClient, column_value
 from tests.support.images import write_png
 

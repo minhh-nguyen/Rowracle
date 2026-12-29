@@ -1,6 +1,6 @@
 # Benchmarks
 
-One file per handout query. Each subclasses `QueryBenchmark` (`src/aidm_semantic_query/benchmark.py`) and
+One file per handout query. Each subclasses `QueryBenchmark` (`src/rowracle/benchmark.py`) and
 supplies its own load, plan and evaluation steps.
 
 ```bash

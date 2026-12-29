@@ -6,9 +6,9 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from aidm_semantic_query.llm.client import Message
-from aidm_semantic_query.sem_ops.sem_join import JoinStrategy, sem_join
-from aidm_semantic_query.sem_ops.sem_join import classify as classify_module
+from rowracle.llm.client import Message
+from rowracle.sem_ops.sem_join import JoinStrategy, sem_join
+from rowracle.sem_ops.sem_join import classify as classify_module
 from tests.support.fake_clients import FakeClient, user_text
 from tests.support.logo_join import (
     CONDITION,

@@ -16,11 +16,11 @@ from pathlib import Path
 
 import pandas as pd
 
-from aidm_semantic_query.api.sem_q import SemQ
-from aidm_semantic_query.benchmark import QueryBenchmark, precision_recall
-from aidm_semantic_query.config import PROJECT_ROOT
-from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.sem_ops.common import IMAGE_SUFFIXES
+from rowracle.api.rowracle import Rowracle
+from rowracle.benchmark import QueryBenchmark, precision_recall
+from rowracle.config import PROJECT_ROOT
+from rowracle.llm.client import LLMClient
+from rowracle.sem_ops.common import IMAGE_SUFFIXES
 
 DATA: Path = PROJECT_ROOT / "SemBench/files/mmqa/data/sf_100"
 TAMPA_AIRPORT: Path = DATA / "tampa_international_airport.csv"
@@ -46,8 +46,8 @@ def run_q7(
             ]
         }
     )
-    images_ds: SemQ = SemQ.from_frame(images_df, client)
-    airlines_ds: SemQ = SemQ.from_frame(airport_df, client)
+    images_ds: Rowracle = Rowracle.from_frame(images_df, client)
+    airlines_ds: Rowracle = Rowracle.from_frame(airport_df, client)
 
     return (
         airlines_ds.sem_join(

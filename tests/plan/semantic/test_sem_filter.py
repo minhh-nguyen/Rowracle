@@ -2,8 +2,8 @@
 
 import pandas as pd
 
-from aidm_semantic_query.llm.client import Message
-from aidm_semantic_query.plan.operators import Count, Limit, Project, Row, SemFilter
+from rowracle.llm.client import Message
+from rowracle.plan.operators import Count, Limit, Project, Row, SemFilter
 from tests.support.fake_clients import FakeClient, column_value, user_text
 from tests.support.people import scan_people
 

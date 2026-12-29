@@ -5,9 +5,9 @@ import logging
 import pandas as pd
 import pytest
 
-from aidm_semantic_query.llm.client import Message
-from aidm_semantic_query.sem_ops.common import BOOL_FORMAT_REMINDER, MAX_RETRIES
-from aidm_semantic_query.sem_ops.sem_filter import sem_filter
+from rowracle.llm.client import Message
+from rowracle.sem_ops.common import BOOL_FORMAT_REMINDER, MAX_RETRIES
+from rowracle.sem_ops.sem_filter import sem_filter
 from tests.support.fake_clients import ScriptedClient
 
 TABLE: pd.DataFrame = pd.DataFrame({"text": ["a zebra in the grass"]})

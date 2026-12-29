@@ -1,7 +1,7 @@
 # Scripts
 
 One-off utilities that the package does not import. Benchmark queries are in `benchmark/`; importable
-logic belongs in `src/aidm_semantic_query/`.
+logic belongs in `src/rowracle/`.
 
 | Script                    | What it does                                                                            |
 | ------------------------- | --------------------------------------------------------------------------------------- |

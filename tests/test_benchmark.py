@@ -6,17 +6,17 @@ import duckdb
 import pandas as pd
 import pytest
 
-from aidm_semantic_query import benchmark as benchmark_module
-from aidm_semantic_query.benchmark import (
+from rowracle import benchmark as benchmark_module
+from rowracle.benchmark import (
     QueryBenchmark,
     connect_with_tables,
     precision_recall,
     relative_error,
 )
-from aidm_semantic_query.config import Config
-from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.plan.operators import Project, SemFilter, TableScan
-from aidm_semantic_query.utils import how_to_use_api_proxy as proxy
+from rowracle.config import Config
+from rowracle.llm.client import LLMClient
+from rowracle.plan.operators import Project, SemFilter, TableScan
+from rowracle.utils import how_to_use_api_proxy as proxy
 from tests.support.fake_clients import FakeClient
 
 

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from aidm_semantic_query.plan.operators import Join, Limit, Row
+from rowracle.plan.operators import Join, Limit, Row
 
 
 @dataclass

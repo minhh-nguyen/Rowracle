@@ -18,13 +18,13 @@ from typing import NamedTuple, cast
 import duckdb
 import pandas as pd
 
-from aidm_semantic_query.benchmark import (
+from rowracle.benchmark import (
     QueryBenchmark,
     connect_with_tables,
 )
-from aidm_semantic_query.config import PROJECT_ROOT
-from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.plan.operators import (
+from rowracle.config import PROJECT_ROOT
+from rowracle.llm.client import LLMClient
+from rowracle.plan.operators import (
     GroupBy,
     Limit,
     OrderBy,
@@ -32,7 +32,7 @@ from aidm_semantic_query.plan.operators import (
     SemFilter,
     TableScan,
 )
-from aidm_semantic_query.sem_ops.common import (
+from rowracle.sem_ops.common import (
     IMAGE_COLUMN_PATTERN,
     validate_image_columns,
 )

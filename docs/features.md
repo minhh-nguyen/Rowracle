@@ -1,6 +1,6 @@
 # Engine features
 
-Describes what the current code does, read from `src/aidm_semantic_query/` and `benchmark/`. Special
+Describes what the current code does, read from `src/rowracle/` and `benchmark/`. Special
 situations (if X then Y) are in [edge-cases.md](edge-cases.md); the status of each query is in [progress.md](progress.md).
 
 ## 1. How a query runs
@@ -15,7 +15,7 @@ TableScan  →  SemFilter  →  Project  →  Limit        (for example Movie Q1
 ```
 
 The relational part runs on DuckDB (or pandas); the semantic part calls the LLM through `LLMClient`.
-The interface is Python: the `SemQ` class (section 2.1); there is no separate query language.
+The interface is Python: the `Rowracle` class (section 2.1); there is no separate query language.
 
 ## 2. Plan operators (`plan/operators/`: `relational/` and `semantic/`)
 
@@ -35,14 +35,14 @@ The interface is Python: the `SemQ` class (section 2.1); there is no separate qu
 
 `sem_score` is an empty stub, and the `embedding` join strategy is not implemented.
 
-### 2.1 `SemQ` (`api/sem_q.py`)
+### 2.1 `Rowracle` (`api/rowracle.py`)
 
 A frozen dataclass holding a plan node, the client and the output column names. Every method wraps the
-node and returns a new `SemQ`, so nothing runs until `execute()` (lazy evaluation).
+node and returns a new `Rowracle`, so nothing runs until `execute()` (lazy evaluation).
 
 ```python
 result: pd.DataFrame = (
-    SemQ.from_frame(reviews, client)
+    Rowracle.from_frame(reviews, client)
     .where("id = 'taken_3'")
     .sem_filter("The review is clearly positive: {reviewText}")
     .count("positive_review_cnt")
@@ -60,7 +60,7 @@ result: pd.DataFrame = (
 - An empty result keeps its column names.
 - Limits: input is a DataFrame only (no file loader); no cost/quality policy.
 
-### 2.2 Relational join (`Join`, `SemQ.join`)
+### 2.2 Relational join (`Join`, `Rowracle.join`)
 
 An inner equi-join, run as a **hash join**: read the right side once into a dictionary `key -> rows`
 (build), then stream the left side and look each key up (probe).
@@ -81,7 +81,7 @@ roles.where("Role = 'Bob Whitewood'")
 - Output follows the order of the left side. Because the left side streams, a `Limit` above the join can
   stop early; the right side is always read in full, so put the smaller input on the right.
 - A missing key (`None`, `NaN`) matches nothing, as in SQL.
-- `SemQ.join` rejects an unknown key, and a column name that both sides have (unless it is the key,
+- `Rowracle.join` rejects an unknown key, and a column name that both sides have (unless it is the key,
   `left_on == right_on`, which is then kept once), while the plan is built.
 - Not supported: outer joins, several key columns, non-equality conditions.
 
@@ -160,7 +160,7 @@ Columns are mentioned in curly braces:
 - With `batch_size` above 1, one request judges several rows and answers with a JSON object of item number to
   true/false (reasoning effort fixed to `low`). An unusable answer is retried, then the rows of that batch are judged one by one;
   a batch rejected with HTTP 400 goes to single rows directly.
-- `SemQ.sem_filter(instruction, batch_size=...)` passes it to the `SemFilter` node, which groups the child rows into
+- `Rowracle.sem_filter(instruction, batch_size=...)` passes it to the `SemFilter` node, which groups the child rows into
   batches. The full window holds 20 batches (see the row goal in section 3 for `Limit`).
   Movie Q3 uses `batch_size=10`; the default stays 1.
 - Measured at size 10 (`examples/bench/results.md`): Movie Q3 cost 45-48% of size 1 with the same F1; on the images of
@@ -257,7 +257,7 @@ Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
 - The only path to the API proxy: `complete(messages) -> str`, records `stats` (number of calls, tokens, cost).
 - `stats` is updated under a `threading.Lock`, because `SemFilter` calls from several threads.
 - The cache is handled by the course helper `execute_chat_completions_request`; the key is the SHA-256 of the request JSON, stored in
-  `src/aidm_semantic_query/utils/openai_cache/`. A cached response still carries `usage`, so a re-run reports the same cost.
+  `src/rowracle/utils/openai_cache/`. A cached response still carries `usage`, so a re-run reports the same cost.
 - A dropped connection or a timeout is retried (3 attempts in total, waiting 1 s and 2 s); an HTTP error
   is not.
 - **Reasoning effort is chosen by text length** (images not counted): under 100 characters `none`, under 1000 `low`, otherwise `medium`.
@@ -273,7 +273,7 @@ Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
   timed `run_plan`, `evaluate`, `report`), and subclasses write only the query-specific steps.
 - `benchmark/` has one file per handout query (`movie_q1`, `movie_q3`, `ecomm_q1`, `ecomm_q3`, `mmqa_q1`,
   `mmqa_q2a`, `mmqa_q7`, `animals_q1`, `animals_q10`), plus `mmqa_q1_reljoin`, which is MMQA q1 written with
-  `SemQ.join` instead of a DuckDB view. All call the real API.
+  `Rowracle.join` instead of a DuckDB view. All call the real API.
 - Shared scoring functions: `relative_error` (for COUNT), `precision_recall` (for filter/list), `connect_with_tables`.
 - `QueryBenchmark.print_footer()` always prints `time=...s` followed by `client.stats` (the old `show_time` toggle was removed).
   A run answered from the API cache prints a time near zero, which is not a speed measurement.
@@ -292,9 +292,9 @@ the extra, `sem_ops/test_siglip_prefilter.py` is skipped, as in CI. Test groups:
 
 | File (under `tests/`) | Count | Checks |
 | --- | ---: | --- |
-| `api/test_sem_q.py`     | 45 | `SemQ` methods, column names, errors before any call     |
-| `api/test_sem_q_join.py`     | 6 | `SemQ.join`     |
-| `api/test_sem_q_batching.py`     | 7 | `batch_size` on `SemQ`: requests, values kept as they are, one thread pool     |
+| `api/test_rowracle.py`  | 45 | `Rowracle` methods, column names, errors before any call |
+| `api/test_rowracle_join.py`  | 6 | `Rowracle.join` |
+| `api/test_rowracle_batching.py`  | 7 | `batch_size` on `Rowracle`: requests, values kept as they are, one thread pool |
 | `plan/test_optimizer.py` | 6 | filter pushdown rules, requests saved |
 | `plan/relational/test_join.py` | 7 | relational `Join` node |
 | `plan/relational/test_group_by_and_order_by.py` | 6 | `GroupBy`, `OrderBy`, the Q10 relational chain |

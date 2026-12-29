@@ -30,7 +30,7 @@ The grade is depend on:
 ## Layout
 
 ```text
-src/aidm_semantic_query/
+src/rowracle/
   __init__.py, main.py     # console-script entrypoint (greeting only)
   config.py, config.yaml   # AIDM_USER, model settings, logging
   types.py                 # Model enum, Config dataclass
@@ -40,7 +40,7 @@ src/aidm_semantic_query/
   sem_ops/                 # sem_filter.py, sem_map.py, sem_classify.py, sem_join/, batch.py, common.py, siglip_prefilter.py, score.py (stub)
   utils/how_to_use_api_proxy.py  # course reference; do not modify
   plan/optimizer.py        # predicate pushdown
-  api/sem_q.py             # SemQ, the chainable query API
+  api/rowracle.py          # Rowracle, the chainable query API
   functions/, sql/, api/loader.py  # placeholders
 tests/                     # offline pytest tests with FakeClient
 benchmark/                 # runnable benchmark queries, one file each (not shipped)
@@ -49,7 +49,7 @@ examples/                  # recorded runs (not shipped)
 docs/                      # progress.md, features.md, edge-cases.md, course PDFs
 ```
 
-Importable logic belongs in `src/aidm_semantic_query/`; `benchmark/`, `scripts/`
+Importable logic belongs in `src/rowracle/`; `benchmark/`, `scripts/`
 and `examples/` are thin wrappers. Each `benchmark/<scenario>_q<n>.py` subclasses
 `QueryBenchmark` and only supplies its own load, plan and evaluation steps.
 
@@ -63,10 +63,10 @@ In short (2026-12-29):
 
 - Semantic filter, map and join work on text and images; all 9 handout queries
   have plans, some only on a small sample.
-- `SemQ` is the query API; `where()` and `join()` are the relational filter and join; the optimizer
+- `Rowracle` is the query API; `where()` and `join()` are the relational filter and join; the optimizer
   only pushes filters down.
 - `sem_filter`, `sem_map` and `sem_classify` take `batch_size` (default 1): several rows per request.
-- Missing: a data loader for `SemQ`, a cost/quality policy, join reordering and selectivity
+- Missing: a data loader for `Rowracle`, a cost/quality policy, join reordering and selectivity
   estimates, `SUM`/`AVG` in `GroupBy`, `sem_score`, the `embedding` join strategy.
 - `SemBench/` is a git submodule pinned upstream; if missing, run
   `git submodule update --init --recursive`. Do not modify it.
@@ -82,7 +82,7 @@ uv run python -m pytest                      # offline tests, no API calls
 uv run --env-file .env python -m benchmark.movie_q1   # real API calls: ask first
 ```
 
-- Requires Python 3.15 (`requires-python >=3.15`, `.python-version`); `uv`
+- Requires Python 3.12 or newer (`requires-python >=3.12`, `.python-version`); `uv`
   provisions it.
 - Prefer `uv run python -m pytest` over `uv run pytest`: the `.venv/bin/pytest`
   shebang can point at an old checkout path and fail to spawn. Fix with
@@ -90,7 +90,7 @@ uv run --env-file .env python -m benchmark.movie_q1   # real API calls: ask firs
 - GitHub Actions (`.github/workflows/python-app.yml`) runs `flake8` and the tests
   on pushes and pull requests to `main`. `flake8` is not a project dependency; do
   not claim linting passed unless you ran it.
-- `python -m aidm_semantic_query` does not work (no `__main__.py`).
+- `python -m rowracle` does not work (no `__main__.py`).
 - `AIDM_USER` is required by the API proxy; `.env` is loaded only via
   `--env-file .env`.
 
@@ -103,7 +103,7 @@ uv run --env-file .env python -m benchmark.movie_q1   # real API calls: ask firs
 - Chat models: `gpt-6-luna` (cheapest), `gpt-6.1-terra`, `gpt-6.1-sol`.
   Embeddings: `text-embedding-3-small`, `text-embedding-3-large`.
 - Every successful request is cached in
-  `src/aidm_semantic_query/utils/openai_cache/`, keyed by SHA-256 of the request
+  `src/rowracle/utils/openai_cache/`, keyed by SHA-256 of the request
   JSON. The cache is gitignored; reuse it to save budget, and don't delete it
   casually (`sanitize.sh` deletes all of it).
 - `config.CACHE_DIR` points at a different folder and is currently unused.

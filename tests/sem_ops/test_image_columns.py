@@ -6,7 +6,7 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from aidm_semantic_query.sem_ops.sem_filter import sem_filter
+from rowracle.sem_ops.sem_filter import sem_filter
 from tests.support.fake_clients import FakeClient, user_text
 from tests.support.images import write_png
 
