@@ -950,3 +950,27 @@ ranges in brackets. These supersede the single run above.
 - **Quality:** F1 is unchanged within noise. With `clearly_positive` the model accepts about 3 more reviews:
   recall rises a little, precision falls, and the count error improves because batch 1 undercounts.
 - One query and one model only.
+
+## Batched `sem_map`: Ecomm Q3 (2026-12-29)
+
+Brand extraction on 200 products (40 most frequent brands, 5 rows each, shuffled), `SemMap` node, `gpt-6-luna`,
+empty cache, 3 runs per size, sizes alternating in one session (label `map_batch_interleaved` in
+`benchmark/csv/ecomm_q3.csv`). This sample is larger than the 20 rows of the regular benchmark, which already
+reaches ARI 1.00. Exact = predicted brand equals `brandName`, ignoring case. Means, ranges in brackets.
+
+| Batch |                 ARI | Exact | Calls | Prompt tok. | Completion tok. | Cost (USD) | Time (s)         |
+| ----: | ------------------: | ----: | ----: | ----------: | --------------: | ---------: | ---------------- |
+|     1 | 0.993 (0.988-0.995) | 0.993 |   200 |      56,288 |           7,101 |     0.0090 | 31.5 (23.9-38.9) |
+|    10 | 0.989 (0.987-0.992) | 0.982 |    20 |      44,788 |           2,236 |     0.0067 | 5.5 (4.5-6.0)    |
+
+The bar was the one used for `sem_filter`: at most 50% of the cost and at most 0.03 lower quality.
+
+- **Cost: bar missed.** Batch 10 costs 75% of batch 1. The product descriptions are most of the prompt, so
+  sharing the instruction saves only 20% of the prompt tokens.
+- **Quality: bar met.** ARI fell by 0.004 and exact matches by 0.012. Most batch errors are one pattern in every
+  run: "UCB" instead of "United Colors of Benetton", which batch 1 always spelled out.
+- **Time:** every batch 10 run was faster than every batch 1 run.
+- No batch needed a retry or the row-by-row fallback.
+- **Not a pure batching effect:** batch 1 picks its reasoning effort by prompt length (`medium` for 127 of the 200
+  rows), batches always use `low`. Part of the saved completion tokens and time can come from that.
+- One query, short outputs and text only; long outputs and images are not measured.
