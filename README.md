@@ -133,9 +133,9 @@ Limits:
   would narrow text pairs is not implemented.
 - An image x image join asks about every pair, without a prefilter: 100 x 100 images are 10,000 requests. A
   SigLIP pair filter was tried and removed because it lost too many true pairs (`docs/progress.md`).
-- In an image x image join the column names are removed from the claim, so the model is not told which
-  attached image is which. A symmetric condition ("same animal?") is less affected than an ordered one
-  ("is the first larger?").
+- In an image x image join the claim names the images "image 1" and "image 2" instead of the columns, so an
+  ordered condition ("{a:image} is larger than {b:image}") says which image is which. The effect on accuracy
+  is not measured.
 
 `image_caption` in three steps:
 

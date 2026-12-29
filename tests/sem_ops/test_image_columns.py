@@ -8,7 +8,7 @@ import pytest
 
 from rowracle.sem_ops.sem_filter import sem_filter
 from tests.support.fake_clients import FakeClient, user_text
-from tests.support.images import write_png
+from tests.support.images import data_url, write_png
 
 INSTRUCTION: str = "Is there a zebra in {photo:image}?"
 
@@ -74,6 +74,49 @@ def test_image_column_name_is_not_in_claim_text(tmp_path: Path) -> None:
     claim: str = text.split("Claim: ", 1)[1]
     assert "ImagePath" not in claim
     assert "Claim: Does this image contain a zebra?" in text
+
+
+def test_two_image_columns_are_numbered_in_the_claim(
+    tmp_path: Path, client: FakeClient
+) -> None:
+    first: Path = write_png(tmp_path / "first.png", 8, 8)
+    second: Path = write_png(tmp_path / "second.png", 9, 9)
+    df: pd.DataFrame = pd.DataFrame({"a": [str(first)], "b": [str(second)]})
+
+    # b comes first in the instruction, so b is image 1.
+    sem_filter(df, "{b:image} is larger than {a:image}", client)
+
+    text: str = user_text(client.requests[0])
+    assert "[b]: (attached image 1)\n[a]: (attached image 2)" in text
+    assert "Claim: image 1 is larger than image 2" in text
+    images: list[dict[str, Any]] = [
+        part for part in user_content(client) if part["type"] == "image_url"
+    ]
+    assert [part["image_url"]["url"] for part in images] == [
+        data_url(second),
+        data_url(first),
+    ]
+
+
+def test_a_batch_labels_the_images_of_each_item(tmp_path: Path) -> None:
+    first: str = str(write_png(tmp_path / "first.png", 8, 8))
+    second: str = str(write_png(tmp_path / "second.png", 9, 9))
+    df: pd.DataFrame = pd.DataFrame({"a": [first, second], "b": [second, first]})
+    client: FakeClient = FakeClient(answer='{"1": true, "2": false}')
+
+    result: pd.DataFrame = sem_filter(
+        df, "{a:image} is larger than {b:image}", client, batch_size=2
+    )
+
+    assert len(result) == 1
+    assert [
+        part["text"].strip() if part["type"] == "text" else "<image>"
+        for part in user_content(client)
+    ] == [
+        "Claim: image 1 is larger than image 2",
+        *["Item 1:", "image 1:", "<image>", "image 2:", "<image>"],
+        *["Item 2:", "image 1:", "<image>", "image 2:", "<image>"],
+    ]
 
 
 # Rejected values

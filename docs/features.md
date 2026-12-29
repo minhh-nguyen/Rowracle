@@ -149,7 +149,8 @@ Columns are mentioned in curly braces:
   An instruction may only mention columns that `TableScan` selected.
 - `str.format` is not used, so real curly braces such as `{"stars": 5}` in an instruction cause no error.
 - In the "claim" sentence sent to the model, `{column}` is replaced by the column name, while `{column:image}` is **removed entirely** (replaced by an empty string),
-  so that a column name such as `ImagePath` does not leak into the prompt.
+  so that a column name such as `ImagePath` does not leak into the claim. With two or more image columns
+  the claim says `image 1`, `image 2` instead, in the order the instruction names them.
 
 ### `sem_filter(df, instruction, client, batch_size=1)`
 
@@ -288,7 +289,7 @@ Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
 
 ## 8. Test suite (offline, no API cost)
 
-`uv run python -m pytest` → **273 tests pass** (25 files, run with the `siglip` extra installed). Without
+`uv run python -m pytest` → **276 tests pass** (25 files, run with the `siglip` extra installed). Without
 the extra, `sem_ops/test_siglip_prefilter.py` is skipped, as in CI. Test groups:
 
 | File (under `tests/`) | Count | Checks |
@@ -308,14 +309,14 @@ the extra, `sem_ops/test_siglip_prefilter.py` is skipped, as in CI. Test groups:
 | `sem_ops/test_batching.py` | 16 | batched filter, map and classify: order, fallback, images, rejected batch |
 | `sem_ops/test_parse_answers.py` | 14 | True/False and batch answer parsing |
 | `sem_ops/test_complete_json.py` | 6 | retry conversation and cache keys |
-| `sem_ops/test_image_columns.py` | 11 | image markers, what is sent, rejected values |
+| `sem_ops/test_image_columns.py` | 13 | image markers, what is sent, rejected values |
 | `sem_ops/test_validate_image_columns.py` | 5 | validation before any call |
 | `sem_ops/test_encode_image.py` | 6 | JPEG data URL and downscaling |
 | `sem_ops/test_siglip_prefilter.py` | 7 | SigLIP ranking logic (`keep`) with a fake model |
 | `sem_ops/sem_join/test_strategies.py` | 7 | strategy choice and rejected input |
 | `sem_ops/sem_join/test_classify.py` | 11 | classify strategy, several labels per image, long lists, `verify` |
 | `sem_ops/sem_join/test_image_caption.py` | 7 | captions, `unknown`, match step |
-| `sem_ops/sem_join/test_prefilter.py` | 8 | prefilter inside text-image joins, with a fake prefilter |
+| `sem_ops/sem_join/test_prefilter.py` | 9 | prefilter inside text-image joins, with a fake prefilter; image-image joins skip it |
 | `llm/test_client_retry.py` | 7 | retry on connection errors |
 | `test_benchmark.py` | 7 | step order, printed time, scoring functions, run records |
 

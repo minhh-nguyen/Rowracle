@@ -8,7 +8,7 @@ import pytest
 from rowracle.api.rowracle import Rowracle
 from rowracle.sem_ops.sem_join import JoinStrategy, sem_join
 from rowracle.sem_ops.sem_join import core as join_core
-from tests.support.fake_clients import FakeClient
+from tests.support.fake_clients import FakeClient, user_text
 from tests.support.logo_join import (
     CONDITION,
     FakePrefilter,
@@ -113,3 +113,27 @@ def test_a_model_that_cannot_load_means_no_prefilter(
 
     # __wrapped__ skips the cache, so no result leaks into another test.
     assert REAL_LOAD.__wrapped__() is None
+
+
+def test_an_image_join_asks_every_pair_without_loading_the_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail() -> None:
+        raise AssertionError("an image x image join must not load SigLIP")
+
+    monkeypatch.setattr(join_core, "_load_prefilter", fail)
+    images: list[str] = make_images(tmp_path, 4)
+    client: FakeClient = FakeClient(answer="True")
+
+    result: pd.DataFrame = sem_join(
+        pd.DataFrame({"a": images[:2]}),
+        pd.DataFrame({"b": images[2:]}),
+        "{a:image} and {b:image} show the same color",
+        client,
+    )
+
+    assert len(result) == 4
+    assert client.stats.calls == 4
+    assert "Claim: image 1 and image 2 show the same color" in user_text(
+        client.requests[0]
+    )

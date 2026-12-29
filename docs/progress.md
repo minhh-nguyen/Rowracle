@@ -11,7 +11,7 @@ See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 
 ## 1. Health check (2026-12-29)
 
-- `uv run python -m pytest`: **273 passed** with the `siglip` extra installed [code]. The flake8 rules that can
+- `uv run python -m pytest`: **276 passed** with the `siglip` extra installed [code]. The flake8 rules that can
   fail CI were run locally on Python 3.12 and report nothing. The project needs Python 3.12 or newer [code].
 - All 9 handout benchmarks have run 3 or more times against the real API [run].
 - CI installs no `siglip` extra, so it skips `test_siglip_prefilter.py`. Predicate pushdown is checked offline only.

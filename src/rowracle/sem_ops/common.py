@@ -93,12 +93,23 @@ def parse_claim(instruction: str) -> tuple[str, frozenset[str]]:
     """Return the sentence sent to the model and the columns marked ``{name:image}``.
 
     Not str.format: it treats every {} as a placeholder, so a literal example such as
-    {"stars": 5} raises KeyError. Image placeholders vanish from the sentence: their
-    column name must not reach the prompt.
+    {"stars": 5} raises KeyError. The name of an image column must not reach the
+    sentence. A single image placeholder vanishes; several become "image 1",
+    "image 2", ..., so the model can tell which image the sentence means.
     """
     image_columns: frozenset[str] = frozenset(IMAGE_COLUMN_PATTERN.findall(instruction))
+    # The order of parse_columns, which is also the order of the attached images.
+    ordered_image_columns: list[str] = [
+        column
+        for column in dict.fromkeys(COLUMN_PATTERN.findall(instruction))
+        if column in image_columns
+    ]
+    image_names: dict[str, str] = {
+        column: f"image {number}" if len(ordered_image_columns) > 1 else ""
+        for number, column in enumerate(ordered_image_columns, start=1)
+    }
     claim: str = COLUMN_PATTERN.sub(
-        lambda match: "" if match[1] in image_columns else match[1], instruction
+        lambda match: image_names.get(match[1], match[1]), instruction
     )
     return claim, image_columns
 
@@ -205,7 +216,8 @@ def build_batch_messages(
 
     Without image columns the user message is one string. With them it is a list of
     parts, and every image directly follows the label of its item, so the model can
-    tell the images apart.
+    tell the images apart. Items with several images also label each one "image 1",
+    "image 2", ..., the names that the claim uses.
     """
     items: list[str] = []
     parts: list[Any] = [text_part(f"Claim: {claim}")]
@@ -217,11 +229,15 @@ def build_batch_messages(
         )
         items.append(f"Item {item_number}:\n{context}")
         parts.append(text_part(items[-1]))
-        parts += [
+        images: list[ImageContent] = [
             marked_image_part(column, row[column])
             for column in columns
             if column in image_columns
         ]
+        for image_number, image in enumerate(images, start=1):
+            if len(images) > 1:
+                parts.append(text_part(f"image {image_number}:"))
+            parts.append(image)
     if image_columns:
         return chat_messages(system_prompt, parts)
     return chat_messages(system_prompt, f"Claim: {claim}\n\n" + "\n".join(items))

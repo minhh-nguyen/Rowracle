@@ -72,8 +72,8 @@ def sem_join(
     image_column: str | None = _single_image_column(sides, image_columns)
     strategy = _pick_strategy(strategy, sides, image_column, unique_pairs)
 
-    # use SigLIP to prefiler and ranks images
-    # ranks images against names, so it has nothing to do on a text join.
+    # SigLIP ranks images against the label texts, so it only runs on text x image
+    # joins. Text x text and image x image joins ask about every pair.
     if sides is not None and image_column is not None:
         prefilter: SiglipPrefilter | None = _load_prefilter()
         if prefilter is not None:
