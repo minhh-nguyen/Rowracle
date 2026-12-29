@@ -10,6 +10,8 @@ from concurrent.futures import ThreadPoolExecutor
 from itertools import batched
 from typing import Any
 
+import requests
+
 from aidm_semantic_query.llm.client import LLMClient, Message
 from aidm_semantic_query.llm.type import ReasoningEffort
 from aidm_semantic_query.sem_ops.common import complete_with_retry
@@ -49,22 +51,31 @@ def run_in_batches[Result](
 
     ``batch_size`` 1 only uses ``run_row``. ``parse_batch`` gets the answer and the
     number of rows, and returns None if the answer is unusable. A batch that stays
-    unusable after all retries is run row by row, so it does not lose its rows.
+    unusable after all retries, or that the proxy rejects with HTTP 400, is run row by
+    row, so it does not lose its rows. Any other HTTP error reaches the caller.
     """
     check_batch_size(batch_size)
     if batch_size == 1:
         return run_parallel(run_row, rows)
 
     def run_batch(batch: tuple[dict[Hashable, Any], ...]) -> list[Result]:
-        results: list[Result] | None = complete_with_retry(
-            client,
-            build_batch(list(batch)),
-            lambda answer: parse_batch(answer, len(batch)),
-            f'Return only the JSON object with the keys "1" to "{len(batch)}".',
-            "batch",
-            # Fixed effort: long batch prompts would otherwise get "medium" by length.
-            reasoning_effort=ReasoningEffort.LOW,
-        )
+        results: list[Result] | None = None
+        try:
+            results = complete_with_retry(
+                client,
+                build_batch(list(batch)),
+                lambda answer: parse_batch(answer, len(batch)),
+                f'Return only the JSON object with the keys "1" to "{len(batch)}".',
+                "batch",
+                # Fixed effort: long batch prompts would otherwise get "medium" by length.
+                reasoning_effort=ReasoningEffort.LOW,
+            )
+        except requests.HTTPError as error:
+            # 400: the batch is too large, e.g. its answers exceed the output limit.
+            # Single rows can still fit; if one does not, its own error stops the query.
+            if error.response is None or error.response.status_code != 400:
+                raise
+            logger.warning("Batch of %d rows rejected: %s", len(batch), error)
         if results is not None:
             return results
         logger.warning(

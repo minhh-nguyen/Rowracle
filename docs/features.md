@@ -157,7 +157,8 @@ Columns are mentioned in curly braces:
 - `complete_bool`: a None answer is sent back with the reminder "Answer with exactly one word: True or False." and retried, at most `1 + MAX_RETRIES` = 6 calls. After that the row is dropped and a warning is logged.
 - Returns the rows whose result is True.
 - With `batch_size` above 1, one request judges several rows and answers with a JSON object of item number to
-  true/false (reasoning effort fixed to `low`). An unusable answer is retried, then the rows of that batch are judged one by one.
+  true/false (reasoning effort fixed to `low`). An unusable answer is retried, then the rows of that batch are judged one by one;
+  a batch rejected with HTTP 400 goes to single rows directly.
 - `SemFrame.sem_filter(instruction, batch_size=...)` passes it to the `SemFilter` node, which groups the child rows into
   batches. The window then holds 20 batches, so a `Limit` above can cost up to 20 × `batch_size` rows.
   Movie Q3 uses `batch_size=10`; the default stays 1.
@@ -285,7 +286,7 @@ Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
 
 ## 8. Test suite (offline, no API cost)
 
-`uv run python -m pytest` → **257 tests pass** (25 files, run with the `siglip` extra installed). Without
+`uv run python -m pytest` → **261 tests pass** (25 files, run with the `siglip` extra installed). Without
 the extra, `test_prefilter.py` is skipped, as in CI. Test groups:
 
 | File                                              | Count | Checks                                                            |
@@ -298,7 +299,7 @@ the extra, `test_prefilter.py` is skipped, as in CI. Test groups:
 | `test_join.py`                                    |    13 | relational `Join` and `SemFrame.join`                              |
 | `test_sem_filter_retry.py`                        |    13 | True/False parsing, retries, dropping a row with a warning        |
 | `test_sem_filter_batch.py`                        |    14 | batched filter: order, retry, fallback, images, `SemFrame`        |
-| `test_sem_batch_shared.py`                        |     6 | batched `sem_map` and `sem_classify`, values kept as they are     |
+| `test_sem_batch_shared.py`                        |    10 | batched `sem_map` and `sem_classify`, values kept as they are     |
 | `test_sem_join.py`                                |    11 | nested `SemJoin`, empty sides, shared column names, strategies    |
 | `test_image_columns.py`                           |    10 | image markers and errors                                          |
 | `test_sem_join_prefilter.py`                      |     9 | prefilter inside the join, with a fake prefilter                  |
