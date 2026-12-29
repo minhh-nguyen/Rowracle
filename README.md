@@ -345,7 +345,7 @@ src/aidm_semantic_query/
     types.py                 # Model enum, Config dataclass
     utils/                   # course API reference script (do not modify)
     api/loader.py, sql/      # planned, empty
-tests/                       # offline tests; client/ holds the fake clients
+tests/                       # offline tests, same layout as src/; support/ holds the fakes
 benchmark/                   # one file per query, run_all.sh, csv/ results, plot/
 examples/bench/              # recorded results and analyses
 scripts/                     # budget check and tuning utilities

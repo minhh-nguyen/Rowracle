@@ -287,35 +287,37 @@ Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
 
 ## 8. Test suite (offline, no API cost)
 
-`uv run python -m pytest` → **264 tests pass** (25 files, run with the `siglip` extra installed). Without
-the extra, `test_prefilter.py` is skipped, as in CI. Test groups:
+`uv run python -m pytest` → **269 tests pass** (25 files, run with the `siglip` extra installed). Without
+the extra, `sem_ops/test_siglip_prefilter.py` is skipped, as in CI. Test groups:
 
-| File                                              | Count | Checks                                                            |
-| ------------------------------------------------- | ----: | ----------------------------------------------------------------- |
-| `test_sem_frame.py`                                 |    45 | `SemFrame` methods, column names, errors before any call           |
-| `test_filter_pushdown.py`                         |     6 | optimizer rules, requests saved                                   |
-| `test_sem_classify.py`                            |    35 | label matching, retries, `None`, empty input, images              |
-| `test_sem_map.py`                                 |    20 | columns, JSON parsing, retries, `Limit`, images                   |
-| `test_sem_join_classify.py`                       |    15 | classify strategy, several labels per image, long lists, `verify` |
-| `test_join.py`                                    |    13 | relational `Join` and `SemFrame.join`                              |
-| `test_sem_filter_retry.py`                        |    13 | True/False parsing, retries, dropping a row with a warning        |
-| `test_sem_filter_batch.py`                        |    14 | batched filter: order, retry, fallback, images, `SemFrame`        |
-| `test_sem_batch_shared.py`                        |    12 | batched `sem_map` and `sem_classify`, values kept as they are     |
-| `test_sem_join.py`                                |    11 | nested `SemJoin`, empty sides, shared column names, strategies    |
-| `test_image_columns.py`                           |    10 | image markers and errors                                          |
-| `test_sem_join_prefilter.py`                      |     9 | prefilter inside the join, with a fake prefilter                  |
-| `test_benchmark.py`                               |     7 | step order, printed time, scoring functions, run records          |
-| `test_client_retry.py`                            |     7 | retry on connection errors                                        |
-| `test_complete_json_retry.py`                     |     6 | retry conversation and cache keys                                 |
-| `test_filter_tablescan.py`                        |     6 | scan with `where`, filtering, count, early stop, named columns    |
-| `test_groupby_orderby.py`                         |     6 | `GroupBy`, `OrderBy`, the Q10 relational chain                    |
-| `test_encode_image.py`, `test_image_downscale.py` |     6 | JPEG data URL and downscaling                                     |
-| `test_check_image_columns.py`                     |     5 | validation before any call                                        |
-| `test_prefilter.py`                               |     7 | SigLIP ranking logic with a fake model                            |
-| `test_sem_join_image_caption.py`                  |     7 | captions, `unknown`, match and verify steps                       |
-| `test_parallel_map.py`                            |     1 | `sem_map` keeps the input order                                   |
-| `test_parallel_filter.py`                         |     2 | output order, one call per row                                    |
-| `test_claim_text.py`                              |     1 | image column names stay out of the prompt                         |
+| File (under `tests/`) | Count | Checks |
+| --- | ---: | --- |
+| `api/test_sem_frame.py` | 45 | `SemFrame` methods, column names, errors before any call |
+| `api/test_sem_frame_join.py` | 6 | `SemFrame.join` |
+| `api/test_sem_frame_batching.py` | 7 | `batch_size` on `SemFrame`: requests, values kept as they are, one thread pool |
+| `plan/test_optimizer.py` | 6 | filter pushdown rules, requests saved |
+| `plan/relational/test_join.py` | 7 | relational `Join` node |
+| `plan/relational/test_group_by_and_order_by.py` | 6 | `GroupBy`, `OrderBy`, the Q10 relational chain |
+| `plan/semantic/test_sem_filter.py` | 10 | `SemFilter` over a scan, order, `Count`, early stop |
+| `plan/semantic/test_sem_map.py` | 2 | `SemMap` over a scan and below `Limit` |
+| `plan/semantic/test_sem_join.py` | 11 | nested `SemJoin`, pair order, empty sides, rejected inputs |
+| `sem_ops/test_sem_filter.py` | 4 | retries, dropping a row with a warning |
+| `sem_ops/test_sem_map.py` | 19 | columns, JSON parsing, retries, images, parallel rows |
+| `sem_ops/test_sem_classify.py` | 35 | label matching, retries, `None`, empty input, images |
+| `sem_ops/test_batching.py` | 16 | batched filter, map and classify: order, fallback, images, rejected batch |
+| `sem_ops/test_parse_answers.py` | 13 | True/False and batch answer parsing |
+| `sem_ops/test_complete_json.py` | 6 | retry conversation and cache keys |
+| `sem_ops/test_image_columns.py` | 11 | image markers, what is sent, rejected values |
+| `sem_ops/test_validate_image_columns.py` | 5 | validation before any call |
+| `sem_ops/test_encode_image.py` | 6 | JPEG data URL and downscaling |
+| `sem_ops/test_siglip_prefilter.py` | 7 | SigLIP ranking logic with a fake model |
+| `sem_ops/sem_join/test_strategies.py` | 7 | strategy choice and rejected input |
+| `sem_ops/sem_join/test_classify.py` | 11 | classify strategy, several labels per image, long lists, `verify` |
+| `sem_ops/sem_join/test_image_caption.py` | 7 | captions, `unknown`, match step |
+| `sem_ops/sem_join/test_prefilter.py` | 8 | prefilter inside the join, with a fake prefilter |
+| `llm/test_client_retry.py` | 7 | retry on connection errors |
+| `test_benchmark.py` | 7 | step order, printed time, scoring functions, run records |
 
-`FakeClient` (`tests/client/fake_client.py`) records every request and stands in for the real API.
+`FakeClient` (`tests/support/fake_clients.py`) records every request and stands in for the real API. The folders under
+`tests/` follow the package layout; see [../tests/README.md](../tests/README.md).
 `conftest.py` turns the prefilter off in all tests, so no test loads the real model.

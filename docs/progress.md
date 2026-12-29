@@ -11,11 +11,11 @@ See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 
 ## 1. Health check (2026-12-29)
 
-- `uv run python -m pytest`: **264 passed** with the `siglip` extra installed [code]. The flake8 rules that can
+- `uv run python -m pytest`: **269 passed** with the `siglip` extra installed [code]. The flake8 rules that can
   fail CI were run locally; they report only `SemFrame` as undefined in its own annotations when flake8 runs on
   Python 3.13, older than the project's 3.15.
 - All 9 handout benchmarks have run 3 or more times against the real API [run].
-- CI installs no `siglip` extra, so it skips `test_prefilter.py`. Predicate pushdown is checked offline only.
+- CI installs no `siglip` extra, so it skips `test_siglip_prefilter.py`. Predicate pushdown is checked offline only.
 - `benchmark/run_all.sh` runs every benchmark, 3 rounds by default.
 
 ## 2. Assignment requirements (`part-2-instructions.md`)
@@ -158,7 +158,7 @@ A batch only saves the repeated instruction, so long rows and images gain little
 10. Text-to-text joins always use `nested`: cost grows with rows × rows.
 11. All answers of a batch share one output limit (4096 tokens). A batch that hits it falls back to single rows,
     which costs more than no batching; not yet seen in a real run [code].
-12. The row goal of a `LIMIT` and the shared limit of 20 requests have no test in `tests/`, only offline probes.
+12. The shared limit of 20 requests has no test in `tests/`, only offline probes.
 
 ### Cleanup
 
