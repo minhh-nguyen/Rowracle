@@ -32,5 +32,6 @@ The folders follow `src/rowracle/`; test a behaviour at the layer that owns it.
 - Read the prompt with `user_text()` and `column_value()`, not by indexing into the message.
 - Rows run in parallel: `ScriptedClient` (answers in order) is only for one request at a time.
 - Make image files with `write_png()`. `conftest.py` turns the SigLIP prefilter off; install a
-  `FakePrefilter` with `use_prefilter()` when a test needs one.
+  `FakePrefilter` with `use_prefilter()` when a test needs one. The fake for image x image
+  joins, `FakePairPrefilter`, is in `sem_ops/sem_join/test_prefilter.py`, its only user so far.
 - Shared code goes to `support/`; never import from another `test_*.py` file.

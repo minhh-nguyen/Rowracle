@@ -206,35 +206,48 @@ Columns are mentioned in curly braces:
 
 ### Local image prefilter for joins (SigLIP, `sem_ops/siglip_prefilter.py`)
 
-**SigLIP** (`google/siglip-base-patch16-224`) is a model that scores how well a text and an image fit
-together. It runs on the local machine, so ranking costs no API money. Before the LLM sees anything,
-`sem_join` ranks all images against each label and keeps the union of the best **K = 5** per label. All
-other images are dropped. `image_caption` keeps the best **10** per label instead.
+**SigLIP** (`google/siglip-base-patch16-224`) is a model that scores how well a text and an image, or two
+images, fit together. It runs on the local machine, so ranking costs no API money. In a text-to-image join,
+before the LLM sees anything, `sem_join` ranks all images against each label and keeps the union of the
+best **K = 10** per label, for every strategy. All other images are dropped.
 
 ```text
-labels × images  →  SigLIP: top 10 per label  →  caption  →  match as text  →  verify
-                    SigLIP: top 5 per label   →  classify / nested  →  verify (classify only)
+labels × images  →  SigLIP: top 10 per label  →  caption  →  match as text  →  verify (image_caption)
+                                              →  classify / nested  →  verify (classify only)
+images × images  →  SigLIP: top 10 right images per left image, mirrored  →  nested
 ```
 
-- **Automatic, with no parameter.** It is used when the condition has exactly one text column on one side
-  and one image column (`{col:image}`) on the other; text joins never load the model. It is applied before
-  the strategy is chosen, so it also shrinks a forced `nested` join.
+- **Automatic, with no parameter.** It is used in two cases; text joins never load the model:
+  - one side is exactly one text column and the other side has exactly one image column (`{col:image}`),
+    alone or next to text columns: `SiglipPrefilter.keep` returns the **images** to keep;
+  - each side is exactly one image column: `SiglipPrefilter.keep_pairs` returns the **pairs** to keep:
+    the closest other images of each left image, the same pairs reversed, and identical paths.
+- It runs after the strategy is chosen and before any request, so it also shrinks a forced `nested` join.
 - **Optional dependency**: `uv sync --extra siglip` (torch, transformers, sentencepiece,
   protobuf). A plain `uv sync` removes them again. If the model cannot be loaded (`ImportError`,
   `OSError`), a warning is logged and the join runs without the prefilter.
 - The model is loaded once per process. The first run downloads it from Hugging Face; after that,
   `export HF_HUB_OFFLINE=1` stops it from contacting the hub.
 - Transparent images are placed on white first, so that dark logos stay visible.
-- **SigLIP sees the label value, not the condition.** For `"... the logo of the airline {Airlines}"` it
+- **SigLIP sees the values, not the condition.** For `"... the logo of the airline {Airlines}"` it
   compares each image with the airline name only. This assumes the condition means "the image shows the
   label". For a negation ("does **not** show") or a property unrelated to the label's appearance, it can
   drop the true matches.
 - **At most K images per label are sure to survive.** A label that truly matches more than K images can
   lose some (an image can still be kept through another label).
+- **Image × image joins** (limits; recall of the filter is in [progress.md](progress.md)):
+  - It keeps images that look alike. A condition about something else ("same category", "same brand") can
+    lose true matches.
+  - The top 10 is taken per **left** image, then every chosen pair is added in the other direction, so a
+    symmetric condition is asked both ways. An ordered condition pays for the extra requests too.
+  - A pair of the same path is always kept and takes no top-10 slot, so the result agrees with a join without
+    SigLIP. In a self-join this costs one request per image.
+  - `top_k` cannot be set through `sem_join`.
 - Text is truncated to the model's limit of 64 tokens.
 - Only joins use it; `sem_filter` and `sem_map` do not.
 
-Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
+Measured effect: [../examples/bench/results.md](../examples/bench/results.md), including the image × image join on
+E-commerce q9 samples.
 
 ## 5. Image support (image modality)
 
@@ -244,7 +257,7 @@ Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
 - **Downscale before sending**: the longest side is at most `IMAGE_MAX_SIDE = 960` px, keeping the aspect ratio (`cv2.INTER_AREA`),
   never enlarging; always re-encoded as JPEG quality 90. Reason: measured on 40 rows, 960 px was about 55% faster
   with unchanged accuracy.
-- **Check before calling the LLM**: `check_image_columns(df, image_columns)` walks every image cell before the plan runs, to
+- **Check before calling the LLM**: `validate_image_columns(df, image_columns)` walks every image cell before the plan runs, to
   avoid spending money and only then finding a bad row. Animals Q1 calls this function. The nodes (`SemFilter`) do not call it themselves; they check
   each row when they reach it.
 - A message with images has `content` as a list `[text part, image parts...]`; a text-only message is still a plain string,
@@ -287,7 +300,7 @@ Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
 
 ## 8. Test suite (offline, no API cost)
 
-`uv run python -m pytest` → **270 tests pass** (25 files, run with the `siglip` extra installed). Without
+`uv run python -m pytest` → **281 tests pass** (25 files, run with the `siglip` extra installed). Without
 the extra, `sem_ops/test_siglip_prefilter.py` is skipped, as in CI. Test groups:
 
 | File (under `tests/`) | Count | Checks |
@@ -297,7 +310,7 @@ the extra, `sem_ops/test_siglip_prefilter.py` is skipped, as in CI. Test groups:
 | `api/test_rowracle_batching.py`  | 7 | `batch_size` on `Rowracle`: requests, values kept as they are, one thread pool |
 | `plan/test_optimizer.py` | 6 | filter pushdown rules, requests saved |
 | `plan/relational/test_join.py` | 7 | relational `Join` node |
-| `plan/relational/test_group_by_and_order_by.py` | 6 | `GroupBy`, `OrderBy`, the Q10 relational chain |
+| `plan/relational/test_group_by_and_order_by.py` | 9 | `GroupBy`, `OrderBy`, the Q10 relational chain |
 | `plan/semantic/test_sem_filter.py` | 10 | `SemFilter` over a scan, order, `Count`, early stop |
 | `plan/semantic/test_sem_map.py` | 2 | `SemMap` over a scan and below `Limit` |
 | `plan/semantic/test_sem_join.py` | 11 | nested `SemJoin`, pair order, empty sides, rejected inputs |
@@ -310,11 +323,11 @@ the extra, `sem_ops/test_siglip_prefilter.py` is skipped, as in CI. Test groups:
 | `sem_ops/test_image_columns.py` | 11 | image markers, what is sent, rejected values |
 | `sem_ops/test_validate_image_columns.py` | 5 | validation before any call |
 | `sem_ops/test_encode_image.py` | 6 | JPEG data URL and downscaling |
-| `sem_ops/test_siglip_prefilter.py` | 7 | SigLIP ranking logic with a fake model |
+| `sem_ops/test_siglip_prefilter.py` | 12 | SigLIP ranking logic (`keep`, `keep_pairs`) with a fake model |
 | `sem_ops/sem_join/test_strategies.py` | 7 | strategy choice and rejected input |
 | `sem_ops/sem_join/test_classify.py` | 11 | classify strategy, several labels per image, long lists, `verify` |
 | `sem_ops/sem_join/test_image_caption.py` | 7 | captions, `unknown`, match step |
-| `sem_ops/sem_join/test_prefilter.py` | 8 | prefilter inside the join, with a fake prefilter |
+| `sem_ops/sem_join/test_prefilter.py` | 11 | prefilter inside text-image and image-image joins, with a fake prefilter |
 | `llm/test_client_retry.py` | 7 | retry on connection errors |
 | `test_benchmark.py` | 7 | step order, printed time, scoring functions, run records |
 

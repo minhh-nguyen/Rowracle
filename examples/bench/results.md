@@ -331,6 +331,35 @@ The engine prefilters joins only. This run used a one-off script: SigLIP keeps t
 - A top-K cut does not suit a counting query: it needs an upper bound on the number of matches in advance.
   The 3 zebras it drops are the 3 the LLM misses as well.
 
+## Image x image join: SigLIP top 20, then `nested` (2026-12-29)
+
+The engine now keeps 10 images per image, not 20; no end-to-end run with 10 yet.
+
+SemBench E-commerce q9 (not one of the 9 handout queries): pairs of distinct products with the same category and
+dominant color. Random samples of the q9 selection (1,551 images), condition "`{a:image}` and `{b:image}` depict
+objects of the same category and the same dominant surface color". Gold pairs come from `articleType` and
+`baseColour`. `gpt-6-luna`, 1 run each, pairs of an image with itself not scored.
+
+| Images | Gold pairs | Precision | Recall |   F1 | Calls | Cost (USD) | Time (s) |
+| -----: | ---------: | --------: | -----: | ---: | ----: | ---------: | -------: |
+|     20 |         16 |      0.80 |   1.00 | 0.89 |   400 |      0.024 |       81 |
+|    100 |        314 |      0.65 |   0.68 | 0.66 | 2,774 |      0.637 |      632 |
+
+With 20 images the prefilter keeps every pair; part of those answers came from the API cache, so their cost and
+time are not comparable.
+
+Recall of the prefilter alone (real SigLIP, no API request, range over 3 random samples). The LLM never sees a
+dropped pair, so this bounds the recall of the join:
+
+| Images | Recall, top 5 | Recall, top 10 | Pairs asked, top 10 | Recall, top 20 |
+| -----: | ------------: | -------------: | ------------------: | -------------: |
+|     20 |     0.75-1.00 |      0.75-1.00 |             260-290 |           1.00 |
+|    100 |     0.48-0.62 |      0.66-0.78 |         1,488-1,506 |      0.80-0.94 |
+|    300 |     0.26-0.27 |      0.38-0.44 |         4,748-4,870 |      0.53-0.60 |
+
+Limits: one query, one run per sample, `top_k` was 20 for the runs above. The scripts that made these numbers
+are not in the repository, so no row for them is in `benchmark/csv/`.
+
 ## Relational join (MMQA q1)
 
 `benchmark.mmqa_q1_reljoin` replaces the DuckDB view of q1 with `SemData.join`. It sends the same single

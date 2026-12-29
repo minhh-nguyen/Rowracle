@@ -68,3 +68,5 @@ uv run python -m benchmark.plot.compare_configs --label final_k5   # another lab
 `plot/overview_without_siglip.png` and `plot/overview_with_siglip.png` compare the SigLIP prefilter. They
 were drawn from selected rows of `csv/` by a one-off script that is not in the repository. Animals Q1 with
 SigLIP in that image is an experiment: the engine prefilters joins only, not filters.
+
+No benchmark here covers an image x image join; none of the 9 handout queries has one.

@@ -141,4 +141,4 @@ Update `docs/progress.md`, `docs/features.md` and `examples/bench/results.md` wi
 - The caption sentence and the threshold of 500 pairs were chosen after seeing the q2a and q7 failures.
 - Up to 500 pairs the match step is one request per pair; above, one per caption and 50 labels, which is
   stricter (it lost 3 of the 5 q2a pairs when forced there). Embeddings as a blocking step are not tried.
-- It applies to text-to-image joins only.
+- It applies to text-to-image joins only. Image-to-image joins use `nested` after their own SigLIP prefilter.

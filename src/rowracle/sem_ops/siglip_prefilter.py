@@ -1,17 +1,14 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from PIL import Image
 
-MODEL_NAME: str = "google/siglip-base-patch16-224"
-
-
-from typing import TYPE_CHECKING
-
 if TYPE_CHECKING:
     import torch
+
+MODEL_NAME: str = "google/siglip-base-patch16-224"
 
 
 def on_white(path: Path) -> Image.Image:
@@ -22,7 +19,7 @@ def on_white(path: Path) -> Image.Image:
 
 
 class SiglipPrefilter:
-    def __init__(self, top_k: int = 5) -> None:
+    def __init__(self, top_k: int = 10) -> None:
         if top_k < 1:
             raise ValueError(f"top_k must be at least 1, got {top_k}")
 
@@ -104,7 +101,12 @@ class SiglipPrefilter:
             return set()
 
         left_tensor: torch.Tensor = self._encode_images(left_paths)
-        right_tensor: torch.Tensor = self._encode_images(right_paths)
+        # A self-join has the same images on both sides, so encode them once.
+        right_tensor: torch.Tensor = (
+            left_tensor
+            if right_paths == left_paths
+            else self._encode_images(right_paths)
+        )
         scores: torch.Tensor = left_tensor @ right_tensor.T
         # An image is always most similar to itself; keep it from taking a top-k slot.
         for i_left, left_path in enumerate(left_paths):
@@ -116,9 +118,14 @@ class SiglipPrefilter:
         best: list[list[int]] = torch.topk(scores, k=k, dim=1).indices.tolist()
 
         # topk still returns a -inf cell when k reaches the number of right images.
-        return {
+        pairs: set[tuple[str, str]] = {
             (left_path, right_paths[i_right])
             for left_path, row in zip(left_paths, best, strict=True)
             for i_right in row
             if left_path != right_paths[i_right]
         }
+        # The condition may be symmetric ("same colour"), so ask both directions.
+        pairs |= {(right_path, left_path) for left_path, right_path in pairs}
+        # Without SigLIP the join asks about identical images too, so keep them.
+        pairs |= {(path, path) for path in set(left_paths) & set(right_paths)}
+        return pairs

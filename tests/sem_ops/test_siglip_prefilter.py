@@ -1,6 +1,7 @@
 """SiglipPrefilter's ranking logic, with a fake model (no download, no API)."""
 
 import math
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -139,7 +140,7 @@ def make_colors(folder: Path) -> list[str]:
     return paths
 
 
-def test_pairs_are_the_closest_other_image_of_each_left_image(tmp_path: Path) -> None:
+def test_pairs_are_the_closest_other_image_and_the_image_itself(tmp_path: Path) -> None:
     red, dark_red, green, dark_green = paths = make_colors(tmp_path)
 
     kept: set[tuple[str, str]] = SiglipPrefilter(top_k=1).keep_pairs(paths, paths)
@@ -149,15 +150,18 @@ def test_pairs_are_the_closest_other_image_of_each_left_image(tmp_path: Path) ->
         (dark_red, red),
         (green, dark_green),
         (dark_green, green),
-    }
+    } | {(path, path) for path in paths}
 
 
-def test_an_image_is_never_paired_with_itself(tmp_path: Path) -> None:
-    paths: list[str] = make_colors(tmp_path)
+def test_a_chosen_pair_is_kept_in_both_directions(tmp_path: Path) -> None:
+    red, dark_red, green, _ = make_colors(tmp_path)
 
-    kept: set[tuple[str, str]] = SiglipPrefilter(top_k=10).keep_pairs(paths, paths)
+    # dark_red only chooses red, but red's side must still be asked.
+    kept: set[tuple[str, str]] = SiglipPrefilter(top_k=1).keep_pairs(
+        [dark_red], [red, green]
+    )
 
-    assert kept == {(left, right) for left in paths for right in paths if left != right}
+    assert kept == {(dark_red, red), (red, dark_red)}
 
 
 def test_no_images_on_one_side_keeps_no_pair() -> None:
@@ -168,3 +172,22 @@ def test_no_images_on_one_side_keeps_no_pair() -> None:
 def test_pair_top_k_below_one_is_rejected() -> None:
     with pytest.raises(ValueError, match="top_k"):
         SiglipPrefilter().keep_pairs(["a.png"], ["b.png"], top_k=0)
+
+
+def test_a_self_join_encodes_the_images_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths: list[str] = make_colors(tmp_path)
+    prefilter: SiglipPrefilter = SiglipPrefilter(top_k=1)
+    encoded: list[list[str]] = []
+    encode: Callable[[list[str]], Any] = prefilter._encode_images
+
+    def record(batch: list[str]) -> Any:
+        encoded.append(batch)
+        return encode(batch)
+
+    monkeypatch.setattr(prefilter, "_encode_images", record)
+
+    prefilter.keep_pairs(paths, list(paths))
+
+    assert encoded == [paths]

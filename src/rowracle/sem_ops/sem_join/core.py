@@ -72,8 +72,8 @@ def sem_join(
     image_column: str | None = _single_image_column(sides, image_columns)
     strategy = _pick_strategy(strategy, sides, image_column, unique_pairs)
 
-    # use SigLIP to prefiler and ranks images
-    # ranks images against names, so it has nothing to do on a text join.
+    # SigLIP ranks images locally before any request; a text join has none to rank.
+    # Here the text column gives the labels, and each label keeps its closest images.
     if sides is not None and image_column is not None:
         prefilter: SiglipPrefilter | None = _load_prefilter()
         if prefilter is not None:
@@ -217,7 +217,11 @@ def _prefilter_image_pairs(
     right_column: str,
     prefilter: SiglipPrefilter,
 ) -> pd.DataFrame:
-    """Return the pairs where the right image is among the left image's closest."""
+    """Return the pairs that SigLIP keeps for two image columns.
+
+    See `SiglipPrefilter.keep_pairs`: closest images, those pairs reversed,
+    and identical paths.
+    """
     left_paths: list[str] = (
         unique_pairs[left_column].dropna().drop_duplicates().tolist()
     )
