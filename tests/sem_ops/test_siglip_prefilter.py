@@ -121,3 +121,50 @@ def test_top_k_of_one_call_overrides_the_instance(tmp_path: Path) -> None:
 
     assert len(prefilter.keep(["red"], paths, top_k=4)) == 4
     assert len(prefilter.keep(["red"], paths)) == 2
+
+
+def make_colors(folder: Path) -> list[str]:
+    """Two reds, then two greens: each image's closest neighbour has its colour."""
+    colors: list[tuple[int, int, int]] = [
+        (200, 0, 0),
+        (190, 0, 0),
+        (0, 200, 0),
+        (0, 190, 0),
+    ]
+    paths: list[str] = []
+    for number, color in enumerate(colors):
+        path: Path = folder / f"color_{number}.png"
+        Image.new("RGB", (2, 2), color).save(path)
+        paths.append(str(path))
+    return paths
+
+
+def test_pairs_are_the_closest_other_image_of_each_left_image(tmp_path: Path) -> None:
+    red, dark_red, green, dark_green = paths = make_colors(tmp_path)
+
+    kept: set[tuple[str, str]] = SiglipPrefilter(top_k=1).keep_pairs(paths, paths)
+
+    assert kept == {
+        (red, dark_red),
+        (dark_red, red),
+        (green, dark_green),
+        (dark_green, green),
+    }
+
+
+def test_an_image_is_never_paired_with_itself(tmp_path: Path) -> None:
+    paths: list[str] = make_colors(tmp_path)
+
+    kept: set[tuple[str, str]] = SiglipPrefilter(top_k=10).keep_pairs(paths, paths)
+
+    assert kept == {(left, right) for left in paths for right in paths if left != right}
+
+
+def test_no_images_on_one_side_keeps_no_pair() -> None:
+    assert SiglipPrefilter().keep_pairs([], ["a.png"]) == set()
+    assert SiglipPrefilter().keep_pairs(["a.png"], []) == set()
+
+
+def test_pair_top_k_below_one_is_rejected() -> None:
+    with pytest.raises(ValueError, match="top_k"):
+        SiglipPrefilter().keep_pairs(["a.png"], ["b.png"], top_k=0)

@@ -113,3 +113,68 @@ def test_a_model_that_cannot_load_means_no_prefilter(
 
     # __wrapped__ skips the cache, so no result leaks into another test.
     assert REAL_LOAD.__wrapped__() is None
+
+
+SAME_COLOR: str = "{a:image} and {b:image} show the same color"
+
+
+class FakePairPrefilter:
+    """Keeps the given pairs and records what it was asked to compare."""
+
+    def __init__(self, kept: set[tuple[str, str]]) -> None:
+        self.kept: set[tuple[str, str]] = kept
+        self.seen: list[tuple[list[str], list[str]]] = []
+
+    def keep_pairs(
+        self, left_paths: list[str], right_paths: list[str]
+    ) -> set[tuple[str, str]]:
+        self.seen.append((left_paths, right_paths))
+        return self.kept
+
+
+def join_images(left: list[str], right: list[str], client: FakeClient) -> pd.DataFrame:
+    return sem_join(
+        pd.DataFrame({"a": left}), pd.DataFrame({"b": right}), SAME_COLOR, client
+    )
+
+
+def test_only_kept_image_pairs_reach_the_llm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    images: list[str] = make_images(tmp_path, 3)
+    # One direction only: filtering each column on its own would ask four pairs.
+    kept: set[tuple[str, str]] = {(images[0], images[1]), (images[1], images[2])}
+    prefilter: FakePairPrefilter = FakePairPrefilter(kept)
+    monkeypatch.setattr(join_core, "_load_prefilter", lambda: prefilter)
+    client: FakeClient = FakeClient(answer="True")
+
+    result: pd.DataFrame = join_images(images, images, client)
+
+    assert set(zip(result["a"], result["b"])) == kept
+    assert client.stats.calls == 2
+    assert prefilter.seen == [(images, images)]
+
+
+def test_keeping_no_image_pair_costs_no_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    images: list[str] = make_images(tmp_path, 2)
+    prefilter: FakePairPrefilter = FakePairPrefilter(set())
+    monkeypatch.setattr(join_core, "_load_prefilter", lambda: prefilter)
+    client: FakeClient = FakeClient(answer="True")
+
+    result: pd.DataFrame = join_images(images[:1], images[1:], client)
+
+    assert result.empty
+    assert result.columns.tolist() == ["a", "b"]
+    assert client.stats.calls == 0
+
+
+def test_an_image_join_without_a_prefilter_asks_every_pair(tmp_path: Path) -> None:
+    images: list[str] = make_images(tmp_path, 4)
+    client: FakeClient = FakeClient(answer="True")
+
+    result: pd.DataFrame = join_images(images[:2], images[2:], client)
+
+    assert len(result) == 4
+    assert client.stats.calls == 4

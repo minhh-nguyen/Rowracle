@@ -1,9 +1,17 @@
+from __future__ import annotations
+
 from pathlib import Path
 from typing import Any
 
 from PIL import Image
 
 MODEL_NAME: str = "google/siglip-base-patch16-224"
+
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import torch
 
 
 def on_white(path: Path) -> Image.Image:
@@ -41,18 +49,30 @@ class SiglipPrefilter:
         if not labels or not paths:
             return set()
 
-        image_vectors: list[Any] = []
-        batch_size: int = 16
-
         # The labels are the same for every image batch, so encode them once.
         text_inputs: Any = self.processor(
             text=labels, padding="max_length", truncation=True, return_tensors="pt"
         )
         with torch.inference_mode():
-            label_vectors: Any = normalize(
+            label_vectors: torch.Tensor = normalize(
                 self.model.get_text_features(**text_inputs).pooler_output, dim=-1
             )
 
+        # Cosine similarity, shape (number of labels, number of images).
+        image_tensor: torch.Tensor = self._encode_images(paths)
+        scores: torch.Tensor = label_vectors @ image_tensor.T
+        k: int = min(top_k, len(paths))
+        indices: list[int] = torch.topk(scores, k=k, dim=1).indices.flatten().tolist()
+
+        return {paths[index] for index in indices}
+
+    def _encode_images(self, paths: list[str]) -> torch.Tensor:
+        """Return one normalized vector per image, shape (len(paths), dimension)."""
+        import torch
+        from torch.nn.functional import normalize
+
+        image_vectors: list[torch.Tensor] = []
+        batch_size: int = 16
         for start in range(0, len(paths), batch_size):
             batch: list[str] = paths[start : start + batch_size]
             images: list[Image.Image] = [on_white(Path(path)) for path in batch]
@@ -66,9 +86,39 @@ class SiglipPrefilter:
                     )
                 )
 
-        # Cosine similarity, shape (number of labels, number of images).
-        scores: Any = label_vectors @ torch.cat(image_vectors).T
-        k: int = min(top_k, len(paths))
-        indices: list[int] = torch.topk(scores, k=k, dim=1).indices.flatten().tolist()
+        return torch.cat(image_vectors)
 
-        return {paths[index] for index in indices}
+    def keep_pairs(
+        self, left_paths: list[str], right_paths: list[str], top_k: int | None = None
+    ) -> set[tuple[str, str]]:
+        """Return the (left, right) pairs worth sending to the LLM."""
+        import torch
+
+        if top_k is None:
+            top_k = self.top_k
+
+        if top_k < 1:
+            raise ValueError(f"top_k must be at least 1, got {top_k}")
+
+        if len(left_paths) == 0 or len(right_paths) == 0:
+            return set()
+
+        left_tensor: torch.Tensor = self._encode_images(left_paths)
+        right_tensor: torch.Tensor = self._encode_images(right_paths)
+        scores: torch.Tensor = left_tensor @ right_tensor.T
+        # An image is always most similar to itself; keep it from taking a top-k slot.
+        for i_left, left_path in enumerate(left_paths):
+            for i_right, right_path in enumerate(right_paths):
+                if left_path == right_path:
+                    scores[i_left, i_right] = float("-inf")
+
+        k: int = min(top_k, len(right_paths))
+        best: list[list[int]] = torch.topk(scores, k=k, dim=1).indices.tolist()
+
+        # topk still returns a -inf cell when k reaches the number of right images.
+        return {
+            (left_path, right_paths[i_right])
+            for left_path, row in zip(left_paths, best, strict=True)
+            for i_right in row
+            if left_path != right_paths[i_right]
+        }
