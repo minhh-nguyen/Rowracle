@@ -1017,3 +1017,47 @@ The bar was the one used for `sem_filter`: at most 50% of the cost and at most 0
 - **Not a pure batching effect:** batch 1 picks its reasoning effort by prompt length (`medium` for 127 of the 200
   rows), batches always use `low`. Part of the saved completion tokens and time can come from that.
 - One query, short outputs and text only; long outputs and images are not measured.
+
+## Cost-quality Pareto sweep (2026-12-29)
+
+`benchmark/plot/pareto_sweep.py`, raw runs in `benchmark/csv/pareto.csv`, one empty local cache per run,
+3 runs per setup (4 for q2a `default`). Quality is the mean, with min-max when it varies. **Cost is tokens at
+uncached list price**: the provider caches prompts, so the billed cost of a repeated run is lower and depends
+on what ran before (E-comm q3 `terra` batch 10: $0.066 in run 1, $0.013 to $0.014 in runs 2 and 3, same tokens).
+The `cost_usd` column of the CSV holds the billed value.
+
+| Query     | Setup             |             Quality | Calls | Cost (USD) | Time (s) |
+| --------- | ----------------- | ------------------: | ----: | ---------: | -------: |
+| Movie Q3  | luna b1           | F1 0.65 (0.61-0.67) |   120 |     0.0031 |       15 |
+|           | luna b5           | F1 0.72 (0.70-0.75) |    24 |     0.0016 |        4 |
+|           | luna b10          |             F1 0.67 |    12 |     0.0014 |        4 |
+|           | luna b20          | F1 0.70 (0.70-0.72) |     6 |     0.0013 |        3 |
+|           | terra b1          | F1 0.67 (0.60-0.73) |   120 |     0.0178 |       15 |
+|           | terra b10         |             F1 0.73 |    12 |     0.0093 |        2 |
+|           | sol b1            | F1 0.76 (0.73-0.78) |   120 |     0.0311 |       15 |
+|           | sol b10           | F1 0.71 (0.67-0.73) |    12 |     0.0167 |        2 |
+| E-comm q3 | luna b1           |           ARI 0.994 |   200 |     0.0091 |       39 |
+| (200 rows)| luna b10          |           ARI 0.995 |    20 |     0.0056 |        4 |
+|           | terra b10         |           ARI 1.000 |    20 |     0.0548 |        4 |
+|           | sol b10           |           ARI 1.000 |    20 |     0.1095 |        3 |
+| MMQA q2a  | default (top_k 10)|             F1 1.00 |   108 |     0.0068 |       30 |
+|           | top_k 5           |             F1 1.00 |    32 |     0.0021 |       21 |
+|           | top_k 20          | F1 0.92 (0.75-1.00) |   181 |     0.0114 |       42 |
+|           | no SigLIP         |             F1 1.00 |   299 |     0.0187 |       48 |
+|           | no verify         | F1 0.94 (0.91-1.00) |   105 |     0.0066 |       20 |
+|           | nested, no SigLIP | F1 0.29 (0.24-0.40) |   600 |     0.0315 |       61 |
+|           | terra             |             F1 1.00 |    75 |     0.0294 |       14 |
+| MMQA q7   | default (top_k 10)|             F1 1.00 |   112 |     0.0129 |       23 |
+|           | top_k 5           |             F1 1.00 |    84 |     0.0103 |       23 |
+|           | top_k 20          |             F1 1.00 |   160 |     0.0197 |       32 |
+|           | no SigLIP         |             F1 1.00 |   162 |     0.0197 |       31 |
+|           | no verify         | F1 0.94 (0.83-1.00) |   110 |     0.0143 |       25 |
+|           | terra             |             F1 1.00 |    88 |     0.0695 |       21 |
+
+- **Ablation on q2a:** `image_caption` instead of `nested` raises F1 from 0.29 to 1.00 at 60% of the cost;
+  SigLIP then cuts the cost to about a third (top_k 10) or a ninth (top_k 5). On q7 SigLIP saves 35% and 48%.
+- **Stronger models:** `terra` and `sol` add little quality for 5 to 24 times the cost.
+- **Limits:** 3 runs, and the Movie Q3 ranges overlap. Movie Q3 is plotted by F1 although SemBench scores this
+  count by relative error. Both joins were also used to tune the prompts and `top_k`, so `top_k` 5 is not shown
+  to generalise. q2a has 5 gold pairs. No stronger model was run on the `nested` join. `seconds` of a few runs
+  around 10:46-10:48 are inflated because two sweeps ran at once.

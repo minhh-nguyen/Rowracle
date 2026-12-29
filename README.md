@@ -351,7 +351,7 @@ src/aidm_semantic_query/
     utils/                   # course API reference script (do not modify)
     api/loader.py, sql/      # planned, empty
 tests/                       # offline tests, same layout as src/; support/ holds the fakes
-benchmark/                   # one file per query, run_all.sh, csv/ results, plot/
+benchmark/                   # one file per query, run_all.sh, csv/ results, plot/ (charts, Pareto sweep)
 examples/bench/              # recorded results and analyses
 scripts/                     # budget check and tuning utilities
 docs/                        # progress, features, edge cases, course PDFs
@@ -371,6 +371,16 @@ uv run python -m pytest
 All tests are offline and use a fake client. GitHub Actions runs them with `flake8` on pushes and pull
 requests to `main`. Use `python -m pytest`, not `uv run pytest`: the `.venv/bin/pytest` shebang can point
 at an old checkout path. See [tests/README.md](tests/README.md).
+
+## Pareto sweep
+
+`benchmark/plot/pareto_sweep.py` runs several configurations per query and draws cost-quality Pareto plots.
+A sweep sends real requests; runs already in `benchmark/csv/pareto.csv` are skipped.
+
+```bash
+uv run python -m benchmark.plot.pareto_sweep --plot-only          # redraw, no requests
+uv run --env-file .env python -m benchmark.plot.pareto_sweep      # run missing configurations
+```
 
 ## Optimization directions
 
