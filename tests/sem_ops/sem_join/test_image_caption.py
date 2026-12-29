@@ -1,0 +1,170 @@
+"""The image_caption strategy: caption each image once, then match text."""
+
+import json
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from aidm_semantic_query.api.sem_frame import SemFrame
+from aidm_semantic_query.llm.client import Message
+from aidm_semantic_query.sem_ops.sem_join import JoinStrategy, image_caption, sem_join
+from aidm_semantic_query.sem_ops.sem_join.image_caption import (
+    _caption_match_condition,
+    _image_caption_instruction,
+)
+from tests.support.fake_clients import FakeClient
+from tests.support.images import data_url
+from tests.support.logo_join import (
+    CONDITION,
+    FakePrefilter,
+    airlines,
+    is_classify_request,
+    join_logos,
+    make_images,
+    pairs,
+    use_prefilter,
+)
+
+IMAGE_CAPTION: JoinStrategy = JoinStrategy.IMAGE_CAPTION
+RACETRACK_CONDITION: str = (
+    "Does the image show the logo of the racetrack? "
+    "Racetrack: {Track}, Image: {uri:image}"
+)
+
+
+# Prompts
+
+
+def test_image_caption_instruction_quotes_the_condition_without_placeholders() -> None:
+    assert _image_caption_instruction(RACETRACK_CONDITION, "uri") == (
+        "Identify what this image shows, as far as it is needed to decide this "
+        "statement: «Does the image show the logo of the racetrack? "
+        "Racetrack: Track, Image: (the image)». "
+        "Name the entity shown, using any text in the image. "
+        "If the image is not the kind of thing the statement asks about, or no text or "
+        "well-known mark in it identifies which one it is, answer unknown. "
+        "Image: {uri:image}"
+    )
+
+
+def test_caption_match_condition_replaces_the_image_with_its_name() -> None:
+    assert _caption_match_condition(RACETRACK_CONDITION, "uri", "_join_caption") == (
+        "Does the image show the logo of the racetrack? "
+        "Racetrack: {Track}, Image: (description of the image) {_join_caption}"
+    )
+
+
+# The join
+
+
+class CaptionClient(FakeClient):
+    """Names each image, then matches a label only with the same name."""
+
+    def __init__(self, name_by_path: dict[str, str]) -> None:
+        super().__init__()
+        self.name_by_url: dict[str, str] = {
+            data_url(Path(path)): name for path, name in name_by_path.items()
+        }
+
+    def reply(self, messages: list[Message]) -> str:
+        request: str = str(messages[1])
+        name: str | None = next(
+            (name for url, name in self.name_by_url.items() if url in request), None
+        )
+        if "map command" in str(messages[0]):
+            return json.dumps({"_join_caption": name})
+        if name is not None:  # verify: the request holds an image
+            return "True"
+        if is_classify_request(messages):  # batched match: one caption
+            return json.dumps(
+                {label: label in request for label in ("Delta", "Saudia")}
+            )
+        # match: text only, so a label that matches appears twice
+        return str(any(request.count(label) >= 2 for label in ("Delta", "Saudia")))
+
+
+def test_image_caption_reads_each_image_once_and_drops_unknown(tmp_path: Path) -> None:
+    images: list[str] = make_images(tmp_path, 3)
+    client: CaptionClient = CaptionClient(
+        {images[0]: "Delta", images[1]: " Unknown ", images[2]: "Saudia"}
+    )
+
+    result: pd.DataFrame = join_logos(
+        ["Delta", "Saudia"], images, client, IMAGE_CAPTION
+    )
+
+    assert pairs(result) == [("Delta", "logo_0.png"), ("Saudia", "logo_2.png")]
+    assert client.stats.calls == 7  # 3 images + 2 labels x 2 names
+
+
+def test_many_pairs_are_matched_with_one_request_per_caption(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(image_caption, "MAX_PAIRWISE_MATCHES", 1)
+    images: list[str] = make_images(tmp_path, 2)
+    client: CaptionClient = CaptionClient({images[0]: "Delta", images[1]: "Saudia"})
+
+    result: pd.DataFrame = join_logos(
+        ["Delta", "Saudia"], images, client, IMAGE_CAPTION
+    )
+
+    assert pairs(result) == [("Delta", "logo_0.png"), ("Saudia", "logo_1.png")]
+    assert client.stats.calls == 4  # 2 captions + 1 match per caption, not 2 x 2
+
+
+# Choosing the strategy
+
+
+def test_auto_picks_image_caption_for_text_against_images(tmp_path: Path) -> None:
+    images: list[str] = make_images(tmp_path, 2)
+    client: CaptionClient = CaptionClient({images[0]: "Delta", images[1]: "unknown"})
+
+    result: pd.DataFrame = join_logos(
+        ["Delta", "Saudia"], images, client, JoinStrategy.AUTO
+    )
+
+    assert pairs(result) == [("Delta", "logo_0.png")]
+    assert client.stats.calls == 4  # 2 captions + 2 labels x 1 caption
+
+
+def test_sem_frame_passes_the_strategy_and_a_wider_prefilter(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    images: list[str] = make_images(tmp_path, 1)
+    client: CaptionClient = CaptionClient({images[0]: "Delta"})
+    prefilter: FakePrefilter = FakePrefilter({images[0]})
+    use_prefilter(monkeypatch, prefilter)
+
+    result: pd.DataFrame = (
+        SemFrame.from_frame(airlines("Delta"), client)
+        .sem_join(
+            SemFrame.from_frame(pd.DataFrame({"uri": images}), client),
+            CONDITION,
+            verify=False,
+            strategy=IMAGE_CAPTION,
+        )
+        .execute()
+    )
+
+    assert pairs(result) == [("Delta", "logo_0.png")]
+    assert client.stats.calls == 2  # one caption, one name match
+    assert prefilter.top_ks == [10]
+
+
+def test_image_caption_rejects_an_extra_item_column_before_any_call(
+    tmp_path: Path,
+) -> None:
+    images: list[str] = make_images(tmp_path, 1)
+    client: FakeClient = FakeClient()
+
+    with pytest.raises(ValueError, match="image_caption needs"):
+        sem_join(
+            airlines("Delta"),
+            pd.DataFrame({"uri": images, "note": ["x"]}),
+            "Is {Airline} in {note}? {uri:image}",
+            client,
+            strategy=IMAGE_CAPTION,
+        )
+
+    assert client.stats.calls == 0

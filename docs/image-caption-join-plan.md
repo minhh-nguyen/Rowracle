@@ -107,7 +107,7 @@ Done when the tests in step 6 pass.
 `SemFrame.sem_join(..., strategy: JoinStrategy = JoinStrategy.AUTO)` and pass it to the `SemJoin` node,
 which already has the field.
 
-### 6. Tests (`tests/test_sem_join_image_caption.py`)
+### 6. Tests (`tests/sem_ops/sem_join/test_image_caption.py`)
 
 Subclass `FakeClient` and answer by request type: JSON for the map request, `True`/`False` for filters.
 

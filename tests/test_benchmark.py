@@ -17,7 +17,7 @@ from aidm_semantic_query.config import Config
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.plan.operators import Project, SemFilter, TableScan
 from aidm_semantic_query.utils import how_to_use_api_proxy as proxy
-from tests.client.fake_client import FakeClient
+from tests.support.fake_clients import FakeClient
 
 
 class TinyBenchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
@@ -42,9 +42,7 @@ class TinyBenchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
         kept = SemFilter(instruction="Is it good? {text}", child=scan, client=client)
         return pd.DataFrame(data=Project(columns=("id",), child=kept), columns=["id"])
 
-    def evaluate(
-        self, result: pd.DataFrame, data: pd.DataFrame
-    ) -> tuple[float, float]:
+    def evaluate(self, result: pd.DataFrame, data: pd.DataFrame) -> tuple[float, float]:
         self.calls.append("evaluate")
         return precision_recall(set(result["id"]), {1, 2})
 
@@ -96,7 +94,7 @@ def test_named_benchmark_appends_one_row_per_run(
     assert runs["new_requests"].tolist() == [0, 0]
     assert runs["variant"].tolist() == ["default", "default"]
     assert runs["rows"].tolist() == [3, 3]
-    assert (runs["memory_gb"] > 0).all()
+    assert all(memory_gb > 0 for memory_gb in runs["memory_gb"].tolist())
 
 
 def test_unnamed_benchmark_writes_no_file(
