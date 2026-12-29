@@ -23,3 +23,8 @@ logs/
 .DS_Store
 papers/
 .zed/
+
+# Course material (lecture slides, handouts): kept locally, never published
+docs/part-2-instructions.*
+docs/SemBench Queries.pdf
+docs/Supporting Our AI Overlords*
