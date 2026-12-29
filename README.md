@@ -24,6 +24,7 @@ tree, and only the semantic operators call the model.
 flowchart TB
     Q["benchmark/*.py<br/>one file per handout query"] --> API["SemFrame (api/)<br/>chainable, lazy, checks column names"]
     API --> PLAN["plan/operators/<br/>tree of relational and semantic nodes"]
+    Q -. "some queries skip SemFrame" .-> PLAN
     PLAN --> REL["relational nodes<br/>scan, join, project, limit,<br/>count, group by, order by"]
     PLAN --> SEM["semantic nodes<br/>SemFilter, SemMap, SemJoin"]
     REL --> DB[("DuckDB<br/>tables registered from pandas")]
@@ -64,21 +65,25 @@ dropped before they cost a request.
 
 Every node is an iterator of rows (the Volcano model), so nodes compose freely.
 
-| Node                          | `SemFrame` method                | Rows                                 | Requests                           |
-| ----------------------------- | -------------------------------- | ------------------------------------ | ---------------------------------- |
-| `TableScan`                   | `from_frame`                     | streams                              | none                               |
-| `Filter`                      | `where(condition)`               | streams                              | none                               |
-| `SemFilter`                   | `sem_filter(instruction)`        | streams, up to 20 requests in flight | one per row                        |
-| `SemMap`                      | `sem_map(instruction, outputs)`  | streams, up to 20 requests in flight | one per row, any number of columns |
-| `SemJoin`                     | `sem_join(other, condition)`     | waits for both inputs                | depends on the strategy            |
-| `Join`                        | `join(other, left_on, right_on)` | relational hash join on one key      | none                               |
-| `Project`                     | `project(*columns)`              | streams                              | none                               |
-| `Limit`                       | `limit(n)`                       | stops pulling after `n` rows         | none                               |
-| `Count`, `GroupBy`, `OrderBy` | `count`, `group_by`, `order_by`  | wait for their input                 | none                               |
+| Node                          | `SemFrame` method                | Rows                                 | Requests                  |
+| ----------------------------- | -------------------------------- | ------------------------------------ | ------------------------- |
+| `TableScan`                   | `from_frame`                     | streams                              | none                      |
+| `Filter`                      | `where(condition)`               | streams                              | none                      |
+| `SemFilter`                   | `sem_filter(instruction)`        | streams, up to 20 requests in flight | one per `batch_size` rows |
+| `SemMap`                      | `sem_map(instruction, outputs)`  | streams, up to 20 requests in flight | one per `batch_size` rows |
+| `SemJoin`                     | `sem_join(other, condition)`     | waits for both inputs                | depends on the strategy   |
+| `Join`                        | `join(other, left_on, right_on)` | relational hash join on one key      | none                      |
+| `Project`                     | `project(*columns)`              | streams                              | none                      |
+| `Limit`                       | `limit(n)`                       | stops pulling after `n` rows         | none                      |
+| `Count`, `GroupBy`, `OrderBy` | `count`, `group_by`, `order_by`  | wait for their input                 | none                      |
 
 Instructions name columns in braces: `{text}` for a text value and `{uri:image}` for an image path.
-Because `SemFilter` keeps up to 20 rows in flight, a `limit` after it may pay for a few rows that it then
-does not use.
+`sem_filter` and `sem_map` take `batch_size` (default 1, one request per row). Larger batches save the repeated
+instruction: size 10 cut the cost of Movie Q3 to about half, saved 25% on E-Commerce Q3 and nothing on images
+([results.md](examples/bench/results.md)).
+
+A `limit` tells the `SemFilter` and `SemMap` below it how many rows it needs: they start with just enough requests
+and double them each round. A filter that keeps few rows can still pay for up to 20 × `batch_size` rows too many.
 
 ### Semantic join
 
@@ -88,21 +93,25 @@ the full tables. `AUTO` chooses a path by which side holds images:
 ```mermaid
 flowchart TB
     IN["sem_join(left, right, condition)"] --> PAIRS["distinct value pairs"]
-    PAIRS --> KIND{"which sides<br/>hold images?"}
+    PAIRS --> KIND{"what does the<br/>condition read?"}
 
-    KIND -- "none: text x text" --> TT["nested<br/>one text request per pair"]
-    KIND -- "both: image x image" --> II["nested<br/>two images per request"]
-    KIND -- "one: text x image" --> PRE["SigLIP keeps the<br/>top images per label"]
+    KIND -- "text x text" --> TT["nested<br/>one text request per pair"]
+    KIND -- "image x image" --> II["nested<br/>two images per request"]
+    KIND -- "anything else" --> REST["nested<br/>one request per pair"]
+    KIND -- "one text column x<br/>columns with an image" --> PRE["if there is exactly one image column<br/>and SigLIP loads: keep the<br/>top images per label"]
 
-    PRE -- "one image column" --> CAP["image_caption<br/>caption each image,<br/>then match captions with labels"]
+    PRE -- "one item column,<br/>an image" --> CAP["image_caption<br/>caption each image,<br/>then match captions with labels"]
     PRE -- "several item columns,<br/>2+ labels" --> CLS["classify<br/>per item: which of these labels?"]
     PRE -- "several item columns,<br/>1 label" --> ONE["nested<br/>one request per pair"]
 
-    CAP --> VERIFY["verify<br/>ask again on the original pair"]
-    CLS --> VERIFY
+    CAP --> CHECK{"verify?"}
+    CLS --> CHECK
+    CHECK -- "True (default)" --> VERIFY["ask again on the original pair"]
+    CHECK -- "False" --> OUT["merge with both tables"]
 
-    TT --> OUT["merge with both tables"]
+    TT --> OUT
     II --> OUT
+    REST --> OUT
     ONE --> OUT
     VERIFY --> OUT
 ```
@@ -323,15 +332,17 @@ src/aidm_semantic_query/
     plan/operators/
         base.py              # Row and the Node interface
         relational/          # TableScan, Filter, Join, Project, Limit, Count, GroupBy, OrderBy
-        semantic/            # SemFilter, SemMap, SemJoin
+        semantic/            # SemFilter, SemMap, SemJoin, window.py (sliding window)
     plan/optimizer.py        # predicate pushdown
     plan/type.py             # JoinType enum
     sem_ops/
+        batch.py             # parallel requests, one row or a batch per request
         common.py            # {col} / {col:image} parsing, image encoding, answer retries
-        filter.py, map.py    # sem_filter, sem_map
-        join/                # core.py (validate, pick, verify) and one module per strategy
-        prefilter.py         # SigLIP image prefilter (optional extra)
-        classify.py          # sem_classify: one label per row
+        sem_filter.py        # keep the rows for which a claim holds
+        sem_map.py           # add columns the model derives from each row
+        sem_join/            # core.py (validate, pick, verify) and one module per strategy
+        siglip_prefilter.py  # SigLIP image prefilter (optional extra)
+        sem_classify.py      # one label per row
         score.py             # stub
     llm/                     # LLMClient, pricing, reasoning effort levels
     benchmark.py             # QueryBenchmark base class and metrics
@@ -339,8 +350,8 @@ src/aidm_semantic_query/
     types.py                 # Model enum, Config dataclass
     utils/                   # course API reference script (do not modify)
     api/loader.py, sql/      # planned, empty
-tests/                       # offline tests; client/ holds the fake clients
-benchmark/                   # one file per query, run_all.sh, csv/ results, plot/
+tests/                       # offline tests, same layout as src/; support/ holds the fakes
+benchmark/                   # one file per query, run_all.sh, csv/ results, plot/ (charts, Pareto sweep)
 examples/bench/              # recorded results and analyses
 scripts/                     # budget check and tuning utilities
 docs/                        # progress, features, edge cases, course PDFs
@@ -360,6 +371,16 @@ uv run python -m pytest
 All tests are offline and use a fake client. GitHub Actions runs them with `flake8` on pushes and pull
 requests to `main`. Use `python -m pytest`, not `uv run pytest`: the `.venv/bin/pytest` shebang can point
 at an old checkout path. See [tests/README.md](tests/README.md).
+
+## Pareto sweep
+
+`benchmark/plot/pareto_sweep.py` runs several configurations per query and draws cost-quality Pareto plots.
+A sweep sends real requests; runs already in `benchmark/csv/pareto.csv` are skipped.
+
+```bash
+uv run python -m benchmark.plot.pareto_sweep --plot-only          # redraw, no requests
+uv run --env-file .env python -m benchmark.plot.pareto_sweep      # run missing configurations
+```
 
 ## Optimization directions
 
@@ -382,3 +403,7 @@ processing engines (LOTUS, Palimpzest, ThalamusDB, and others).
 
 - Few-shot examples in the prompt to improve accuracy.
 - Retrieval (text embeddings) to narrow text joins (image joins already use SigLIP) and to pick examples.
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).

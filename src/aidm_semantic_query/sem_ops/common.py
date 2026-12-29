@@ -1,30 +1,31 @@
+import base64
 import json
 import logging
+import math
+import mimetypes
 import re
-from collections.abc import Hashable
+from collections.abc import Callable, Hashable
+from pathlib import Path
 from typing import Any, Literal, TypedDict
 
+import cv2
+import numpy as np
 import pandas as pd
 
 from aidm_semantic_query.llm.client import LLMClient, Message
+from aidm_semantic_query.llm.type import ReasoningEffort
 
 #: Column references in an instruction, e.g. "{reviewText}" or "{ImagePath:image}".
 #: The optional ":image" suffix is not captured, so findall still returns bare names.
 COLUMN_PATTERN: re.Pattern[str] = re.compile(r"\{(\w+)(?::image)?\}")
+#: Some batch answers copy the item label into the key: "Item 1" instead of "1".
+ITEM_KEY_PATTERN: re.Pattern[str] = re.compile(r'"Item (\d+)"\s*:')
 #: Column references marked as images, e.g. "{ImagePath:image}"; the name is captured.
 IMAGE_COLUMN_PATTERN: re.Pattern[str] = re.compile(r"\{(\w+):image\}")
 #: A whole answer wrapped in a Markdown code fence, with or without "json".
 CODE_FENCE_PATTERN: re.Pattern[str] = re.compile(
     r"```(?:json)?\s*(.*?)\s*```", re.DOTALL
 )
-
-import base64
-import math
-import mimetypes
-from pathlib import Path
-
-import cv2
-import numpy as np
 
 IMAGE_SUFFIXES: frozenset[str] = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp"})
 #: Longest side, in pixels, of an image sent to the model. 960 kept accuracy on a 40-row
@@ -88,6 +89,20 @@ def parse_columns(instruction: str, df: pd.DataFrame) -> list[str]:
     return columns
 
 
+def parse_claim(instruction: str) -> tuple[str, frozenset[str]]:
+    """Return the sentence sent to the model and the columns marked ``{name:image}``.
+
+    Not str.format: it treats every {} as a placeholder, so a literal example such as
+    {"stars": 5} raises KeyError. Image placeholders vanish from the sentence: their
+    column name must not reach the prompt.
+    """
+    image_columns: frozenset[str] = frozenset(IMAGE_COLUMN_PATTERN.findall(instruction))
+    claim: str = COLUMN_PATTERN.sub(
+        lambda match: "" if match[1] in image_columns else match[1], instruction
+    )
+    return claim, image_columns
+
+
 def marked_image_part(column: str, value: object) -> ImageContent:
     """Encode the file named by a column marked ``{column:image}``, or raise.
 
@@ -121,6 +136,38 @@ def validate_image_columns(df: pd.DataFrame, image_columns: frozenset[str]) -> N
                 raise FileNotFoundError(f"row {row_number}: {error}") from error
 
 
+def reject_image_path(column: str, value: object) -> None:
+    """Raise if a text column holds an image file: the model would not see the image."""
+    if (
+        isinstance(value, str)
+        and Path(value).suffix.lower() in IMAGE_SUFFIXES
+        and Path(value).is_file()
+    ):
+        raise ValueError(
+            f"column {column!r} holds the image file {value!r}; "
+            f"mark it in the instruction as {{{column}:image}}"
+        )
+
+
+def text_line(column: str, value: object) -> str:
+    """Return the prompt line of one text cell, the same for one row and for a batch."""
+    reject_image_path(column, value)
+    return f"[{column}]: «{value}»\n"
+
+
+def text_part(text: str) -> dict[str, Any]:
+    """Return ``text`` as one part of a message that also holds images."""
+    return {"type": "text", "text": text}
+
+
+def chat_messages(system_prompt: str, content: str | list[Any]) -> list[Message]:
+    """Return a conversation of one system and one user message."""
+    return [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": content},
+    ]
+
+
 def build_messages(
     row: dict[Hashable, Any],
     columns: list[str],
@@ -135,35 +182,49 @@ def build_messages(
     attached as images; every other column is sent as text.
     """
     context: str = ""
-    image_contents: list[ImageContent] = []
+    images: list[ImageContent] = []
     for column in columns:
-        value: Any = row[column]
         if column in image_columns:
-            image_contents.append(marked_image_part(column, value))
-            context += f"[{column}]: (attached image {len(image_contents)})\n"
-            continue
-        if (
-            isinstance(value, str)
-            and Path(value).suffix.lower() in IMAGE_SUFFIXES
-            and Path(value).is_file()
-        ):
-            raise ValueError(
-                f"column {column!r} holds the image file {value!r}; "
-                f"mark it in the instruction as {{{column}:image}}"
-            )
-        context += f"[{column}]: «{value}»\n"
+            images.append(marked_image_part(column, row[column]))
+            context += f"[{column}]: (attached image {len(images)})\n"
+        else:
+            context += text_line(column, row[column])
     text: str = f"Context:\n{context}\nClaim: {claim}"
-    content: str | list[dict[str, Any]]
-    if image_contents:
-        text_part: dict[str, Any] = {"type": "text", "text": text}
-        parts: list[Any] = [text_part, *image_contents]
-        content = parts
-    else:
-        content = text
-    return [
-        {"role": "system", "content": system_prompt},
-        {"role": "user", "content": content},
-    ]
+    return chat_messages(system_prompt, [text_part(text), *images] if images else text)
+
+
+def build_batch_messages(
+    rows: list[dict[Hashable, Any]],
+    columns: list[str],
+    claim: str,
+    system_prompt: str,
+    *,
+    image_columns: frozenset[str] = frozenset(),
+) -> list[Message]:
+    """Build one request that applies the same claim to several numbered rows.
+
+    Without image columns the user message is one string. With them it is a list of
+    parts, and every image directly follows the label of its item, so the model can
+    tell the images apart.
+    """
+    items: list[str] = []
+    parts: list[Any] = [text_part(f"Claim: {claim}")]
+    for item_number, row in enumerate(rows, start=1):
+        context: str = "".join(
+            text_line(column, row[column])
+            for column in columns
+            if column not in image_columns
+        )
+        items.append(f"Item {item_number}:\n{context}")
+        parts.append(text_part(items[-1]))
+        parts += [
+            marked_image_part(column, row[column])
+            for column in columns
+            if column in image_columns
+        ]
+    if image_columns:
+        return chat_messages(system_prompt, parts)
+    return chat_messages(system_prompt, f"Claim: {claim}\n\n" + "\n".join(items))
 
 
 logger: logging.Logger = logging.getLogger(__name__)
@@ -189,52 +250,110 @@ def strip_code_fence(answer: str) -> str:
     return match.group(1) if match else answer
 
 
+def select_keys(value: object, keys: list[str]) -> dict[str, Any] | None:
+    """Return the requested keys of a JSON object, or None if one is missing."""
+    if not isinstance(value, dict) or not all(key in value for key in keys):
+        return None
+    return {key: value[key] for key in keys}
+
+
 def parse_json_object(answer: str, keys: list[str]) -> dict[str, Any] | None:
     """Return the requested keys of a JSON answer, or None if it is unusable."""
     try:
         parsed: object = json.loads(strip_code_fence(answer))
     except json.JSONDecodeError:
         return None
-    if not isinstance(parsed, dict) or not all(key in parsed for key in keys):
+    return select_keys(parsed, keys)
+
+
+def item_keys(row_count: int) -> list[str]:
+    """Return the JSON keys of a batch answer: "1", "2", ..."""
+    return [str(item_number) for item_number in range(1, row_count + 1)]
+
+
+def parse_items[Result](
+    answer: str, row_count: int, parse_item: Callable[[Any], Result | None]
+) -> list[Result] | None:
+    """Return one result per item, in item order, or None if any item is unusable.
+
+    ``parse_item`` checks the JSON value of one item and returns None to reject it.
+    """
+    items: dict[str, Any] | None = parse_json_object(
+        ITEM_KEY_PATTERN.sub(r'"\1":', answer), item_keys(row_count)
+    )
+    if items is None:
         return None
-    return {key: parsed[key] for key in keys}
+    results: list[Result] = []
+    for value in items.values():
+        result: Result | None = parse_item(value)
+        if result is None:
+            return None
+        results.append(result)
+    return results
+
+
+def parse_batch_answer(answer: str, row_count: int) -> list[bool] | None:
+    """Return one verdict per item, in item order, or None if the answer is unusable."""
+    return parse_items(
+        answer, row_count, lambda value: value if isinstance(value, bool) else None
+    )
+
+
+def complete_with_retry[Answer](
+    client: LLMClient,
+    messages: list[Message],
+    parse: Callable[[str], Answer | None],
+    reminder: str,
+    answer_kind: str,
+    reasoning_effort: ReasoningEffort | None = None,
+) -> Answer | None:
+    """Ask until ``parse`` accepts the answer; None after MAX_RETRIES failed retries.
+
+    Each retry adds the bad answer and ``reminder``, so it is a new request and not a
+    hit in the response cache. ``answer_kind`` only names the answer in the log.
+    """
+    conversation: list[Message] = messages
+    for attempt in range(1 + MAX_RETRIES):
+        answer: str = client.complete(
+            conversation, reasoning_effort=reasoning_effort
+        ).strip()
+        parsed: Answer | None = parse(answer)
+        if parsed is not None:
+            return parsed
+        logger.warning(
+            "Unusable %s answer (attempt %d): %r", answer_kind, attempt + 1, answer
+        )
+        # A new list, not +=: the client may keep the one it was given.
+        conversation = [
+            *conversation,
+            {"role": "assistant", "content": answer},
+            {"role": "user", "content": reminder},
+        ]
+    return None
 
 
 def complete_json(
     client: LLMClient, messages: list[Message], keys: list[str]
 ) -> dict[str, Any]:
     """Ask for a JSON object; after MAX_RETRIES failed retries every key is None."""
-    conversation: list[Message] = list(messages)
-    for attempt in range(1 + MAX_RETRIES):
-        answer: str = client.complete(conversation).strip()
-        result: dict[str, Any] | None = parse_json_object(answer, keys)
-        if result is not None:
-            return result
-        logger.warning("Unusable JSON (attempt %d): %r", attempt + 1, answer)
-        conversation += [
-            {"role": "assistant", "content": answer},
-            {
-                "role": "user",
-                "content": f"Return only a JSON object with the keys {keys}.",
-            },
-        ]
-    return dict.fromkeys(keys)
+    result: dict[str, Any] | None = complete_with_retry(
+        client,
+        messages,
+        lambda answer: parse_json_object(answer, keys),
+        f"Return only a JSON object with the keys {keys}.",
+        "JSON",
+    )
+    return dict.fromkeys(keys) if result is None else result
 
 
 def complete_bool(client: LLMClient, messages: list[Message]) -> bool:
     """Ask for True or False; retry a malformed answer, then drop the row (False) with a warning."""
-    conversation: list[Message] = list(messages)
-    for attempt in range(1 + MAX_RETRIES):
-        answer: str = client.complete(conversation).strip()
-        verdict: bool | None = parse_bool_answer(answer)
-        if verdict is not None:
-            return verdict
-        logger.warning("Unusable filter answer (attempt %d): %r", attempt + 1, answer)
-        conversation += [
-            {"role": "assistant", "content": answer},
-            {"role": "user", "content": BOOL_FORMAT_REMINDER},
-        ]
-    logger.warning(
-        "No usable filter answer after %d attempts; row dropped", 1 + MAX_RETRIES
+    verdict: bool | None = complete_with_retry(
+        client, messages, parse_bool_answer, BOOL_FORMAT_REMINDER, "filter"
     )
-    return False
+    if verdict is None:
+        logger.warning(
+            "No usable filter answer after %d attempts; row dropped", 1 + MAX_RETRIES
+        )
+        return False
+    return verdict

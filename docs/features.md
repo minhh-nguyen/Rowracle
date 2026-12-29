@@ -23,8 +23,8 @@ The interface is Python: the `SemFrame` class (section 2.1); there is no separat
 | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `TableScan(connection, table, columns, where="")` | `SELECT columns FROM "table" [WHERE ...]` on DuckDB, returns one dict per row | `where` filters in SQL, before the LLM is called. The optimizer fills it (section 2.3). The string is concatenated straight into the SQL (see edge-cases). |
 | `Filter(condition, child)` | Keeps the rows that satisfy a SQL condition | No LLM call. Streams, one DuckDB query per row. |
-| `SemFilter(instruction, child, client)`                                          | Keeps the rows for which the LLM answers True                                               | Parallel (sliding window of 20), see section 3. 1 request per row (plus retries on malformed answers).                                                               |
-| `SemMap(instruction, child, client, output_columns)`                             | Adds new columns from the LLM's JSON answer                                                 | Parallel (sliding window of 20), see section 3. 1 request per row (plus retries). Returns the enriched row.                                                          |
+| `SemFilter(instruction, child, client, batch_size=1)`                                      | Keeps the rows for which the LLM answers True                                               | Parallel (sliding window of 20), see section 3. 1 request per `batch_size` rows (plus retries on malformed answers).                                                               |
+| `SemMap(instruction, child, client, output_columns, batch_size=1)`                             | Adds new columns from the LLM's JSON answer                                                 | Parallel (sliding window of 20), see section 3. 1 request per `batch_size` rows (plus retries). Returns the enriched row.                                                          |
 | `SemJoin(left_node, right_node, condition, client, strategy=AUTO, verify=True)`   | Yields `{**left, **right}` for every pair that satisfies the condition                      | **Blocking**. Calls `sem_join`, section 4. Column names must differ between the two sides.                                                                           |
 | `Join(left_node, right_node, left_on, right_on)`                                 | Relational equi-join: yields `{**left, **right}` where `left[left_on] == right[right_on]`   | Hash join, no LLM call, section 2.2. Blocks on the right side only; streams the left side.                                                                           |
 | `Project(columns, child)`                                                        | Keeps only the given columns                                                                |                                                                                                                                                                      |
@@ -109,20 +109,31 @@ condition on the key of a `Join` is pushed into one side only.
 
 ## 3. Parallel `SemFilter` and `SemMap` (sliding window)
 
-- At most **20 requests at the same time** (`window = 20`, equal to the proxy limit), using `ThreadPoolExecutor`.
+- At most **20 requests at the same time** in the whole process: a semaphore in `llm/client.py` (`MAX_CONCURRENT_REQUESTS`, equal to the proxy limit) covers chained nodes too. Each node has one `ThreadPoolExecutor` of 20 threads.
 - **Sliding window** = always keep a window of 20 requests in flight; when the request at the head of the queue finishes, return its row and
   load a new row. This differs from a _batch barrier_ (wait for the whole batch, even the slowest request, before moving to the next batch).
 - Results come back in **exactly the input row order**, no matter which request finishes first (tested by `test_kept_rows_keep_input_order`).
 - The DataFrame operators `sem_filter`, `sem_classify` and `sem_join` also send up to 20 requests at
   once, keeping row order. `sem_map` does too.
 - A lock per distinct request stops two threads from paying for the same request.
-- Exactly one call per row on clean answers (`test_one_call_per_row`).
+- With `batch_size=1`, exactly one call per row on clean answers (`test_one_call_per_row`).
 - Measured gains of parallel requests depend on proxy load: about 8x to 10x on 2026-12-25, much less on
   2026-12-27 (`examples/bench/`). On a 40-row Animals sample 10 workers were already saturated.
-- Consequence for `Limit`: the window sends 20 requests ahead before the first row is returned, so a small `LIMIT` can cost ~20–21 calls
-  (see edge-cases and `test_limit_stops_sem_map_early`).
+- **Row goal** for `Limit`: the optimizer passes `num_rows` down as `row_goal`. The node starts with just enough batches and doubles
+  them each round, up to the full window. `LIMIT 5` over 1000 rows that all pass sent 5 rows at size 1 and 10 rows at size 10,
+  instead of 24 and 200 before (offline probe). It never changes the result, only how many requests are sent ahead.
 
 ## 4. Semantic operators (`sem_ops/`)
+
+### Shared helpers
+
+- `common.py`: `parse_claim` (instruction to claim and image columns), `text_line`, `build_messages` (one row),
+  `build_batch_messages` (several rows), `complete_with_retry` (the only retry loop), `parse_items`.
+- `batch.py`: `run_parallel` (thread pool) and `run_in_batches` (split, ask, retry, fall back to single rows). A single batch, as
+  a plan node sends it, runs without a second pool; only the fallback opens one, to ask about its rows in parallel.
+  An operator supplies its prompts, its parser and how to handle one row.
+- `plan/operators/semantic/window.py`: `stream_batches`, the sliding window of `SemFilter` and `SemMap`.
+- `batch_size=1` sends the one-row prompts, so its requests match older cached and measured ones.
 
 ### Instruction syntax
 
@@ -140,15 +151,25 @@ Columns are mentioned in curly braces:
 - In the "claim" sentence sent to the model, `{column}` is replaced by the column name, while `{column:image}` is **removed entirely** (replaced by an empty string),
   so that a column name such as `ImagePath` does not leak into the prompt.
 
-### `sem_filter(df, instruction, client)`
+### `sem_filter(df, instruction, client, batch_size=1)`
 
 - For each row: sends the system prompt "Answer with exactly one word: True or False" together with the context and the claim.
 - `parse_bool_answer`: takes the answer, `strip().lower()`, drops a trailing period. Returns True for `true`, False for `false`, and None for anything else.
 - `complete_bool`: a None answer is sent back with the reminder "Answer with exactly one word: True or False." and retried, at most `1 + MAX_RETRIES` = 6 calls. After that the row is dropped and a warning is logged.
 - Returns the rows whose result is True.
+- With `batch_size` above 1, one request judges several rows and answers with a JSON object of item number to
+  true/false (reasoning effort fixed to `low`). An unusable answer is retried, then the rows of that batch are judged one by one;
+  a batch rejected with HTTP 400 goes to single rows directly.
+- `SemFrame.sem_filter(instruction, batch_size=...)` passes it to the `SemFilter` node, which groups the child rows into
+  batches. The full window holds 20 batches (see the row goal in section 3 for `Limit`).
+  Movie Q3 uses `batch_size=10`; the default stays 1.
+- Measured at size 10 (`examples/bench/results.md`): Movie Q3 cost 45-48% of size 1 with the same F1; on the images of
+  Animals Q1 it saved nothing.
 
-### `sem_map(df, instruction, client, output_columns)`
+### `sem_map(df, instruction, client, output_columns, batch_size=1)`
 
+- `batch_size` above 1 asks for one JSON object per item. On Ecomm Q3 (200 rows) batch 10 kept the quality and was
+  faster, but still cost 75% of batch 1 (`examples/bench/results.md`). The default stays 1.
 - `output_columns = {new_column_name: description}`; the model is asked to return **one JSON object** with exactly those keys.
 - Strips a ` ```json ` code fence if present (`strip_code_fence`).
 - **Retry on broken JSON** (`complete_json`): at most `1 + MAX_RETRIES = 6` calls. On each retry it appends the bad answer
@@ -156,8 +177,9 @@ Columns are mentioned in curly braces:
   (test: `test_each_retry_request_has_a_new_cache_key`). When the attempts run out and it is still broken, every key gets `None` and the pipeline moves on.
 - An output column with the same name as an input column replaces that column. The input data is not modified (`test_sem_map_does_not_modify_input`).
 
-### `sem_classify(df, instruction, labels, client, output_column="label")`
+### `sem_classify(df, instruction, labels, client, output_column="label", batch_size=1)`
 
+- `batch_size` above 1 asks for one label per item. Tested offline only: no cost or quality measured yet.
 - Assigns each row one label from a list of strings, or `None` if no label fits.
 - Asks for `{"label": ...}` through `complete_json`; matching ignores case and outer spaces.
 - Up to 20 requests at once; input order and index are preserved.
@@ -182,7 +204,7 @@ Columns are mentioned in curly braces:
   match something. `verify=False` turns it off.
 - `embedding` raises `NotImplementedError`.
 
-### Local image prefilter for joins (SigLIP, `sem_ops/prefilter.py`)
+### Local image prefilter for joins (SigLIP, `sem_ops/siglip_prefilter.py`)
 
 **SigLIP** (`google/siglip-base-patch16-224`) is a model that scores how well a text and an image fit
 together. It runs on the local machine, so ranking costs no API money. Before the LLM sees anything,
@@ -265,33 +287,37 @@ Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
 
 ## 8. Test suite (offline, no API cost)
 
-`uv run python -m pytest` → **237 tests pass** (23 files, run with the `siglip` extra installed). Without
-the extra, `test_prefilter.py` is skipped, as in CI. Test groups:
+`uv run python -m pytest` → **270 tests pass** (25 files, run with the `siglip` extra installed). Without
+the extra, `sem_ops/test_siglip_prefilter.py` is skipped, as in CI. Test groups:
 
-| File                                              | Count | Checks                                                            |
-| ------------------------------------------------- | ----: | ----------------------------------------------------------------- |
-| `test_sem_frame.py`                                 |    45 | `SemFrame` methods, column names, errors before any call           |
-| `test_filter_pushdown.py`                         |     6 | optimizer rules, requests saved                                   |
-| `test_sem_classify.py`                            |    35 | label matching, retries, `None`, empty input, images              |
-| `test_sem_map.py`                                 |    20 | columns, JSON parsing, retries, `Limit`, images                   |
-| `test_sem_join_classify.py`                       |    15 | classify strategy, several labels per image, long lists, `verify` |
-| `test_join.py`                                    |    13 | relational `Join` and `SemFrame.join`                              |
-| `test_sem_filter_retry.py`                        |    13 | True/False parsing, retries, dropping a row with a warning        |
-| `test_sem_join.py`                                |    11 | nested `SemJoin`, empty sides, shared column names, strategies    |
-| `test_image_columns.py`                           |    10 | image markers and errors                                          |
-| `test_sem_join_prefilter.py`                      |     9 | prefilter inside the join, with a fake prefilter                  |
-| `test_benchmark.py`                               |     7 | step order, printed time, scoring functions, run records          |
-| `test_client_retry.py`                            |     7 | retry on connection errors                                        |
-| `test_complete_json_retry.py`                     |     6 | retry conversation and cache keys                                 |
-| `test_filter_tablescan.py`                        |     6 | scan with `where`, filtering, count, early stop, named columns    |
-| `test_groupby_orderby.py`                         |     6 | `GroupBy`, `OrderBy`, the Q10 relational chain                    |
-| `test_encode_image.py`, `test_image_downscale.py` |     6 | JPEG data URL and downscaling                                     |
-| `test_check_image_columns.py`                     |     5 | validation before any call                                        |
-| `test_prefilter.py`                               |     6 | SigLIP ranking logic with a fake model                            |
-| `test_sem_join_image_caption.py`                  |     7 | captions, `unknown`, match and verify steps                       |
-| `test_parallel_map.py`                            |     1 | `sem_map` keeps the input order                                   |
-| `test_parallel_filter.py`                         |     2 | output order, one call per row                                    |
-| `test_claim_text.py`                              |     1 | image column names stay out of the prompt                         |
+| File (under `tests/`) | Count | Checks |
+| --- | ---: | --- |
+| `api/test_sem_frame.py` | 45 | `SemFrame` methods, column names, errors before any call |
+| `api/test_sem_frame_join.py` | 6 | `SemFrame.join` |
+| `api/test_sem_frame_batching.py` | 7 | `batch_size` on `SemFrame`: requests, values kept as they are, one thread pool |
+| `plan/test_optimizer.py` | 6 | filter pushdown rules, requests saved |
+| `plan/relational/test_join.py` | 7 | relational `Join` node |
+| `plan/relational/test_group_by_and_order_by.py` | 6 | `GroupBy`, `OrderBy`, the Q10 relational chain |
+| `plan/semantic/test_sem_filter.py` | 10 | `SemFilter` over a scan, order, `Count`, early stop |
+| `plan/semantic/test_sem_map.py` | 2 | `SemMap` over a scan and below `Limit` |
+| `plan/semantic/test_sem_join.py` | 11 | nested `SemJoin`, pair order, empty sides, rejected inputs |
+| `sem_ops/test_sem_filter.py` | 4 | retries, dropping a row with a warning |
+| `sem_ops/test_sem_map.py` | 19 | columns, JSON parsing, retries, images, parallel rows |
+| `sem_ops/test_sem_classify.py` | 35 | label matching, retries, `None`, empty input, images |
+| `sem_ops/test_batching.py` | 16 | batched filter, map and classify: order, fallback, images, rejected batch |
+| `sem_ops/test_parse_answers.py` | 14 | True/False and batch answer parsing |
+| `sem_ops/test_complete_json.py` | 6 | retry conversation and cache keys |
+| `sem_ops/test_image_columns.py` | 11 | image markers, what is sent, rejected values |
+| `sem_ops/test_validate_image_columns.py` | 5 | validation before any call |
+| `sem_ops/test_encode_image.py` | 6 | JPEG data URL and downscaling |
+| `sem_ops/test_siglip_prefilter.py` | 7 | SigLIP ranking logic with a fake model |
+| `sem_ops/sem_join/test_strategies.py` | 7 | strategy choice and rejected input |
+| `sem_ops/sem_join/test_classify.py` | 11 | classify strategy, several labels per image, long lists, `verify` |
+| `sem_ops/sem_join/test_image_caption.py` | 7 | captions, `unknown`, match step |
+| `sem_ops/sem_join/test_prefilter.py` | 8 | prefilter inside the join, with a fake prefilter |
+| `llm/test_client_retry.py` | 7 | retry on connection errors |
+| `test_benchmark.py` | 7 | step order, printed time, scoring functions, run records |
 
-`FakeClient` (`tests/client/fake_client.py`) records every request and stands in for the real API.
+`FakeClient` (`tests/support/fake_clients.py`) records every request and stands in for the real API. The folders under
+`tests/` follow the package layout; see [../tests/README.md](../tests/README.md).
 `conftest.py` turns the prefilter off in all tests, so no test loads the real model.
