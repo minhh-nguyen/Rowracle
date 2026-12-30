@@ -12,13 +12,13 @@ A naive semantic join asks the model about every pair: left values x right value
 
 ## 2. The building blocks
 
-| Technique | What it does | Can lose true pairs? | Can remove wrong pairs? |
-| --- | --- | --- | --- |
-| Deduplication | Judges only distinct values of the columns in the condition | no | no |
-| SigLIP prefilter | A local model keeps the best `top_k` images per label | **yes** | yes, by dropping images |
-| `classify` | One request per image, with up to 50 labels to mark true or false | yes | - |
-| `image_caption` | Names each image once, then compares names with labels as text | yes | - |
-| `verify` | Asks again about each pair found, on the original image | yes, if it is wrong | **yes** |
+| Technique        | What it does                                                      | Can lose true pairs? | Can remove wrong pairs? |
+| ---------------- | ----------------------------------------------------------------- | -------------------- | ----------------------- |
+| Deduplication    | Judges only distinct values of the columns in the condition       | no                   | no                      |
+| SigLIP prefilter | A local model keeps the best `top_k` images per label             | **yes**              | yes, by dropping images |
+| `classify`       | One request per image, with up to 50 labels to mark true or false | yes                  | -                       |
+| `image_caption`  | Names each image once, then compares names with labels as text    | yes                  | -                       |
+| `verify`         | Asks again about each pair found, on the original image           | yes, if it is wrong  | **yes**                 |
 
 `AUTO` takes `image_caption`, `top_k` 10 and verify for one text column x one image column.
 
@@ -26,27 +26,27 @@ A naive semantic join asks the model about every pair: left values x right value
 
 **`image_caption` instead of `classify`** (means of 6 runs, 2026-12-28):
 
-| Query | Strategy | Precision | Recall | Calls | Cost (USD) |
-| --- | --- | ---: | ---: | ---: | ---: |
-| q2a | `classify` | 1.00 | 0.40 | 14 | 0.0012 |
-| q2a | `image_caption` | 1.00 | 0.90 | 104 | 0.0067 |
-| q7 | `classify` | 0.65 | 1.00 | 104 | 0.0230 |
-| q7 | `image_caption` | 1.00 | 0.97 | 111 | 0.0131 |
+| Query | Strategy        | Precision | Recall | Calls | Cost (USD) |
+| ----- | --------------- | --------: | -----: | ----: | ---------: |
+| q2a   | `classify`      |      1.00 |   0.40 |    14 |     0.0012 |
+| q2a   | `image_caption` |      1.00 |   0.90 |   104 |     0.0067 |
+| q7    | `classify`      |      0.65 |   1.00 |   104 |     0.0230 |
+| q7    | `image_caption` |      1.00 |   0.97 |   111 |     0.0131 |
 
 On q2a it buys recall for more money. On q7 it is better and cheaper.
 
 **SigLIP and `verify`, switched on and off** on the `classify` join (3 runs each, 2026-12-27):
 
 | Query | SigLIP | `verify` | Precision | Recall | Calls | Cost (USD) |
-| --- | --- | --- | ---: | ---: | ---: | ---: |
-| q2a | off | off | 0.08 | 0.40 | 100 | 0.0108 |
-| q2a | off | on | 0.22 | 0.40 | 108 | 0.0116 |
-| q2a | on | off | 0.56 | 0.40 | 12 | 0.0011 |
-| q2a | on | on | 1.00 | 0.40 | 13 | 0.0011 |
-| q7 | off | off | 0.36 | 1.00 | 200 | 0.0452 |
-| q7 | off | on | 0.49 | 1.00 | 215 | 0.0466 |
-| q7 | on | off | 0.56 | 1.00 | 96 | 0.0227 |
-| q7 | on | on | 0.65 | 1.00 | 104 | 0.0230 |
+| ----- | ------ | -------- | --------: | -----: | ----: | ---------: |
+| q2a   | off    | off      |      0.08 |   0.40 |   100 |     0.0108 |
+| q2a   | off    | on       |      0.22 |   0.40 |   108 |     0.0116 |
+| q2a   | on     | off      |      0.56 |   0.40 |    12 |     0.0011 |
+| q2a   | on     | on       |      1.00 |   0.40 |    13 |     0.0011 |
+| q7    | off    | off      |      0.36 |   1.00 |   200 |     0.0452 |
+| q7    | off    | on       |      0.49 |   1.00 |   215 |     0.0466 |
+| q7    | on     | off      |      0.56 |   1.00 |    96 |     0.0227 |
+| q7    | on     | on       |      0.65 |   1.00 |   104 |     0.0230 |
 
 SigLIP cuts the cost and also raises precision, because fewer wrong images reach the model. `verify` raises precision
 in all four cases. Neither changed recall here.
@@ -56,12 +56,12 @@ in all four cases. Neither changed recall here.
 We measured many settings on five joins (1 run each, 2026-12-29). `AUTO` was tuned on the two logo joins and fails on
 the others:
 
-| Join | Condition | `AUTO`, F1 | `classify`, SigLIP off, verify, F1 |
-| --- | --- | ---: | ---: |
-| q2a, q7 | logo of a racetrack, of an airline | 1.00, 1.00 | 0.18, 0.67 |
-| color | main color is {color} | 0.36 | 0.92 |
-| product type | product of the type {type} | 0.47 | 0.85 |
-| not color | main color is **not** {color} | 0.02 | 0.99 |
+| Join         | Condition                          | `AUTO`, F1 | `classify`, SigLIP off, verify, F1 |
+| ------------ | ---------------------------------- | ---------: | ---------------------------------: |
+| q2a, q7      | logo of a racetrack, of an airline | 1.00, 1.00 |                         0.18, 0.67 |
+| color        | main color is {color}              |       0.36 |                               0.92 |
+| product type | product of the type {type}         |       0.47 |                               0.85 |
+| not color    | main color is **not** {color}      |       0.02 |                               0.99 |
 
 - The caption names the entity ("Puma Speeder"), which says nothing about its color.
 - A fixed `top_k` drops true pairs when many images match a label (`classify` on color: recall 0.54 at `top_k` 10,
@@ -79,32 +79,32 @@ fixed rule                                                 ->   verify on after 
 
 How it got here:
 
-| Step | What happened | Lesson |
-| --- | --- | --- |
-| Prompt v1 | F1 0.73 on the five joins; it took `classify` for logos too | The model needs to know when each strategy is weak |
-| Prompt v2 | F1 0.92 on the same five joins, but written after seeing them | Looks good, proves nothing |
-| Unseen joins | F1 0.81 on four new joins; a fixed `classify` with verify has 0.90 | A fixed setting won; the selector was off by default until 2026-12-30 |
-| Verify by rule | v2 on all nine joins: 0.87 -> 0.91, and cheaper | The model skipped verify where it mattered |
-| Prompt v3 | Adds statistics; with the rule 0.907 -> 0.910 and 9% fewer calls | Little left to gain, so we stopped |
+| Step           | What happened                                                      | Lesson                                                                |
+| -------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| Prompt v1      | F1 0.73 on the five joins; it took `classify` for logos too        | The model needs to know when each strategy is weak                    |
+| Prompt v2      | F1 0.92 on the same five joins, but written after seeing them      | Looks good, proves nothing                                            |
+| Unseen joins   | F1 0.81 on four new joins; a fixed `classify` with verify has 0.90 | A fixed setting won; the selector was off by default until 2026-12-30 |
+| Verify by rule | v2 on all nine joins: 0.87 -> 0.91, and cheaper                    | The model skipped verify where it mattered                            |
+| Prompt v3      | Adds statistics; with the rule 0.907 -> 0.910 and 9% fewer calls   | Little left to gain, so we stopped                                    |
 
 All nine joins together:
 
-| How the settings are chosen | Mean F1 | Cost (USD) | Calls |
-| --- | ---: | ---: | ---: |
-| **LLM selector, v3 + verify rule** (the code today) | 0.910 | 0.116 | 1,138 |
-| LLM selector, v3, the model chooses verify | 0.919 | 0.143 | 1,403 |
-| Fixed rule: logos `image_caption` (`top_k` 5, verify), all others `classify` (SigLIP off, no verify) | 0.912 | 0.095 | 692 |
-| `classify`, SigLIP off, verify, for every join | 0.80 | 0.219 | 1,637 |
-| `AUTO` | 0.606 | 0.165 | 2,356 |
+| How the settings are chosen                                                                          | Mean F1 | Cost (USD) | Calls |
+| ---------------------------------------------------------------------------------------------------- | ------: | ---------: | ----: |
+| **LLM selector, v3 + verify rule** (the code today)                                                  |   0.910 |      0.116 | 1,138 |
+| LLM selector, v3, the model chooses verify                                                           |   0.919 |      0.143 | 1,403 |
+| Fixed rule: logos `image_caption` (`top_k` 5, verify), all others `classify` (SigLIP off, no verify) |   0.912 |      0.095 |   692 |
+| `classify`, SigLIP off, verify, for every join                                                       |    0.80 |      0.219 | 1,637 |
+| `AUTO`                                                                                               |   0.606 |      0.165 | 2,356 |
 
 On the handout queries (6 runs, 2026-12-30) it changes only q2a and q7:
 
-| Query | Settings | F1 | Calls | Cost (USD) |
-| --- | --- | ---: | ---: | ---: |
-| q2a | LLM selector | 0.92 | 33 | 0.0026 |
-| q2a | `AUTO` | 0.93 | 95 | 0.0063 |
-| q7 | LLM selector | 1.00 | 79 | 0.0097 |
-| q7 | `AUTO` | 0.98 | 118 | 0.0148 |
+| Query | Settings     |   F1 | Calls | Cost (USD) |
+| ----- | ------------ | ---: | ----: | ---------: |
+| q2a   | LLM selector | 0.92 |    33 |     0.0026 |
+| q2a   | `AUTO`       | 0.93 |    95 |     0.0063 |
+| q7    | LLM selector | 1.00 |    79 |     0.0097 |
+| q7    | `AUTO`       | 0.98 |   118 |     0.0148 |
 
 It chose `image_caption` with `top_k` 5 in all 6 runs where the choice was recorded (the first 3 rounds), so a fixed `top_k` 5 would probably do the same here. That
 control has not been run through the same benchmark; a separate sweep has `top_k` 5 at F1 1.00 for 0.0021 USD on q2a.
@@ -119,12 +119,12 @@ control has not been run through the same benchmark; a separate sweep has `top_k
 
 ## 7. What is new, and what is not
 
-| Part | Prior work |
-| --- | --- |
-| An LLM reads the condition, schema, statistics and sample values, then decides whether to rewrite the join as a classification (text and images) | [Snowflake Cortex AISQL](https://arxiv.org/abs/2511.07663), section 5.3 |
-| An LLM advisor picks the join strategy per query (classifier or cluster join); no image joins found | [SemJoin](https://arxiv.org/abs/2606.29532) |
-| Predict the answer without seeing the other side's values, then match | [LOTUS](https://arxiv.org/abs/2407.11418) `project-sim-filter`; the projection step of SemJoin is similar |
-| Choose a plan from a sample labelled by a strong model | [LOTUS](https://arxiv.org/abs/2407.11418), [Abacus](https://arxiv.org/abs/2505.14661) |
+| Part                                                                                                                                             | Prior work                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| An LLM reads the condition, schema, statistics and sample values, then decides whether to rewrite the join as a classification (text and images) | [Snowflake Cortex AISQL](https://arxiv.org/abs/2511.07663), section 5.3                                   |
+| An LLM advisor picks the join strategy per query (classifier or cluster join); no image joins found                                              | [SemJoin](https://arxiv.org/abs/2606.29532)                                                               |
+| Predict the answer without seeing the other side's values, then match                                                                            | [LOTUS](https://arxiv.org/abs/2407.11418) `project-sim-filter`; the projection step of SemJoin is similar |
+| Choose a plan from a sample labelled by a strong model                                                                                           | [LOTUS](https://arxiv.org/abs/2407.11418), [Abacus](https://arxiv.org/abs/2505.14661)                     |
 
 So "an LLM chooses how to run the join" is **not** new. Our selector gets nearly the same inputs as the Cortex one.
 
