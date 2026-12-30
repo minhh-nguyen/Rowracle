@@ -16,17 +16,17 @@ All of them, one after another, 3 rounds (or pass the number of rounds):
 bash benchmark/run_all.sh
 ```
 
-| Name              | Query                                   | Operators                                      |
-| ----------------- | --------------------------------------- | ---------------------------------------------- |
-| `movie_q1`        | 5 clearly positive reviews              | SemFilter, Project, Limit                      |
-| `movie_q3`        | Number of positive reviews of `taken_3` | TableScan(where), SemFilter; runs two wordings |
-| `ecomm_q1`        | Reebok backpacks                        | SemFilter, Project                             |
-| `ecomm_q3`        | Brand of each product                   | SemMap, Project                                |
-| `mmqa_q1`         | Director of a movie with a given role   | DuckDB view (join), SemMap                     |
-| `mmqa_q2a`        | Racetracks matched to logo images       | SemJoin (SigLIP, image_caption, verify)        |
-| `mmqa_q7`         | Airlines matched to logo images         | SemJoin (SigLIP, image_caption, verify)        |
-| `animals_q1`      | Number of zebra images                  | SemFilter on images                            |
-| `animals_q10`     | Station with the most zebra images      | SemFilter, GroupBy, OrderBy, Limit             |
+| Name          | Query                                   | Operators                                      |
+| ------------- | --------------------------------------- | ---------------------------------------------- |
+| `movie_q1`    | 5 clearly positive reviews              | SemFilter, Project, Limit                      |
+| `movie_q3`    | Number of positive reviews of `taken_3` | TableScan(where), SemFilter; runs two wordings |
+| `ecomm_q1`    | Reebok backpacks                        | SemFilter, Project                             |
+| `ecomm_q3`    | Brand of each product                   | SemMap, Project                                |
+| `mmqa_q1`     | Director of a movie with a given role   | DuckDB view (join), SemMap                     |
+| `mmqa_q2a`    | Racetracks matched to logo images       | SemJoin (SigLIP, image_caption, verify)        |
+| `mmqa_q7`     | Airlines matched to logo images         | SemJoin (SigLIP, image_caption, verify)        |
+| `animals_q1`  | Number of zebra images                  | SemFilter on images                            |
+| `animals_q10` | Station with the most zebra images      | SemFilter, GroupBy, OrderBy, Limit             |
 
 The join optimizer experiments (grid, selector, unseen joins) are recorded in `csv/join_*.csv`. Their scripts
 were removed from this folder; `git show bcf3cfe:benchmark/join_grid.py` prints one (same for `join_selector.py`
