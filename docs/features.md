@@ -75,8 +75,6 @@ roles.where("Role = 'Bob Whitewood'")
 .execute()
 ```
 
-(This is `benchmark/mmqa_q1_reljoin.py`.)
-
 - Cost grows with left rows + right rows, not with their product, and each side is read once, so a
   semantic sub-plan under a join is never re-run.
 - Output follows the order of the left side. Because the left side streams, a `Limit` above the join can
@@ -291,8 +289,7 @@ Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
 - `QueryBenchmark` is the base class following the **template method** pattern: `run()` fixes the order (read config, create client, `load_data`,
   timed `run_plan`, `evaluate`, `report`), and subclasses write only the query-specific steps.
 - `benchmark/` has one file per handout query (`movie_q1`, `movie_q3`, `ecomm_q1`, `ecomm_q3`, `mmqa_q1`,
-  `mmqa_q2a`, `mmqa_q7`, `animals_q1`, `animals_q10`), plus `mmqa_q1_reljoin`, which is MMQA q1 written with
-  `Rowracle.join` instead of a DuckDB view. All call the real API.
+  `mmqa_q2a`, `mmqa_q7`, `animals_q1`, `animals_q10`). All call the real API.
 - Shared scoring functions: `relative_error` (for COUNT), `precision_recall` (for filter/list), `connect_with_tables`.
 - `QueryBenchmark.print_footer()` always prints `time=...s` followed by `client.stats` (the old `show_time` toggle was removed).
   A run answered from the API cache prints a time near zero, which is not a speed measurement.

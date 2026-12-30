@@ -23,33 +23,14 @@ bash benchmark/run_all.sh
 | `ecomm_q1`        | Reebok backpacks                        | SemFilter, Project                             |
 | `ecomm_q3`        | Brand of each product                   | SemMap, Project                                |
 | `mmqa_q1`         | Director of a movie with a given role   | DuckDB view (join), SemMap                     |
-| `mmqa_q1_reljoin` | The same query with the engine's join   | TableScan(where), Join, SemMap, Project        |
 | `mmqa_q2a`        | Racetracks matched to logo images       | SemJoin (SigLIP, image_caption, verify)        |
 | `mmqa_q7`         | Airlines matched to logo images         | SemJoin (SigLIP, image_caption, verify)        |
 | `animals_q1`      | Number of zebra images                  | SemFilter on images                            |
 | `animals_q10`     | Station with the most zebra images      | SemFilter, GroupBy, OrderBy, Limit             |
 
-`join_grid` is not a handout query: it runs text x image joins with many settings (strategy, SigLIP `top_k`, verify) and
-writes `csv/join_grid.csv`. Unlike the queries it uses the project cache, so it records no times. Name the joins to run:
-
-```bash
-uv run --env-file .env python -m benchmark.join_grid mmqa_q2a mmqa_q7
-```
-
-`join_selector` asks an LLM for the settings of each join and looks up their F1 and cost in `csv/join_grid.csv`; it runs no
-join. It writes `csv/join_selector.csv`, one request per join and sample (25 in total). It sends the engine's prompt
-(v3); the v1 and v2 rows in the CSV came from the script of commit `214038f`:
-
-```bash
-uv run --env-file .env python -m benchmark.join_selector --joins grid   # or --joins unseen
-```
-
-`join_unseen` runs the same settings on four joins that were not used to write the prompt, into `csv/join_unseen.csv`. Every
-run number has its own cache. Run it before `join_selector --joins unseen`:
-
-```bash
-uv run --env-file .env python -m benchmark.join_unseen --run 1
-```
+The join optimizer experiments (grid, selector, unseen joins) are recorded in `csv/join_*.csv`. Their scripts
+were removed from this folder; `git show bcf3cfe:benchmark/join_grid.py` prints one (same for `join_selector.py`
+and `join_unseen.py`).
 
 Results: [../examples/bench/results.md](../examples/bench/results.md).
 
@@ -92,8 +73,6 @@ Prints the tables and writes `plot/config_factors.png` (the image joins) and
 uv run python -m benchmark.plot.compare_configs                    # runs with label "ablation"
 uv run python -m benchmark.plot.compare_configs --label final_k5   # another label
 ```
-
-`mmqa_q1_reljoin` writes into `csv/mmqa_q1.csv` with `variant = reljoin`.
 
 `plot/overview_without_siglip.png` and `plot/overview_with_siglip.png` compare the SigLIP prefilter. They
 were drawn from selected rows of `csv/` by a one-off script that is not in the repository. Animals Q1 with

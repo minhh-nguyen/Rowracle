@@ -155,7 +155,7 @@ Limits:
 3. **Verify:** every matched pair is asked once more on the original image with the original condition.
 
 The join optimizer is on by default: one extra request per text x image join lets the model choose the strategy
-and the SigLIP `top_k`. `execute(optimize_joins=False)` keeps the fixed settings. On MMQA q2a and q7 it lowers the cost by 62% and 35% at about the same F1
+and the SigLIP `top_k`. `execute(optimize_joins=False)` keeps the fixed settings. On MMQA q2a and q7 it lowers the cost by 58% and 34% at about the same F1
 ([docs/join-optimization.md](docs/join-optimization.md)).
 
 The caption prompt and the limit of 500 were chosen on MMQA q2a and q7, so treat them as tuned on those two

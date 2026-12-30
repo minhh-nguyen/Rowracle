@@ -98,26 +98,28 @@ scale factor used here. Ours: the runs above (Movie Q3 at batch 10, 3 runs). Dra
 
 ## Join optimizer on the nine handout queries (2026-12-30)
 
-The LLM selector with the verify rule (`execute(optimize_joins=True)`, prompt v3), 3 rounds, empty API cache per
-run, `gpt-6-luna`, code of commit `bf3b073` plus the `OPTIMIZE_JOINS` switch in the benchmarks. Total 0.146 USD.
-Source: the rows with label `join_optimizer` in `benchmark/csv/`. The default is the 6 runs of 2026-12-29 (Movie Q3:
-3 runs). The cost and calls include the selector request.
+The LLM selector with the verify rule (`execute(optimize_joins=True)`, prompt v3), 6 rounds in two sessions of 3
+(about 01:40 and 02:25), empty API cache per run, `gpt-6-luna`. The first session ran the code of commit `bf3b073`
+plus the `OPTIMIZE_JOINS` switch; the second ran the working tree in which the optimizer is on by default. Total 0.295
+USD. Source: the rows with label `join_optimizer` in `benchmark/csv/`. The default is the 6 runs of 2026-12-29 (Movie
+Q3: 3 runs). The cost and calls include the selector request.
 
 ```bash
-OPTIMIZE_JOINS=1 RUN_LABEL=join_optimizer uv run --env-file .env python -m benchmark.mmqa_q2a
+RUN_LABEL=join_optimizer bash benchmark/run_all.sh 3
 uv run python -m benchmark.plot.compare_optimizer   # draws the chart, no API request
 ```
 
 ![The optimizer, the default and the published systems on nine queries](../../benchmark/plot/join_optimizer.png)
 
-**The optimizer changes two of the nine queries**, the text x image joins. It chose `image_caption`, `top_k` 5 in all
-6 runs (the rule then turns verify on); the default is `image_caption`, `top_k` 10, verify.
+**The optimizer changes two of the nine queries**, the text x image joins. In the first session it chose
+`image_caption`, `top_k` 5 in all 6 runs of these two queries (the rule then turns verify on); the choices of the second
+session were not recorded. The default is `image_caption`, `top_k` 10, verify.
 
 | Query    | Plan          | F1, mean [range]    | Calls | Cost (USD) | Time (s) |
 | -------- | ------------- | ------------------- | ----: | ---------: | -------: |
-| mmqa_q2a | LLM optimizer | 0.92 [0.75 to 1.00] |    29 |    0.00239 |       20 |
+| mmqa_q2a | LLM optimizer | 0.92 [0.75 to 1.00] |    33 |    0.00261 |       27 |
 | mmqa_q2a | default       | 0.93 [0.57 to 1.00] |    95 |    0.00626 |       44 |
-| mmqa_q7  | LLM optimizer | 1.00 [1.00 to 1.00] |    79 |    0.00956 |       29 |
+| mmqa_q7  | LLM optimizer | 1.00 [1.00 to 1.00] |    79 |    0.00968 |       37 |
 | mmqa_q7  | default       | 0.98 [0.91 to 1.00] |   118 |    0.01478 |       55 |
 
 All nine queries against the published systems (`gemini-2.5-flash`). Quality is F1, unless named:
@@ -128,7 +130,7 @@ All nine queries against the published systems (`gemini-2.5-flash`). Quality is 
 | MMQA Q1                 |          1.00 |    1.00 |  1.00 |       1.00 |          - |     1.00 |
 | MMQA Q2a                |          0.92 |    0.93 |  0.91 |       0.91 |       0.57 |     0.00 |
 | MMQA Q7                 |          1.00 |    0.98 |  0.83 |       0.50 |       0.67 |     0.00 |
-| Animals Q1 (rel. error) |          0.09 |    0.06 |  0.27 |       0.27 |       0.27 |     0.27 |
+| Animals Q1 (rel. error) |          0.06 |    0.06 |  0.27 |       0.27 |       0.27 |     0.27 |
 | Animals Q10 (score)     |          0.00 |    0.50 |  1.00 |       0.00 |       0.00 |     0.17 |
 | Movie Q1 \*             |          1.00 |    1.00 |  1.00 |       1.00 |       0.95 |     1.00 |
 | E-commerce Q1 \*        |          1.00 |    1.00 |  1.00 |       1.00 |       1.00 |     0.59 |
@@ -136,15 +138,16 @@ All nine queries against the published systems (`gemini-2.5-flash`). Quality is 
 
 \* Not comparable: ours ran on 20 rows, the published systems on the full SemBench sample.
 
-- **Cost:** 62% lower on Q2a and 35% lower on Q7 than the default, at about the same F1.
-- **Time:** not evidence for the optimizer. Queries with an unchanged plan were also faster in this session
-  (Animals Q1: 48 s against 79 s).
-- **Not shown to need an LLM:** the choice was the same in all 6 runs, so a fixed `top_k` 5 would do the same here
+- **Cost:** 58% lower on Q2a and 34% lower on Q7 than the default, at about the same F1. Over one round of all nine
+  queries it is about 16% lower (0.048 against 0.057 USD), because seven plans do not change.
+- **Time:** not evidence for the optimizer. Queries with an unchanged plan were also faster in these sessions
+  (Animals Q1: 58 s against 79 s), and the second session was slower than the first (Q7: 45 s against 29 s).
+- **Not shown to need an LLM:** the recorded choice was the same in all 6 runs, so a fixed `top_k` 5 would do the same here
   without the selector request. The case for the selector rests on joins that need `classify`
   ([verify by rule](#verify-by-rule-instead-of-by-the-model-2026-12-30)).
-- **Animals Q10** was wrong in all 3 runs. Its plan has no join, so the optimizer did not cause it; with the default
-  runs it is right in 3 of 9.
-- **Limits:** 3 runs; Q2a and Q7 have 5 gold pairs each and were used to tune the join and the selector prompt. The
+- **Animals Q10** was wrong in all 6 runs, while the default is right in 3 of 6. Its plan has no join, so the optimizer
+  does not run on it; why the two differ has not been checked. Treat the query as unstable.
+- **Limits:** 6 runs; Q2a and Q7 have 5 gold pairs each and were used to tune the join and the selector prompt. The
   selector always sees the same sample (seed 0). Q7 has no Europe filter. The models and prices differ from the
   published runs, so a gap can come from the model as well as from the engine.
 
@@ -414,6 +417,9 @@ Limits: one query, one run per sample, `top_k` was 20 for the runs above. The sc
 are not in the repository, so no row for them is in `benchmark/csv/`.
 
 ## Relational join (MMQA q1)
+
+The scripts `mmqa_q1_reljoin.py`, `join_grid.py`, `join_selector.py` and `join_unseen.py` named below were later
+removed from `benchmark/`; they are in commit `bcf3cfe`.
 
 `benchmark.mmqa_q1_reljoin` replaces the DuckDB view of q1 with `SemData.join`. It sends the same single
 request.

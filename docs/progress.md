@@ -78,7 +78,7 @@ The whole story, with the measurements, prior work and limits, is in [join-optim
 - `AUTO` takes `image_caption` for one text column x one image column. It is good on the logo joins (q2a, q7) and poor on
   joins about attributes such as color.
 - The selector, on by default in `execute()`, picks strategy and `top_k` per join: mean F1 0.910 against 0.606
-  for `AUTO` on nine joins, and 62% (q2a) and 35% (q7) lower cost at about the same F1.
+  for `AUTO` on nine joins, and 58% (q2a) and 34% (q7) lower cost at about the same F1.
 - On by default since 2026-12-30. Known limits: a hand-written rule is as good and cheaper, and no join is unseen for
   the current prompt.
 

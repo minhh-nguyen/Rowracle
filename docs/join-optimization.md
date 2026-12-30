@@ -97,16 +97,16 @@ All nine joins together:
 | `classify`, SigLIP off, verify, for every join | 0.80 | 0.219 | 1,637 |
 | `AUTO` | 0.606 | 0.165 | 2,356 |
 
-On the handout queries (3 runs, 2026-12-30) it changes only q2a and q7:
+On the handout queries (6 runs, 2026-12-30) it changes only q2a and q7:
 
 | Query | Settings | F1 | Calls | Cost (USD) |
 | --- | --- | ---: | ---: | ---: |
-| q2a | LLM selector | 0.92 | 29 | 0.0024 |
+| q2a | LLM selector | 0.92 | 33 | 0.0026 |
 | q2a | `AUTO` | 0.93 | 95 | 0.0063 |
-| q7 | LLM selector | 1.00 | 79 | 0.0096 |
+| q7 | LLM selector | 1.00 | 79 | 0.0097 |
 | q7 | `AUTO` | 0.98 | 118 | 0.0148 |
 
-It chose `image_caption` with `top_k` 5 in all 6 runs, so a fixed `top_k` 5 would probably do the same here. That
+It chose `image_caption` with `top_k` 5 in all 6 runs where the choice was recorded (the first 3 rounds), so a fixed `top_k` 5 would probably do the same here. That
 control has not been run through the same benchmark; a separate sweep has `top_k` 5 at F1 1.00 for 0.0021 USD on q2a.
 
 ## 6. Tried and dropped
