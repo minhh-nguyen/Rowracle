@@ -1,8 +1,9 @@
 # Plan: a selector for the semantic join settings
 
-**Status (2026-12-29): step 1 (grid) is done. The selector was tried with `gpt-6-luna`:
+**Status (2026-12-29): steps 1, 4, 5 and 6 are done. On unseen joins the selector loses to a fixed setting
+([results](../examples/bench/results.md#unseen-joins-the-llm-selector-loses-to-a-fixed-setting-2026-12-29)), so it stays out of `AUTO`.** Before that: step 1 (grid) is done. The selector was tried with `gpt-6-luna`:
 prompt v1 has mean F1 0.73, prompt v2 0.92 at 0.063 USD; the one-line rule has 0.95 at 0.104 USD (v2 was tuned on these
-joins, [trial](../examples/bench/results.md#llm-selector-first-trial-2026-12-29)).** It is a script only; the engine does not use it.
+joins, [trial](../examples/bench/results.md#llm-selector-first-trial-2026-12-29)).** The engine has it as an opt-in, `execute(optimize_joins=True)` (`src/rowracle/plan/join_selector.py`); it is off by default.
 Measured tables: [results.md](../examples/bench/results.md#join-settings-grid-no-single-setting-fits-every-join-2026-12-29).
 
 ## The idea
@@ -108,7 +109,7 @@ not show that this choice raises F1.
      `top_k` 5 on product type.
    - Open: decide verify in the engine **after** the first pass, when the number of pairs and so the cost is known,
      instead of asking the model to guess it.
-5. **Prepared, not run: test on unseen joins** (`benchmark/join_unseen.py`). Prompt v2 is frozen (SHA-256 starts with
+5. **Done: test on unseen joins** ([results](../examples/bench/results.md#unseen-joins-the-llm-selector-loses-to-a-fixed-setting-2026-12-29); the selector has mean F1 0.81, a fixed `classify` setting 0.90) (`benchmark/join_unseen.py`). Prompt v2 is frozen (SHA-256 starts with
    `b0ff632b79a1bd89`); it must not change after the results are known. Four joins cross the two things the selector has to
    recognise, 80 images each:
 

@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from PIL import Image
 
 MODEL_NAME: str = "google/siglip-base-patch16-224"
@@ -24,13 +25,15 @@ class SiglipPrefilter:
         # Any: the Auto classes are factories, so their names are not the model types.
         self.model: Any = AutoModel.from_pretrained(MODEL_NAME)
         self.processor: Any = AutoProcessor.from_pretrained(MODEL_NAME)
+        # The last similarity tensor: the join settings selector and the join that
+        # follows it ask for the same one.
+        self.last: tuple[tuple[tuple[str, ...], tuple[str, ...]], Any] | None = None
 
     def keep(
         self, labels: list[str], paths: list[str], top_k: int | None = None
     ) -> set[str]:
         """Return the paths worth sending to the LLM for at least one label."""
         import torch
-        from torch.nn.functional import normalize
 
         if top_k is None:
             top_k = self.top_k
@@ -40,6 +43,27 @@ class SiglipPrefilter:
 
         if not labels or not paths:
             return set()
+
+        k: int = min(top_k, len(paths))
+        similarity: Any = self._cosine_similarity(labels, paths)
+        indices: list[int] = (
+            torch.topk(similarity, k=k, dim=1).indices.flatten().tolist()
+        )
+
+        return {paths[index] for index in indices}
+
+    def scores(self, labels: list[str], paths: list[str]) -> np.ndarray:
+        """Cosine similarity of every label with every image, shape (labels, images)."""
+        return self._cosine_similarity(labels, paths).numpy()
+
+    def _cosine_similarity(self, labels: list[str], paths: list[str]) -> Any:
+        """Return the similarity tensor, computed once for the same labels and paths."""
+        key: tuple[tuple[str, ...], tuple[str, ...]] = (tuple(labels), tuple(paths))
+        if self.last is not None and self.last[0] == key:
+            return self.last[1]
+
+        import torch
+        from torch.nn.functional import normalize
 
         image_vectors: list[Any] = []
         batch_size: int = 16
@@ -67,8 +91,5 @@ class SiglipPrefilter:
                 )
 
         # Cosine similarity, shape (number of labels, number of images).
-        scores: Any = label_vectors @ torch.cat(image_vectors).T
-        k: int = min(top_k, len(paths))
-        indices: list[int] = torch.topk(scores, k=k, dim=1).indices.flatten().tolist()
-
-        return {paths[index] for index in indices}
+        self.last = (key, label_vectors @ torch.cat(image_vectors).T)
+        return self.last[1]

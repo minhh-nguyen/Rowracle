@@ -4,6 +4,7 @@ import json
 import re
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -93,6 +94,10 @@ class FakePrefilter:
         self.seen.append((labels, paths))
         self.top_ks.append(top_k)
         return self.kept
+
+    def scores(self, labels: list[str], paths: list[str]) -> np.ndarray:
+        kept: list[float] = [float(path in self.kept) for path in paths]
+        return np.array([kept for _ in labels])
 
 
 def use_prefilter(monkeypatch: pytest.MonkeyPatch, prefilter: FakePrefilter) -> None:

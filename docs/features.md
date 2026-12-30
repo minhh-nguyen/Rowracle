@@ -107,6 +107,21 @@ condition on the key of a `Join` is pushed into one side only.
 - **Early stopping**: stop calling the LLM as soon as the node above (for example `Limit`) has enough data.
 - **Blocking node**: a node that must read all of its input before returning the first result (`SemJoin`, `Count`, `GroupBy`, `OrderBy`; `Join` blocks on its right input only).
 
+### 2.4 Join settings chosen by the model (`plan/join_selector.py`, opt-in)
+
+```python
+result = left.sem_join(images, "Is {Airline} shown? {uri:image}").execute(optimize_joins=True)
+```
+
+- `enable_join_selection` marks every `SemJoin` with strategy `AUTO`. The choice is made while the plan runs, when the
+  rows of both sides exist.
+- It applies to one text column x one image column. The model sees the condition, statistics of both tables (and of the local model, if any), 5 labels and 2 images
+  and returns `strategy` (`image_caption` or `classify`) and `top_k` (5, 10, 20 or no SigLIP).
+- Verify follows a fixed rule: on after `image_caption`, off after `classify`. The model's `verify` answer is ignored.
+- It costs one request per join, with reasoning effort `high`. An unusable answer keeps the `AUTO` defaults.
+- A strategy chosen by the caller is kept, and `verify=False` stays off.
+- **Off by default**: on unseen joins a fixed `classify` setting scored higher ([join-selector-plan.md](join-selector-plan.md)).
+
 ## 3. Parallel `SemFilter` and `SemMap` (sliding window)
 
 - At most **20 requests at the same time** in the whole process: a semaphore in `llm/client.py` (`MAX_CONCURRENT_REQUESTS`, equal to the proxy limit) covers chained nodes too. Each node has one `ThreadPoolExecutor` of 20 threads.

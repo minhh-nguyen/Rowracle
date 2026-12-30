@@ -1238,6 +1238,33 @@ Both rules were written after seeing the grid.
 - Next idea: do not let the model guess verify. The number of pairs is known after the first pass, so the engine can
   decide then, from the real cost. Not tested.
 
+### Unseen joins: the LLM selector loses to a fixed setting (2026-12-29)
+
+`benchmark/join_unseen.py`: four joins not used to write prompt v2 (`watch_brand`, `backpack_brand`: names;
+`rare_type`, `category`: attributes), 80 images each, 3 runs with separate caches, `gpt-6-luna`. Prompt v2 was frozen
+before the runs. The selector's row is the mean over 5 answers per join, each scored by the 3-run mean of its setting,
+and includes its own cost. Raw rows: `benchmark/csv/join_unseen.csv`, `benchmark/csv/join_selector.csv`.
+
+| How the setting is chosen | watch brand | backpack brand | rare type | category | Mean F1 | Cost, 4 joins (USD) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **LLM selector, v2** | 0.59 | 0.86 | 0.83 | 0.95 | **0.81** | **0.067** |
+| `AUTO` | 0.89 | 0.76 | 0.57 | 0.40 | 0.65 | 0.074 |
+| `classify`, SigLIP off, verify | 0.89 | 0.92 | 0.82 | 0.94 | 0.90 | 0.069 |
+| One-line rule | 0.82 | 0.51 | 0.82 | 0.94 | 0.77 | 0.061 |
+| Rule without SigLIP for names | 0.86 | 0.92 | 0.82 | 0.94 | 0.89 | 0.090 |
+| Oracle | 0.90 | 0.92 | 0.86 | 0.94 | 0.91 | 0.039 |
+
+- **The selector is not better than a fixed setting**: `classify`, SigLIP off, verify has a higher F1 (0.90 against 0.81)
+  at about the same cost. By the rule of the plan, the selector is not connected to `AUTO`.
+- **Verify was skipped where it matters.** On `watch_brand`, 4 of 5 answers took `image_caption` without verify
+  (precision 0.38 to 0.44).
+- **"Proper name, so `image_caption`" was wrong advice.** `classify` is as good or better on both brand joins. The advice
+  came from the two logo joins.
+- **The one-line rule fails on `backpack_brand`** (0.51): `top_k` 5 drops pairs when a brand has many images. The selector
+  estimated more matches per brand and chose a larger `top_k` or none.
+- Over these 96 comparisons, verify lowered F1 in 2 (at most by 0.024) and raised it by more than 0.05 in 35.
+- F1 differs between runs by 0.02 (median over settings), at most 0.13. All four joins use the same product data.
+
 ### All 84 results
 
 Sorted by F1, then cost. `nested` has no verify step. Checked on 2026-12-29: a replay from the API cache with the network
@@ -1371,3 +1398,45 @@ version: 50 products with long descriptions, matched by product name only.
   run-to-run noise. Not separated.
 - SigLIP keeps **images**, not pairs: an image close to one label is still asked about every label. On q8 it dropped
   1 of 50 images. Keeping (label, image) pairs would leave at most 250 of the 2,450 calls [estimate, recall not measured].
+
+## Verify by rule instead of by the model (2026-12-30)
+
+Branch `selector-verify-rule`: the selector chooses strategy and `top_k`; verify runs after `image_caption` only.
+Recomputed from the cached choices of prompt v2 and the measured settings; no new API requests. Cost and calls are sums
+over the joins and include the selector.
+
+| Setting                          | F1, E-Commerce (4) | F1, grid (5) | F1, mean of 9 |   USD | Calls |
+| -------------------------------- | -----------------: | -----------: | ------------: | ----: | ----: |
+| **Selector + verify rule**       |           **0.87** |     **0.94** |      **0.91** | 0.124 |  1256 |
+| Selector (model chooses verify)  |               0.81 |         0.92 |          0.87 | 0.130 |  1321 |
+| fixed `classify` + verify        |               0.90 |         0.72 |          0.80 | 0.219 |  1637 |
+| `AUTO` (`main`)                  |               0.65 |         0.57 |          0.61 | 0.165 |  2356 |
+
+The rule was written after seeing the results of all 9 joins, so none of them is unseen for it. It still needs a test on
+new joins with the setting frozen.
+
+## Statistics in the selector request (prompt v3, 2026-12-30)
+
+The request now holds statistics of all rows (table sizes and column types, label count and lengths, image count; with a
+local model also the images kept at `top_k` 5, 10 and 20, the mean best-to-median similarity gap and percentiles of each
+image's best similarity), 5 random labels and 2 random images. v2 sent the two row counts, 5 labels and 5 images.
+45 selector requests per variant were new (135 in total; `selector-verify-rule` reuses those of `llm-optimizer`). Join
+results are looked up in the measured CSVs; no join was rerun. USD and calls are sums over the 9 joins and include the
+selector. One selector request costs 0.000618 USD (0.000809 before).
+
+| Branch | Prompt | F1, unseen (4) | F1, grid (5) | F1, mean of 9 | USD | Calls | Verify on, of 45 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `llm-optimizer` | before | 0.809 | 0.924 | 0.873 | 0.130 | 1321 | 18 |
+| `llm-optimizer` | after | 0.880 | 0.950 | 0.919 | 0.143 | 1403 | 36 |
+| `selector-verify-rule` | before | 0.870 | 0.935 | 0.907 | 0.124 | 1256 | 19 |
+| `selector-verify-rule` | after | 0.873 | 0.940 | 0.910 | 0.116 | 1138 | 16 |
+| `pure-optimizer` | before | 0.799 | 0.923 | 0.868 | 0.142 | 1557 | 0 |
+| `pure-optimizer` | after | 0.789 | 0.923 | 0.863 | 0.140 | 1543 | 0 |
+| `pure-optimizer-clip` | before | 0.796 | 0.918 | 0.864 | 0.110 | 1144 | 0 |
+| `pure-optimizer-clip` | after | 0.813 | 0.923 | 0.874 | 0.107 | 1027 | 0 |
+
+- In `llm-optimizer` most of the gain goes with the model turning verify on more often (18 to
+  36 of 45). `selector-verify-rule` uses the same answers with verify fixed by rule and moves only from
+  0.907 to 0.910.
+- Two things changed at once (statistics added, 3 images removed), so their effects cannot be separated.
+- All 9 joins had been seen before v3 was written, so none of them is unseen for it.

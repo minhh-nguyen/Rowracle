@@ -35,8 +35,14 @@ def sem_join(
     client: LLMClient,
     strategy: JoinStrategy = JoinStrategy.AUTO,
     verify: bool = True,
+    use_prefilter: bool = True,
+    top_k: int | None = None,
 ) -> pd.DataFrame:
-    """Return every pair of rows (left, right) for which ``condition`` holds."""
+    """Return every pair of rows (left, right) for which ``condition`` holds.
+
+    ``use_prefilter`` and ``top_k`` only matter for text x image joins: SigLIP keeps
+    ``top_k`` images per label, or the strategy's default if ``top_k`` is None.
+    """
     strategy = JoinStrategy(strategy)  # also accepts "classify"; rejects typos
     if strategy == JoinStrategy.EMBEDDING:
         raise NotImplementedError("strategy 'embedding' is not implemented yet")
@@ -74,15 +80,12 @@ def sem_join(
 
     # SigLIP ranks images against the label texts, so it only runs on text x image
     # joins. Text x text and image x image joins ask about every pair.
-    if sides is not None and image_column is not None:
+    if use_prefilter and sides is not None and image_column is not None:
         prefilter: SiglipPrefilter | None = _load_prefilter()
         if prefilter is not None:
             # None keeps the prefilter's own default.
-            top_k: int | None = (
-                image_caption.IMAGE_CAPTION_TOP_K
-                if strategy == JoinStrategy.IMAGE_CAPTION
-                else None
-            )
+            if top_k is None and strategy == JoinStrategy.IMAGE_CAPTION:
+                top_k = image_caption.IMAGE_CAPTION_TOP_K
             unique_pairs = _prefilter_pairs(
                 unique_pairs, sides[0], image_column, prefilter, top_k
             )
@@ -104,6 +107,26 @@ def sem_join(
     return left_df.merge(matched_pairs, on=left_columns).merge(
         right_df, on=right_columns
     )
+
+
+def text_image_columns(
+    left_columns: list[str], right_columns: list[str], condition: str
+) -> tuple[str, str] | None:
+    """Return (label column, image column) of a one text x one image join, else None.
+
+    ``left_columns`` and ``right_columns`` are all columns of the two tables.
+    """
+    named: list[str] = list(dict.fromkeys(COLUMN_PATTERN.findall(condition)))
+    image_columns: frozenset[str] = frozenset(IMAGE_COLUMN_PATTERN.findall(condition))
+    sides: tuple[str, list[str]] | None = _split_sides(
+        [c for c in named if c in left_columns],
+        [c for c in named if c in right_columns],
+        image_columns,
+    )
+    image_column: str | None = _single_image_column(sides, image_columns)
+    if sides is None or image_column is None or len(sides[1]) != 1:
+        return None
+    return sides[0], image_column
 
 
 def _pick_strategy(
@@ -177,6 +200,11 @@ def _load_prefilter() -> SiglipPrefilter | None:
         # The prefilter only saves requests, so the join must still run.
         logger.warning("SigLIP unavailable, joining without prefilter: %s", error)
         return None
+
+
+def local_prefilter() -> SiglipPrefilter | None:
+    """Return the local model that prefilters images, or None if there is none."""
+    return _load_prefilter()
 
 
 def _prefilter_pairs(

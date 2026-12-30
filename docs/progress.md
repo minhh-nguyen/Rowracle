@@ -102,7 +102,12 @@ Five text x image joins, 1 run per setting [run]
 
 The first LLM selector ([trial](../examples/bench/results.md#llm-selector-first-trial-2026-12-29)) loses to the one-line rule: it takes `classify` for the logos too.
 [Prompt v2](../examples/bench/results.md#llm-selector-prompt-v2-2026-12-29) always picks the right
-strategy and is 39% cheaper than the rule at 0.03 lower F1, but it was tuned on these joins. Unseen joins are next. Plan and next
+strategy and is 39% cheaper than the rule at 0.03 lower F1, but it was tuned on these joins. On four
+[unseen joins](../examples/bench/results.md#unseen-joins-the-llm-selector-loses-to-a-fixed-setting-2026-12-29) it loses: mean F1 0.81 against 0.90 for a fixed `classify`
+setting (SigLIP off, verify) at about the same cost, so it is not connected to `AUTO`. It is available as an opt-in,
+`execute(optimize_joins=True)`, off by default; this path has offline tests only. Branch `selector-verify-rule`
+replaces the model's verify choice with a rule
+([results](../examples/bench/results.md#verify-by-rule-instead-of-by-the-model-2026-12-30)). Plan and next
 steps: [join-selector-plan.md](join-selector-plan.md).
 
 ### SigLIP and `verify` on the `classify` join (2026-12-27)

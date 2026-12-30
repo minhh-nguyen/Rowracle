@@ -121,3 +121,14 @@ def test_top_k_of_one_call_overrides_the_instance(tmp_path: Path) -> None:
 
     assert len(prefilter.keep(["red"], paths, top_k=4)) == 4
     assert len(prefilter.keep(["red"], paths)) == 2
+
+
+def test_the_scores_and_the_kept_images_share_one_encoding(tmp_path: Path) -> None:
+    paths: list[str] = make_images(tmp_path)
+    prefilter: SiglipPrefilter = SiglipPrefilter(top_k=2)
+
+    similarity: Any = prefilter.scores(["red", "green"], paths)
+    prefilter.keep(["red", "green"], paths)
+
+    assert similarity.shape == (2, 40)
+    assert prefilter.model.text_calls == 1

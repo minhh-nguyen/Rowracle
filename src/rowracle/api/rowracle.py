@@ -21,7 +21,11 @@ from rowracle.plan.operators import (
     TableScan,
 )
 from rowracle.plan.operators.relational import Filter
-from rowracle.plan.optimizer import optimize, referenced_columns
+from rowracle.plan.optimizer import (
+    enable_join_selection,
+    optimize,
+    referenced_columns,
+)
 from rowracle.sem_ops.batch import check_batch_size
 from rowracle.sem_ops.common import COLUMN_PATTERN
 from rowracle.sem_ops.sem_join import JoinStrategy
@@ -195,5 +199,14 @@ class Rowracle:
         filter_node: Filter = Filter(condition, self.node)
         return Rowracle(filter_node, self.client, self.columns)
 
-    def execute(self) -> pd.DataFrame:
-        return pd.DataFrame(list(optimize(self.node)), columns=list(self.columns))
+    def execute(self, *, optimize_joins: bool = False) -> pd.DataFrame:
+        """Run the plan.
+
+        With ``optimize_joins`` the model chooses strategy and SigLIP ``top_k`` for every
+        text x image semantic join that has strategy AUTO, at the cost of one more
+        request per join. Verify then runs after image_caption only.
+        """
+        plan: Node = optimize(self.node)
+        if optimize_joins:
+            plan = enable_join_selection(plan)
+        return pd.DataFrame(list(plan), columns=list(self.columns))
