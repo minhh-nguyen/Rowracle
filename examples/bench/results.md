@@ -96,6 +96,58 @@ scale factor used here. Ours: the runs above (Movie Q3 at batch 10, 3 runs). Dra
 - **MMQA Q2a and Q7** were used to tune the join, and each has 5 gold pairs. Our q7 has no Europe filter.
 - **Animals Q1:** a low count error can hide errors that cancel out (P 0.73, R 0.73).
 
+## Join optimizer on the nine handout queries (2026-12-30)
+
+The LLM selector with the verify rule (`execute(optimize_joins=True)`, prompt v3), 3 rounds, empty API cache per
+run, `gpt-6-luna`, code of commit `bf3b073` plus the `OPTIMIZE_JOINS` switch in the benchmarks. Total 0.146 USD.
+Source: the rows with label `join_optimizer` in `benchmark/csv/`. The default is the 6 runs of 2026-12-29 (Movie Q3:
+3 runs). The cost and calls include the selector request.
+
+```bash
+OPTIMIZE_JOINS=1 RUN_LABEL=join_optimizer uv run --env-file .env python -m benchmark.mmqa_q2a
+uv run python -m benchmark.plot.compare_optimizer   # draws the chart, no API request
+```
+
+![The optimizer, the default and the published systems on nine queries](../../benchmark/plot/join_optimizer.png)
+
+**The optimizer changes two of the nine queries**, the text x image joins. It chose `image_caption`, `top_k` 5 in all
+6 runs (the rule then turns verify on); the default is `image_caption`, `top_k` 10, verify.
+
+| Query    | Plan          | F1, mean [range]    | Calls | Cost (USD) | Time (s) |
+| -------- | ------------- | ------------------- | ----: | ---------: | -------: |
+| mmqa_q2a | LLM optimizer | 0.92 [0.75 to 1.00] |    29 |    0.00239 |       20 |
+| mmqa_q2a | default       | 0.93 [0.57 to 1.00] |    95 |    0.00626 |       44 |
+| mmqa_q7  | LLM optimizer | 1.00 [1.00 to 1.00] |    79 |    0.00956 |       29 |
+| mmqa_q7  | default       | 0.98 [0.91 to 1.00] |   118 |    0.01478 |       55 |
+
+All nine queries against the published systems (`gemini-2.5-flash`). Quality is F1, unless named:
+
+| Query                   | LLM optimizer | Default | LOTUS | Palimpzest | ThalamusDB | BigQuery |
+| ----------------------- | ------------: | ------: | ----: | ---------: | ---------: | -------: |
+| Movie Q3 (rel. error)   |          0.24 |    0.24 |  0.57 |       0.57 |       0.36 |     0.57 |
+| MMQA Q1                 |          1.00 |    1.00 |  1.00 |       1.00 |          - |     1.00 |
+| MMQA Q2a                |          0.92 |    0.93 |  0.91 |       0.91 |       0.57 |     0.00 |
+| MMQA Q7                 |          1.00 |    0.98 |  0.83 |       0.50 |       0.67 |     0.00 |
+| Animals Q1 (rel. error) |          0.09 |    0.06 |  0.27 |       0.27 |       0.27 |     0.27 |
+| Animals Q10 (score)     |          0.00 |    0.50 |  1.00 |       0.00 |       0.00 |     0.17 |
+| Movie Q1 \*             |          1.00 |    1.00 |  1.00 |       1.00 |       0.95 |     1.00 |
+| E-commerce Q1 \*        |          1.00 |    1.00 |  1.00 |       1.00 |       1.00 |     0.59 |
+| E-commerce Q3 (ARI) \*  |          1.00 |    1.00 |  0.97 |       0.98 |          - |     0.97 |
+
+\* Not comparable: ours ran on 20 rows, the published systems on the full SemBench sample.
+
+- **Cost:** 62% lower on Q2a and 35% lower on Q7 than the default, at about the same F1.
+- **Time:** not evidence for the optimizer. Queries with an unchanged plan were also faster in this session
+  (Animals Q1: 48 s against 79 s).
+- **Not shown to need an LLM:** the choice was the same in all 6 runs, so a fixed `top_k` 5 would do the same here
+  without the selector request. The case for the selector rests on joins that need `classify`
+  ([verify by rule](#verify-by-rule-instead-of-by-the-model-2026-12-30)).
+- **Animals Q10** was wrong in all 3 runs. Its plan has no join, so the optimizer did not cause it; with the default
+  runs it is right in 3 of 9.
+- **Limits:** 3 runs; Q2a and Q7 have 5 gold pairs each and were used to tune the join and the selector prompt. The
+  selector always sees the same sample (seed 0). Q7 has no Europe filter. The models and prices differ from the
+  published runs, so a gap can come from the model as well as from the engine.
+
 ## Previous results (2026-12-28, 6 runs per plan)
 
 Two sessions of `bash benchmark/run_all.sh`, at about 21:00 and 23:00, 3 rounds each, empty API cache per run,

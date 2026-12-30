@@ -69,7 +69,15 @@ uv run python -m benchmark.plot.plot_runs       # plot/overview.png: the current
 uv run python -m benchmark.plot.compare_prior   # plot/prior_work.png: against SemBench's published systems
 ```
 
-Both read only unlabelled runs made after `CURRENT_SINCE` (in `plot_runs.py`). Raise that time after a change
+The LLM join optimizer (text x image joins only, so `mmqa_q2a` and `mmqa_q7`) is off unless `OPTIMIZE_JOINS=1`.
+Label its runs `join_optimizer`; `compare_optimizer` draws them next to the default and the published systems:
+
+```bash
+OPTIMIZE_JOINS=1 RUN_LABEL=join_optimizer uv run --env-file .env python -m benchmark.mmqa_q2a
+uv run python -m benchmark.plot.compare_optimizer   # plot/join_optimizer.png
+```
+
+The first two charts read only unlabelled runs made after `CURRENT_SINCE` (in `plot_runs.py`). Raise that time after a change
 that moves the results; older runs stay in `csv/`.
 
 The next two charts show experiments of 2026-12-27 on the `classify` join, not the current `image_caption`
