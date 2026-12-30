@@ -1,17 +1,9 @@
 # Benchmark results (current)
 
-Measured 2026-12-27 on commit `427f77b` plus the rename of `check_image_columns` in `animals_q10.py`,
-with the real API: **3 runs per query**, model `gpt-6-luna`, temperature 1, `max_tokens` 4096, 20
-concurrent requests, `verify=True` in mmqa_q2a and mmqa_q7. **The mmqa_q2a and mmqa_q7 rows were measured again later the same day**, with the current join (SigLIP
-prefilter, new conditions); see [Semantic join](#semantic-join-siglip-prefilter-and-verify-2026-12-27).
-Variable renames in the benchmark files, later
-committed as `20e7368`, were saved during the last run; they do not change any request. Older phases are
-in [history.md](history.md).
-
-**Method.** Each run used its own process and a new, empty API cache, so every request was sent. Queries
-ran one after another, by a one-off script outside the repository. `time` covers `run_plan` only (not data
-loading). Cost is computed from the `usage` of the responses. Server-side prompt caching, if any, is not
-controlled.
+Real API runs with `gpt-6-luna` (temperature 1, `max_tokens` 4096, up to 20 concurrent requests). Each run
+uses its own process and a new, empty API cache, so every request is sent. `time` covers `run_plan` only
+(not data loading). Cost is computed from response `usage` unless a section states list-price tokens;
+server-side prompt caching is not controlled. Older phases are in [history.md](history.md).
 
 ## Current results (2026-12-29, 6 runs per plan)
 
@@ -199,6 +191,10 @@ slower (q2a, q7, Movie Q3) with about the same calls, which points to the proxy.
 - **Animals Q10:** the weakest query. It is an arg-max over counts, so a few false positives change the answer.
 
 ## Summary of 2026-12-27 (mean of 3 runs)
+
+Measured 2026-12-27 on commit `427f77b` plus the rename of `check_image_columns` in `animals_q10.py`
+(**3 runs per query**, `verify=True` in `mmqa_q2a` and `mmqa_q7`; the two join rows were re-measured later
+that day with SigLIP, see [Semantic join](#semantic-join-siglip-prefilter-and-verify-2026-12-27)).
 
 | Query                        | Data                          | Quality                                  | Calls | Cost (USD) | Time (s) | Previous (`e963191`)              |
 | ---------------------------- | ----------------------------- | ---------------------------------------- | ----: | ---------: | -------: | --------------------------------- |

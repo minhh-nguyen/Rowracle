@@ -27,7 +27,7 @@ flowchart TB
     Q["benchmark/*.py<br/>one file per handout query"] --> API["Rowracle (api/)<br/>chainable, lazy, checks column names"]
     API -- "execute()" --> OPT["plan/optimizer.py<br/>pushes filters down,<br/>tells semantic nodes how many rows LIMIT needs"]
     OPT --> PLAN["plan/operators/<br/>tree of nodes, rows are pulled from the top"]
-    Q -. "4 of the 9 queries build<br/>the nodes by hand" .-> PLAN
+    Q -. "3 of the 9 queries build<br/>the nodes by hand" .-> PLAN
     PLAN --> REL["relational nodes<br/>scan, filter, join, project, limit,<br/>count, group by, order by"]
     PLAN --> SEM["semantic nodes<br/>SemFilter, SemMap, SemJoin"]
     REL --> DB[("DuckDB<br/>tables registered from pandas")]
@@ -123,7 +123,7 @@ flowchart TB
 ```
 
 The diagram shows the defaults. `verify=False` skips the verify step, a strategy given by the caller is always used, and
-without the `siglip` extra the SigLIP step is skipped.
+without the `siglip` extra the SigLIP step is skipped. Fixed `AUTO` settings (used when `optimize_joins=False`, or when calling `sem_join` directly):
 
 | Condition reads                                                 | `AUTO` picks    | SigLIP                   | Verify | Requests (N, M = distinct values)       |
 | --------------------------------------------------------------- | --------------- | ------------------------ | ------ | --------------------------------------- |
@@ -186,7 +186,7 @@ so it pays for its requests; set `USE_CACHE=1` to reuse the project cache.
 | --------------------------------- | ---------------------------------------------------------------------------- |
 | Handout queries                   | All 9 have plans; three run on a small sample                                |
 | Semantic operators                | filter, map, join, and `sem_classify` (no plan node); `sem_score` is a stub  |
-| Chainable Python API (`Rowracle`) | DataFrame input only, no file loader; used by 5 of the 9 handout queries     |
+| Chainable Python API (`Rowracle`) | DataFrame input only, no file loader; used by 6 of the 9 handout queries     |
 | Weak queries                      | Animals Q10 (wrong station), Movie Q3 (low recall)                           |
 | Optimizer                         | Predicate pushdown; LLM choice of text x image join settings (on by default) |
 | Cost/quality policy, SQL          | Not started                                                                  |
@@ -366,7 +366,7 @@ src/rowracle/
     config.py, config.yaml   # model, temperature, max_tokens, cache, debug, allow_model_download
     types.py                 # Model enum, Config dataclass
     utils/                   # course API reference script (do not modify)
-    api/loader.py, sql/      # planned, empty
+    api/loader.py            # planned, empty
 tests/                       # offline tests, same layout as src/; support/ holds the fakes
 benchmark/                   # one file per query, run_all.sh, csv/ results, plot/ (charts, Pareto sweep)
 examples/bench/              # recorded results and analyses

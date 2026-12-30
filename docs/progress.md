@@ -31,7 +31,7 @@ See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 | `ORDER BY`          | Done            | One column; `None` values come last                                                 |
 | `COUNT`, `LIMIT`    | Done            |                                                                                     |
 | Composable plans    | Done            | Volcano-style nodes                                                                 |
-| Python query API    | **Partial**     | `Rowracle`; DataFrame input only; 5 of the 9 benchmarks use it                      |
+| Python query API    | **Partial**     | `Rowracle`; DataFrame input only; 6 of the 9 benchmarks use it                      |
 | Cost/quality policy | **Not started** | One model (`gpt-6-luna`) for everything                                             |
 
 ## 3. The 9 handout queries (`docs/SemBench Queries.pdf`)
@@ -52,7 +52,9 @@ Means of 6 runs per plan, two sessions on 2026-12-29 (about 09:55 and 10:15), em
 | Animals Q10 | TableScan → SemFilter → GroupBy → OrderBy → Limit(1)  | 200 images            | **right station** in 3 of 6 runs |   200 |    0.01575 |       84 |
 
 The E-comm q1 sample holds all 7 gold rows plus 13 random others, so its F1 says little about the full table.
-Animals Q10 was right in 4 of 15 runs when the 6 runs of 2026-12-28 and the 3 of 2026-12-30 are counted too.
+Animals Q10 was right in 4 of 15 runs when the 6 runs of 2026-12-28 and the 3 of 2026-12-30 are counted too
+(on 2026-12-30 its script was moved to `Rowracle`, sending the same requests). The 2026-12-29 `mmqa_q2a` and
+`mmqa_q7` rows predate the join selector; with it on by default, calls drop to 33 and 79 (section 4).
 
 Movie Q3 numbers are for the `clearly_positive` wording at `BATCH_SIZE = 10` (3 runs); `overall_verdict` had
 rel. error 0.07 in the same runs. Results by batch size (1, 5, 10) are in `examples/bench/results.md`.
@@ -116,36 +118,12 @@ A batch only saves the repeated instruction, so long rows and images gain little
 15. `Filter` node and rule-based predicate pushdown (`plan/optimizer.py`), checked offline only.
 16. Batched prompts: `batch_size` in `sem_filter`, `sem_map` and `sem_classify`, with one shared runner, retry loop
     and sliding window. Movie Q3 uses size 10; the default is 1.
+17. Tried and removed: a SigLIP pair prefilter for image x image joins (`keep_pairs`, in commits `2156649` and
+    `3c5fad7`). It saved requests but lost too many true pairs, so these joins run `nested` on every pair again
+    ([join-optimization.md](join-optimization.md), [results.md](../examples/bench/results.md#image-x-image-join-siglip-top-20-then-nested-2026-12-29)).
 18. Join selector (`plan/join_selector.py`, on by default): one request per text x image join
     chooses strategy and `top_k`; verify follows a fixed rule.
-17. Tried and removed: a SigLIP pair prefilter for image x image joins. It lost too many true pairs
-    ([join-optimization.md](join-optimization.md)).
-18. Join selector (`plan/join_selector.py`, on by default): one request per text x image join
-    chooses strategy and `top_k`; verify follows a fixed rule.
-17. Tried and removed: a SigLIP pair prefilter for image × image joins (`keep_pairs`, in commits `2156649` and
-    `3c5fad7`). It saved requests but lost too many true pairs, so these joins run `nested` on every pair again.
-    Recall of the filter alone on E-commerce q9 samples (real SigLIP, no API calls, range over
-    3 random samples). It is the upper bound for the whole join, because the LLM never sees a
-    dropped pair:
-
-    | Images | All pairs | Recall, `top_k=5` | Recall, `top_k=10` | Pairs asked, `top_k=10` | Recall, `top_k=20` |
-    | -----: | --------: | ----------------: | -----------------: | ----------------------: | -----------------: |
-    |     20 |       400 |         0.75–1.00 |          0.75–1.00 |                 260–290 |               1.00 |
-    |    100 |    10,000 |         0.48–0.62 |          0.66–0.78 |             1,488–1,506 |          0.80–0.94 |
-    |    300 |    90,000 |         0.26–0.27 |          0.38–0.44 |             4,748–4,870 |          0.53–0.60 |
-
-    A score threshold instead of `top_k` kept about 2,600 pairs at 300 images with recall 0.25.
-    The engine used 5 at first, then 20 for one test, then 10.
-
-    End to end through `sem_join` with `top_k=20` (not the current 10), then `nested`, seed 0, `gpt-6-luna`, 1 run each, identical
-    pairs not scored [run]:
-
-    | Images | Precision | Recall |   F1 | Calls | Cost (USD) | Time (s) |
-    | -----: | --------: | -----: | ---: | ----: | ---------: | -------: |
-    |     20 |      0.80 |   1.00 | 0.89 |   400 |      0.024 |       81 |
-    |    100 |      0.65 |   0.68 | 0.66 | 2,774 |      0.637 |      632 |
-
-    Part of the 20-image answers came from the API cache, so its cost and time are not comparable.
+19. `benchmark/animals_q10.py` rewritten with `Rowracle` (6 of the 9 benchmarks now use it).
 
 ## 6. Open issues, by priority
 
@@ -173,8 +151,8 @@ A batch only saves the repeated instruction, so long rows and images gain little
    - It keeps images, not (label, image) pairs, so `nested` with many labels saves little.
    - Image × image joins have no prefilter, so their cost grows with rows × rows.
 7. The prefilter does not reuse image vectors between joins [code].
-8. `Rowracle` takes a DataFrame only (no data loader); ecomm q1, q3 and animals q10 do not use it.
-9. The optimizer only pushes filters down (no reordering, no estimates); `GroupBy` has no `SUM`/`AVG`; `sem_score` is an empty stub.
+8. `Rowracle` takes a DataFrame only (no data loader); ecomm q1, q3 and mmqa q1 do not use it.
+9. The optimizer pushes filters down, sets the `LIMIT` row goal and hooks the text x image join selector (no reordering, no selectivity estimates); `GroupBy` has no `SUM`/`AVG`; `sem_score` is an empty stub.
 10. Text-to-text joins always use `nested`: cost grows with rows × rows.
 11. All answers of a batch share one output limit (4096 tokens). A batch that hits it falls back to single rows,
     which costs more than no batching; not yet seen in a real run [code].
@@ -189,7 +167,7 @@ A batch only saves the repeated instruction, so long rows and images gain little
 15. `config.CACHE_DIR` does not point at the cache that is actually used (`utils/openai_cache/`).
 16. `scripts/tune_labels_per_call.py` still uses the old join conditions.
 17. `sanitize.sh` deletes the whole API cache without asking.
-18. Empty placeholders: `sql/`, `api/loader.py`.
+18. Empty placeholders: `api/loader.py`, `utils/text.py`.
 19. `main()` only prints a greeting; `python -m rowracle` has no `__main__.py`.
 20. The scripts that drew the SigLIP charts and ran the on/off comparisons are not in the repository.
 

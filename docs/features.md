@@ -97,7 +97,8 @@ roles.where("Role = 'Bob Whitewood'")
 | `Join`, `SemJoin`                 | pushed into the side that has all the columns it reads      |
 | `Limit`, `Count`, `GroupBy`       | stays above, the result would change                        |
 
-Limits: one rule only. No join or filter reordering, no selectivity or cardinality estimates, and a
+Limits: one relational rewrite rule only (`optimizer.py` also sets the `LIMIT` row goal, section 3, and
+enables the join selector, section 2.4). No join or filter reordering, no selectivity or cardinality estimates, and a
 condition on the key of a `Join` is pushed into one side only.
 
 ### Vocabulary
@@ -262,7 +263,7 @@ Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
   never enlarging; always re-encoded as JPEG quality 90. Reason: measured on 40 rows, 960 px was about 55% faster
   with unchanged accuracy.
 - **Check before calling the LLM**: `validate_image_columns(df, image_columns)` walks every image cell before the plan runs, to
-  avoid spending money and only then finding a bad row. Animals Q1 calls this function. The nodes (`SemFilter`) do not call it themselves; they check
+  avoid spending money and only then finding a bad row. Animals Q1, Animals Q10 and the join selector call this function. The nodes (`SemFilter`) do not call it themselves; they check
   each row when they reach it.
 - A message with images has `content` as a list `[text part, image parts...]`; a text-only message is still a plain string,
   so text-only prompts do not change.

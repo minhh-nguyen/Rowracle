@@ -39,10 +39,10 @@ src/rowracle/
   plan/operators/          # Volcano operators: relational/ and semantic/
   sem_ops/                 # sem_filter.py, sem_map.py, sem_classify.py, sem_join/, batch.py, common.py, siglip_prefilter.py, score.py (stub)
   utils/how_to_use_api_proxy.py  # course reference; do not modify
-  plan/optimizer.py        # predicate pushdown
+  plan/optimizer.py        # predicate pushdown, LIMIT row goal, join selection hook
   plan/join_selector.py    # LLM choice of text x image join settings (on by default)
   api/rowracle.py          # Rowracle, the chainable query API
-  sql/, api/loader.py      # placeholders
+  api/loader.py            # placeholder
 tests/                     # offline pytest tests with FakeClient
 benchmark/                 # runnable benchmark queries, one file each (not shipped)
 scripts/                   # runnable-only utilities (not shipped)
@@ -67,7 +67,7 @@ In short (2026-12-30):
 - SigLIP prefilters text x image joins (optional `siglip` extra); image x image joins run `nested` on every pair
   (a SigLIP pair filter was tried and removed, see `docs/join-optimization.md`).
 - `Rowracle` is the query API; `where()` and `join()` are the relational filter and join; the optimizer
-  only pushes filters down.
+  pushes filters down and passes `LIMIT` row goals (no filter/join reordering yet).
 - The join optimizer is on by default: an LLM picks strategy and SigLIP `top_k` per text x image join
   (`plan/join_selector.py`); `execute(optimize_joins=False)` turns it off. Next steps are in `docs/plan.md`.
 - `sem_filter`, `sem_map` and `sem_classify` take `batch_size` (default 1): several rows per request.
