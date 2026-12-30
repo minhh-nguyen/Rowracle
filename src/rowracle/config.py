@@ -86,6 +86,9 @@ def load_config(path: Path = DEFAULT_CONFIG_PATH) -> Config:
         max_tokens=_read_optional(path, raw, "max_tokens", int, defaults.max_tokens),
         cache=_read_optional(path, raw, "cache", bool, defaults.cache),
         debug=_read_optional(path, raw, "debug", bool, defaults.debug),
+        allow_model_download=_read_optional(
+            path, raw, "allow_model_download", bool, defaults.allow_model_download
+        ),
     )
 
 

@@ -1,0 +1,4 @@
+time,variant,label,model,rows,memory_gb,seconds,calls,new_requests,prompt_tokens,completion_tokens,cost_usd,spearman,unusable
+2026-12-30T04:02:35,default,other_queries,gpt-6-luna,256,0.153,56.79,256,128,52548,15374,0.012942,0.78963300870621,0
+2026-12-30T04:04:39,default,other_queries,gpt-6-luna,256,0.153,48.65,256,128,52548,15382,0.012946,0.7589472639536792,0
+2026-12-30T04:07:04,default,other_queries,gpt-6-luna,256,0.153,64.19,256,128,52548,15490,0.013,0.7630638129157763,0

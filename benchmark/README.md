@@ -16,18 +16,21 @@ All of them, one after another, 3 rounds (or pass the number of rounds):
 bash benchmark/run_all.sh
 ```
 
-| Name              | Query                                   | Operators                                      |
-| ----------------- | --------------------------------------- | ---------------------------------------------- |
-| `movie_q1`        | 5 clearly positive reviews              | SemFilter, Project, Limit                      |
-| `movie_q3`        | Number of positive reviews of `taken_3` | TableScan(where), SemFilter; runs two wordings |
-| `ecomm_q1`        | Reebok backpacks                        | SemFilter, Project                             |
-| `ecomm_q3`        | Brand of each product                   | SemMap, Project                                |
-| `mmqa_q1`         | Director of a movie with a given role   | DuckDB view (join), SemMap                     |
-| `mmqa_q1_reljoin` | The same query with the engine's join   | TableScan(where), Join, SemMap, Project        |
-| `mmqa_q2a`        | Racetracks matched to logo images       | SemJoin (SigLIP, image_caption, verify)        |
-| `mmqa_q7`         | Airlines matched to logo images         | SemJoin (SigLIP, image_caption, verify)        |
-| `animals_q1`      | Number of zebra images                  | SemFilter on images                            |
-| `animals_q10`     | Station with the most zebra images      | SemFilter, GroupBy, OrderBy, Limit             |
+| Name          | Query                                   | Operators                                      |
+| ------------- | --------------------------------------- | ---------------------------------------------- |
+| `movie_q1`    | 5 clearly positive reviews              | SemFilter, Project, Limit                      |
+| `movie_q3`    | Number of positive reviews of `taken_3` | TableScan(where), SemFilter; runs two wordings |
+| `ecomm_q1`    | Reebok backpacks                        | SemFilter, Project                             |
+| `ecomm_q3`    | Brand of each product                   | SemMap, Project                                |
+| `mmqa_q1`     | Director of a movie with a given role   | DuckDB view (join), SemMap                     |
+| `mmqa_q2a`    | Racetracks matched to logo images       | SemJoin (SigLIP, image_caption, verify)        |
+| `mmqa_q7`     | Airlines matched to logo images         | SemJoin (SigLIP, image_caption, verify)        |
+| `animals_q1`  | Number of zebra images                  | SemFilter on images                            |
+| `animals_q10` | Station with the most zebra images      | SemFilter, GroupBy, OrderBy, Limit             |
+
+The join optimizer experiments (grid, selector, unseen joins) are recorded in `csv/join_*.csv`. Their scripts
+were removed from this folder; `git show bcf3cfe:benchmark/join_grid.py` prints one (same for `join_selector.py`
+and `join_unseen.py`).
 
 Results: [../examples/bench/results.md](../examples/bench/results.md).
 
@@ -48,7 +51,15 @@ uv run python -m benchmark.plot.plot_runs       # plot/overview.png: the current
 uv run python -m benchmark.plot.compare_prior   # plot/prior_work.png: against SemBench's published systems
 ```
 
-Both read only unlabelled runs made after `CURRENT_SINCE` (in `plot_runs.py`). Raise that time after a change
+The LLM join optimizer (text x image joins only, so `mmqa_q2a` and `mmqa_q7`) is on by default; `OPTIMIZE_JOINS=0`
+measures the fixed `AUTO` settings instead. The `variant` column says which one ran. Label the optimizer runs `join_optimizer`; `compare_optimizer` draws them next to the 2026-12-29 fixed-`AUTO` baseline and the published systems:
+
+```bash
+RUN_LABEL=join_optimizer uv run --env-file .env python -m benchmark.mmqa_q2a
+uv run python -m benchmark.plot.compare_optimizer   # plot/join_optimizer.png
+```
+
+The first two charts read only unlabelled runs made after `CURRENT_SINCE` (in `plot/config.py`). Raise that time after a change
 that moves the results; older runs stay in `csv/`.
 
 The next two charts show experiments of 2026-12-27 on the `classify` join, not the current `image_caption`
@@ -62,8 +73,6 @@ Prints the tables and writes `plot/config_factors.png` (the image joins) and
 uv run python -m benchmark.plot.compare_configs                    # runs with label "ablation"
 uv run python -m benchmark.plot.compare_configs --label final_k5   # another label
 ```
-
-`mmqa_q1_reljoin` writes into `csv/mmqa_q1.csv` with `variant = reljoin`.
 
 `plot/overview_without_siglip.png` and `plot/overview_with_siglip.png` compare the SigLIP prefilter. They
 were drawn from selected rows of `csv/` by a one-off script that is not in the repository. Animals Q1 with

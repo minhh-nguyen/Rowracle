@@ -8,3 +8,9 @@ temperature: 1 # 0.0 only with reasoning = none
 max_tokens: 4096
 cache: true
 debug: false
+
+# The local image model (SigLIP) that prefilters images in semantic joins.
+# false: offline, only use the copy already on this machine.
+# true:  may contact Hugging Face to download the model or check it for updates.
+# Set it to true for the first run on a new machine, then back to false.
+allow_model_download: false

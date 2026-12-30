@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from PIL import Image
 
+from rowracle.config import load_config
 from rowracle.sem_ops.siglip_prefilter import SiglipPrefilter, on_white
 
 torch: Any = pytest.importorskip("torch")
@@ -52,10 +53,10 @@ class FakeModel:
 @pytest.fixture(autouse=True)
 def fake_model(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        transformers.AutoModel, "from_pretrained", lambda _: FakeModel()
+        transformers.AutoModel, "from_pretrained", lambda _, **__: FakeModel()
     )
     monkeypatch.setattr(
-        transformers.AutoProcessor, "from_pretrained", lambda _: FakeProcessor()
+        transformers.AutoProcessor, "from_pretrained", lambda _, **__: FakeProcessor()
     )
 
 
@@ -121,3 +122,35 @@ def test_top_k_of_one_call_overrides_the_instance(tmp_path: Path) -> None:
 
     assert len(prefilter.keep(["red"], paths, top_k=4)) == 4
     assert len(prefilter.keep(["red"], paths)) == 2
+
+
+def test_the_scores_and_the_kept_images_share_one_encoding(tmp_path: Path) -> None:
+    paths: list[str] = make_images(tmp_path)
+    prefilter: SiglipPrefilter = SiglipPrefilter(top_k=2)
+
+    similarity: Any = prefilter.scores(["red", "green"], paths)
+    prefilter.keep(["red", "green"], paths)
+
+    assert similarity.shape == (2, 40)
+    assert prefilter.model.text_calls == 1
+
+
+@pytest.mark.parametrize("allow_download", [False, True])
+def test_the_hub_is_only_contacted_when_downloads_are_allowed(
+    monkeypatch: pytest.MonkeyPatch, allow_download: bool
+) -> None:
+    local_only: list[bool] = []
+
+    def load(_: str, *, local_files_only: bool) -> None:
+        local_only.append(local_files_only)
+
+    monkeypatch.setattr(transformers.AutoModel, "from_pretrained", load)
+    monkeypatch.setattr(transformers.AutoProcessor, "from_pretrained", load)
+
+    SiglipPrefilter(allow_download=allow_download)
+
+    assert local_only == [not allow_download] * 2
+
+
+def test_the_default_config_is_offline() -> None:
+    assert load_config().allow_model_download is False

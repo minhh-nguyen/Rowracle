@@ -18,6 +18,7 @@ from rowracle.plan.operators import (
     SemMap,
     TableScan,
 )
+from rowracle.sem_ops import JoinStrategy
 
 #: SQL values written without parentheses, which DuckDB parses as column references.
 SQL_VALUE_KEYWORDS: frozenset[str] = frozenset(
@@ -150,5 +151,41 @@ def optimize(node: Node) -> Node:
             )
         case SemFilter() | SemMap() | Project() | OrderBy() | Count() | GroupBy():
             return replace(node, child=optimize(node.child))
+        case _:
+            raise TypeError(f"unknown node: {type(node).__name__}")
+
+
+def enable_join_selection(node: Node) -> Node:
+    """Let every semantic join with strategy AUTO ask the model for its settings.
+
+    A strategy that the caller chose is kept.
+    """
+    match node:
+        case TableScan():
+            return node
+        case Join():
+            return replace(
+                node,
+                left_node=enable_join_selection(node.left_node),
+                right_node=enable_join_selection(node.right_node),
+            )
+        case SemJoin():
+            return replace(
+                node,
+                left_node=enable_join_selection(node.left_node),
+                right_node=enable_join_selection(node.right_node),
+                select_settings=node.strategy == JoinStrategy.AUTO,
+            )
+        case (
+            Filter()
+            | SemFilter()
+            | SemMap()
+            | Project()
+            | OrderBy()
+            | Limit()
+            | Count()
+            | GroupBy()
+        ):
+            return replace(node, child=enable_join_selection(node.child))
         case _:
             raise TypeError(f"unknown node: {type(node).__name__}")

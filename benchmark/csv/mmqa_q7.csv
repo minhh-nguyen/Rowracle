@@ -56,3 +56,9 @@ time,variant,label,model,seconds,calls,new_requests,prompt_tokens,completion_tok
 2026-12-29T10:19:33,siglip_auto_no_europe,,gpt-6-luna,40.34,116,116,41785,20370,0.014363,1.0,1.0,100.0,1.592
 2026-12-29T10:25:36,siglip_auto_no_europe,,gpt-6-luna,80.7,115,115,41667,18830,0.013582,1.0,1.0,100.0,1.587
 2026-12-29T10:30:36,siglip_auto_no_europe,,gpt-6-luna,34.76,127,127,44807,24876,0.016919,0.8333333333333334,1.0,100.0,1.592
+2026-12-30T01:37:39,siglip_auto_no_europe,join_optimizer,gpt-6-luna,32.66,82,82,30943,14804,0.010532,1.0,1.0,100.0,1.541
+2026-12-30T01:40:17,siglip_auto_no_europe,join_optimizer,gpt-6-luna,27.03,78,78,29763,11988,0.008843,1.0,1.0,100.0,1.54
+2026-12-30T01:43:09,siglip_auto_no_europe,join_optimizer,gpt-6-luna,28.09,78,78,29761,12933,0.009315,1.0,1.0,100.0,1.539
+2026-12-30T02:22:24,llm_optimizer_no_europe,join_optimizer,gpt-6-luna,54.71,76,76,29164,12390,0.009147,1.0,1.0,100.0,1.526
+2026-12-30T02:27:29,llm_optimizer_no_europe,join_optimizer,gpt-6-luna,41.98,80,80,30354,14374,0.010095,1.0,1.0,100.0,1.514
+2026-12-30T02:30:49,llm_optimizer_no_europe,join_optimizer,gpt-6-luna,37.91,82,82,30925,14370,0.01015,1.0,1.0,100.0,1.53

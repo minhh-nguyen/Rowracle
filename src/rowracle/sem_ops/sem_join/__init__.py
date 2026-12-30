@@ -8,6 +8,11 @@ strategy. Each strategy lives in its own module:
 - ``image_caption``: one request per image to caption it, then a text join.
 """
 
-from rowracle.sem_ops.sem_join.core import JoinStrategy, sem_join
+from rowracle.sem_ops.sem_join.core import (
+    JoinStrategy,
+    local_prefilter,
+    sem_join,
+    text_image_columns,
+)
 
-__all__ = ["JoinStrategy", "sem_join"]
+__all__ = ["JoinStrategy", "local_prefilter", "sem_join", "text_image_columns"]

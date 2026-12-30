@@ -17,7 +17,7 @@ from pathlib import Path
 import pandas as pd
 
 from rowracle.api.rowracle import Rowracle
-from rowracle.benchmark import QueryBenchmark, precision_recall
+from rowracle.benchmark import QueryBenchmark, optimize_joins, precision_recall
 from rowracle.config import PROJECT_ROOT
 from rowracle.llm.client import LLMClient
 from rowracle.sem_ops.common import IMAGE_SUFFIXES
@@ -56,7 +56,7 @@ def run_q7(
             "Airline: {Airlines}, Image: {uri:image}",
         )
         .project("Airlines", "uri")
-        .execute()
+        .execute(optimize_joins=optimize_joins())
     )
 
 
@@ -74,7 +74,9 @@ def evaluate(result: pd.DataFrame) -> tuple[float, float]:
 
 class MmqaQ7Benchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
     name = "mmqa_q7"
-    variant = "siglip_auto_no_europe"
+    variant = (
+        "llm_optimizer_no_europe" if optimize_joins() else "siglip_auto_no_europe"
+    )
 
     def scores(self, metrics: tuple[float, float]) -> dict[str, float]:
         precision, recall = metrics

@@ -1,6 +1,6 @@
 # Project progress
 
-Updated: 2026-12-29 (branch `main`: image × image joins run `nested` without a prefilter).
+Updated: 2026-12-30 (branch `join-optimizer`: join selector for text x image joins, on by default).
 Compiled from the code, `git log`, `benchmark/csv/` and `examples/bench/`. Labels:
 
 - **[code]** read in the code or covered by the offline tests.
@@ -9,10 +9,10 @@ Compiled from the code, `git log`, `benchmark/csv/` and `examples/bench/`. Label
 
 See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 
-## 1. Health check (2026-12-29)
+## 1. Health check (2026-12-30)
 
-- `uv run python -m pytest`: **276 passed** with the `siglip` extra installed [code]. The flake8 rules that can
-  fail CI were run locally on Python 3.12 and report nothing. The project needs Python 3.12 or newer [code].
+- `uv run python -m pytest`: **298 passed** with the `siglip` extra installed [code]. The flake8 rules that can
+  fail CI were last run locally on 2026-12-29 (Python 3.12) and reported nothing. The project needs Python 3.12 or newer [code].
 - All 9 handout benchmarks have run 3 or more times against the real API [run].
 - CI installs no `siglip` extra, so it skips `test_siglip_prefilter.py`. Predicate pushdown is checked offline only.
 - `benchmark/run_all.sh` runs every benchmark, 3 rounds by default.
@@ -21,9 +21,9 @@ See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 
 | Requirement         | State           | Notes                                                                               |
 | ------------------- | --------------- | ----------------------------------------------------------------------------------- |
-| Semantic filter     | Done            | `sem_filter` / `SemFilter`, text and image; `batch_size`                                          |
-| Semantic map        | Done            | `sem_map` / `SemMap`, text and image; `batch_size`                                                |
-| Semantic join       | Done            | `nested`, `classify`, `image_caption`, `verify`, SigLIP prefilter; no `embedding` |
+| Semantic filter     | Done            | `sem_filter` / `SemFilter`, text and image; `batch_size`                            |
+| Semantic map        | Done            | `sem_map` / `SemMap`, text and image; `batch_size`                                  |
+| Semantic join       | Done            | `nested`, `classify`, `image_caption`, `verify`, SigLIP prefilter; no `embedding`   |
 | Projection          | Done            | `Project`                                                                           |
 | Relational filter   | Done            | `Filter` / `Rowracle.where`, pushed below semantic operators by `plan/optimizer.py` |
 | Relational join     | Done            | `Join` / `Rowracle.join`: inner hash join on one key                                |
@@ -31,7 +31,7 @@ See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 | `ORDER BY`          | Done            | One column; `None` values come last                                                 |
 | `COUNT`, `LIMIT`    | Done            |                                                                                     |
 | Composable plans    | Done            | Volcano-style nodes                                                                 |
-| Python query API    | **Partial**     | `Rowracle`; DataFrame input only; 5 of the 9 benchmarks use it                      |
+| Python query API    | **Partial**     | `Rowracle`; DataFrame input only; 6 of the 9 benchmarks use it                      |
 | Cost/quality policy | **Not started** | One model (`gpt-6-luna`) for everything                                             |
 
 ## 3. The 9 handout queries (`docs/SemBench Queries.pdf`)
@@ -52,11 +52,27 @@ Means of 6 runs per plan, two sessions on 2026-12-29 (about 09:55 and 10:15), em
 | Animals Q10 | TableScan → SemFilter → GroupBy → OrderBy → Limit(1)  | 200 images            | **right station** in 3 of 6 runs |   200 |    0.01575 |       84 |
 
 The E-comm q1 sample holds all 7 gold rows plus 13 random others, so its F1 says little about the full table.
-Animals Q10 was right in 4 of 12 runs when the 6 runs of 2026-12-28 are counted too.
+Animals Q10 was right in 4 of 15 runs when the 6 runs of 2026-12-28 and the 3 of 2026-12-30 are counted too
+(on 2026-12-30 its script was moved to `Rowracle`, sending the same requests). The 2026-12-29 `mmqa_q2a` and
+`mmqa_q7` rows predate the join selector; with it on by default, calls drop to 33 and 79 (section 4).
 
 Movie Q3 numbers are for the `clearly_positive` wording at `BATCH_SIZE = 10` (3 runs); `overall_verdict` had
 rel. error 0.07 in the same runs. Results by batch size (1, 5, 10) are in `examples/bench/results.md`.
 Latency depends on the load of the proxy: compare seconds only inside one session.
+
+## 3a. Three queries outside the handout (2026-12-30)
+
+3 runs each, empty cache [run]. Published numbers, errors and limits are in
+[results.md](../examples/bench/results.md#three-sembench-queries-outside-the-handout-2026-12-30).
+
+| Query     | Type                  | Data              | Quality                           | Calls | Cost (USD) |
+| --------- | --------------------- | ----------------- | --------------------------------- | ----: | ---------: |
+| Movie Q9  | score 1 to 5          | full, 256 rows    | Spearman 0.77                     |   256 |     0.0130 |
+| E-comm q6 | classify images       | **50-row sample** | ARI 0.78, accuracy 0.90           |    50 |     0.0055 |
+| E-comm q7 | text x text self-join | **24-row sample** | F1 0.87 (0.77 without self pairs) |   576 |     0.0313 |
+
+The engine handles unknown queries at a quality close to the published systems, but none of the three uses the join
+selector, SigLIP or batching. They say nothing about those optimizations. The largest gap is the text x text join.
 
 ## Cost-quality Pareto sweep (2026-12-29)
 
@@ -64,60 +80,34 @@ Latency depends on the load of the proxy: compare seconds only inside one sessio
 Cost is at uncached list price; numbers and limits are in
 [results.md](../examples/bench/results.md#cost-quality-pareto-sweep-2026-12-29).
 
-| Query    | Metric | Pareto front                               | Main point                                      |
-| -------- | ------ | ------------------------------------------ | ----------------------------------------------- |
-| Movie Q3 | F1     | luna b20, luna b5, terra b10, sol b1       | F1 0.70 to 0.76 costs about 24 times more       |
-| E-comm q3| ARI    | luna b10, terra b10                        | 0.995 to 1.000 costs about 10 times more        |
-| MMQA q2a | F1     | SigLIP top_k 5                             | nested join: F1 0.29 at 15 times the cost       |
-| MMQA q7  | F1     | SigLIP top_k 5                             | terra: same F1, 5 times the cost of the default |
+| Query     | Metric | Pareto front                         | Main point                                      |
+| --------- | ------ | ------------------------------------ | ----------------------------------------------- |
+| Movie Q3  | F1     | luna b20, luna b5, terra b10, sol b1 | F1 0.70 to 0.76 costs about 24 times more       |
+| E-comm q3 | ARI    | luna b10, terra b10                  | 0.995 to 1.000 costs about 10 times more        |
+| MMQA q2a  | F1     | SigLIP top_k 5                       | nested join: F1 0.29 at 15 times the cost       |
+| MMQA q7   | F1     | SigLIP top_k 5                       | terra: same F1, 5 times the cost of the default |
 
 ## 4. Join optimizations
 
-`image_caption` is what `AUTO` picks now for one text column against one image column (means of 6 runs,
-2026-12-28) [run]:
+The whole story, with the measurements, prior work and limits, is in [join-optimization.md](join-optimization.md). In short:
 
-| Query | Plan            | Precision | Recall | Calls | Cost (USD) |
-| ----- | --------------- | --------: | -----: | ----: | ---------: |
-| q2a   | `classify`      |      1.00 |   0.40 |    14 |     0.0012 |
-| q2a   | `image_caption` |      1.00 |   0.90 |   104 |     0.0067 |
-| q7    | `classify`      |      0.65 |   1.00 |   104 |     0.0230 |
-| q7    | `image_caption` |      1.00 |   0.97 |   111 |     0.0131 |
-
-The caption prompt, `top_k = 10` and the limit of 500 pairs were chosen after seeing these two queries,
-so this is not evidence of generalisation.
-
-### SigLIP and `verify` on the `classify` join (2026-12-27)
-
-Current join conditions, one evening, 3 runs each (label `ablation`) [run].
-
-| Query | SigLIP prefilter | `verify` | Mean precision | Recall | Calls | Cost (USD) | Time (s) |
-| ----- | ---------------- | -------- | -------------: | -----: | ----: | ---------: | -------: |
-| q2a   | off              | off      |           0.08 |   0.40 |   100 |     0.0108 |       52 |
-| q2a   | off              | on       |           0.22 |   0.40 |   108 |     0.0116 |       73 |
-| q2a   | on               | off      |           0.56 |   0.40 |    12 |     0.0011 |       29 |
-| q2a   | on               | on       |       **1.00** |   0.40 |    13 |     0.0011 |       35 |
-| q7    | off              | off      |           0.36 |   1.00 |   200 |     0.0452 |      161 |
-| q7    | off              | on       |           0.49 |   1.00 |   215 |     0.0466 |      125 |
-| q7    | on               | off      |           0.56 |   1.00 |    96 |     0.0227 |       75 |
-| q7    | on               | on       |       **0.65** |   1.00 |   104 |     0.0230 |       91 |
-
-Both are on by default. The older step from a `SemFilter` over the cross product to the
-`classify` join was 600 → 100 calls on q2a and 2500 → 200 on q7 (single runs, older conditions,
-[history.md](../examples/bench/history.md)).
-
-Limits of this evidence: two queries, 5 gold pairs each (all of q2a's on one image), K = 5 chosen after the
-answers were known.
+- `AUTO` takes `image_caption` for one text column x one image column. It is good on the logo joins (q2a, q7) and poor on
+  joins about attributes such as color.
+- The selector, on by default in `execute()`, picks strategy and `top_k` per join: mean F1 0.910 against 0.606
+  for `AUTO` on nine joins, and 58% (q2a) and 34% (q7) lower cost at about the same F1.
+- On by default since 2026-12-30. Known limits: a hand-written rule is as good and cheaper, and no join is unseen for
+  the current prompt.
 
 ## 4a. Batched prompts (2026-12-29)
 
 `gpt-6-luna`, 3 runs per size, empty cache, size 10 against size 1 [run] ([results.md](../examples/bench/results.md)).
 
-| Operator           | Query                       | Quality, 1 → 10         | Calls, 1 → 10 | Cost of size 10 | Time (s), 1 → 10 |
-| ------------------ | --------------------------- | ----------------------- | ------------: | --------------: | ---------------: |
-| `sem_filter`, text | Movie Q3 `clearly_positive` | F1 0.68 → 0.68          |      120 → 12 |             45% |       25.2 → 5.7 |
-| `sem_filter`, text | Movie Q3 `overall_verdict`  | F1 0.68 → 0.67          |      120 → 12 |             48% |       25.7 → 8.9 |
-| `sem_map`, text    | E-comm q3, 200 products     | ARI 0.993 → 0.989       |      200 → 20 |             75% |       31.5 → 5.5 |
-| `sem_filter`, image | Animals Q1                 | F1 0.73 → 0.80 (noisy)  |      200 → 20 |            107% |     not reported |
+| Operator            | Query                       | Quality, 1 → 10        | Calls, 1 → 10 | Cost of size 10 | Time (s), 1 → 10 |
+| ------------------- | --------------------------- | ---------------------- | ------------: | --------------: | ---------------: |
+| `sem_filter`, text  | Movie Q3 `clearly_positive` | F1 0.68 → 0.68         |      120 → 12 |             45% |       25.2 → 5.7 |
+| `sem_filter`, text  | Movie Q3 `overall_verdict`  | F1 0.68 → 0.67         |      120 → 12 |             48% |       25.7 → 8.9 |
+| `sem_map`, text     | E-comm q3, 200 products     | ARI 0.993 → 0.989      |      200 → 20 |             75% |       31.5 → 5.5 |
+| `sem_filter`, image | Animals Q1                  | F1 0.73 → 0.80 (noisy) |      200 → 20 |            107% |     not reported |
 
 A batch only saves the repeated instruction, so long rows and images gain little. Batch prompting is prior work
 (Cheng et al., EMNLP 2023). Batches use effort `low`, while single rows choose it by prompt length, so the
@@ -142,36 +132,20 @@ A batch only saves the repeated instruction, so long rows and images gain little
 15. `Filter` node and rule-based predicate pushdown (`plan/optimizer.py`), checked offline only.
 16. Batched prompts: `batch_size` in `sem_filter`, `sem_map` and `sem_classify`, with one shared runner, retry loop
     and sliding window. Movie Q3 uses size 10; the default is 1.
-17. Tried and removed: a SigLIP pair prefilter for image × image joins (`keep_pairs`, in commits `2156649` and
-    `3c5fad7`). It saved requests but lost too many true pairs, so these joins run `nested` on every pair again.
-    Recall of the filter alone on E-commerce q9 samples (real SigLIP, no API calls, range over
-    3 random samples). It is the upper bound for the whole join, because the LLM never sees a
-    dropped pair:
+17. Tried and removed: a SigLIP pair prefilter for image x image joins (`keep_pairs`, in commits `2156649` and
+    `3c5fad7`). It saved requests but lost too many true pairs, so these joins run `nested` on every pair again
+    ([join-optimization.md](join-optimization.md), [results.md](../examples/bench/results.md#image-x-image-join-siglip-top-20-then-nested-2026-12-29)).
+18. Join selector (`plan/join_selector.py`, on by default): one request per text x image join
+    chooses strategy and `top_k`; verify follows a fixed rule.
+19. `benchmark/animals_q10.py` rewritten with `Rowracle` (6 of the 9 benchmarks now use it).
 
-    | Images | All pairs | Recall, `top_k=5` | Recall, `top_k=10` | Pairs asked, `top_k=10` | Recall, `top_k=20` |
-    |---:|---:|---:|---:|---:|---:|
-    | 20 | 400 | 0.75–1.00 | 0.75–1.00 | 260–290 | 1.00 |
-    | 100 | 10,000 | 0.48–0.62 | 0.66–0.78 | 1,488–1,506 | 0.80–0.94 |
-    | 300 | 90,000 | 0.26–0.27 | 0.38–0.44 | 4,748–4,870 | 0.53–0.60 |
-
-    A score threshold instead of `top_k` kept about 2,600 pairs at 300 images with recall 0.25.
-    The engine used 5 at first, then 20 for one test, then 10.
-
-    End to end through `sem_join` with `top_k=20` (not the current 10), then `nested`, seed 0, `gpt-6-luna`, 1 run each, identical
-    pairs not scored [run]:
-
-    | Images | Precision | Recall |   F1 | Calls | Cost (USD) | Time (s) |
-    |---:|---:|---:|---:|---:|---:|---:|
-    | 20 | 0.80 | 1.00 | 0.89 | 400 | 0.024 | 81 |
-    | 100 | 0.65 | 0.68 | 0.66 | 2,774 | 0.637 | 632 |
-
-    Part of the 20-image answers came from the API cache, so its cost and time are not comparable.
 ## 6. Open issues, by priority
 
 ### Correctness and results
 
-1. **The image join is tuned on q2a and q7 only**: `image_caption` has not been tried on any other query, and
-   recall fell to 0.40 in one of 6 q2a runs.
+1. **`AUTO` is wrong for image joins on attributes**: `image_caption` has F1 0.02 to 0.47 on the three joins it was not
+   tuned on (color, product type, "not color"), where `classify` reaches 0.85 to 0.99. On q2a, recall also fell to
+   0.40 in one of 6 runs.
 2. **MMQA q7 gold and SQL disagree**: `q7.json` asks for European airlines, `q7.sql` and the handout do
    not. Recall was 0.80 in one of 6 runs. Ask the course staff which one counts.
 3. **Animals Q1/Q10**: the same three `IMPALA, ZEBRA` images are missed in every run, and false positives
@@ -186,34 +160,39 @@ A batch only saves the repeated instruction, so long rows and images gain little
 
 6. The image prefilter assumes the condition means "the image shows the label": negations and unrelated
    properties can silently lose matches. A label with more matching images than `top_k` (10) can lose
-   some. Not tested; runs marked `top_k` 5 predate this default.
+   some. Both happen in the grid: with `classify`, `top_k` 10 limits recall to 0.54 on color and 0.30 on "not color",
+   against 0.93 and 0.99 without SigLIP. Runs marked `top_k` 5 predate this default.
+   - It keeps images, not (label, image) pairs, so `nested` with many labels saves little.
    - Image × image joins have no prefilter, so their cost grows with rows × rows.
 7. The prefilter does not reuse image vectors between joins [code].
-8. `Rowracle` takes a DataFrame only (no data loader); ecomm q1, q3 and animals q10 do not use it.
-9. The optimizer only pushes filters down (no reordering, no estimates); `GroupBy` has no `SUM`/`AVG`; `sem_score` is an empty stub.
-10. Text-to-text joins always use `nested`: cost grows with rows × rows.
+8. `Rowracle` takes a DataFrame only (no data loader); ecomm q1, q3 and mmqa q1 do not use it.
+9. The optimizer pushes filters down, sets the `LIMIT` row goal and hooks the text x image join selector (no reordering, no selectivity estimates); `GroupBy` has no `SUM`/`AVG`; `sem_score` is an empty stub.
+10. Text-to-text joins always use `nested`: cost grows with rows × rows. E-comm q7 needs 576 requests for 24 products and
+    has the lowest quality of the three extra queries (section 3a). Track A of [plan.md](plan.md) addresses this.
 11. All answers of a batch share one output limit (4096 tokens). A batch that hits it falls back to single rows,
     which costs more than no batching; not yet seen in a real run [code].
-12. The shared limit of 20 requests has no test in `tests/`, only offline probes.
+12. The limit of 20 requests is per process: two benchmarks at the same time can exceed the proxy limit. It has no test in
+    `tests/`, only offline probes.
+13. An unmarked column that points to a missing image is sent as text, without an error.
+14. The provider caches prompts, so a repeated run is billed less even with an empty local cache. Compare cost by tokens at
+    list price, as the Pareto plots do.
+
+15. `sem_map` asks about identical rows again: Movie Q9 sends 256 requests for 128 distinct reviews. Only the API cache hides it.
+16. `Rowracle` has no method for `sem_classify`, and a self-join needs renamed columns.
 
 ### Cleanup
 
-13. `config.CACHE_DIR` does not point at the cache that is actually used (`utils/openai_cache/`).
-14. `scripts/tune_labels_per_call.py` still uses the old join conditions.
-15. `sanitize.sh` deletes the whole API cache without asking.
-16. Empty placeholders: `sql/`, `api/loader.py`.
-17. `main()` only prints a greeting; `python -m rowracle` has no `__main__.py`.
-18. The scripts that drew the SigLIP charts and ran the on/off comparisons are not in the repository.
+17. `config.CACHE_DIR` does not point at the cache that is actually used (`utils/openai_cache/`).
+18. `scripts/tune_labels_per_call.py` still uses the old join conditions.
+19. `sanitize.sh` deletes the whole API cache without asking.
+20. Empty placeholders: `api/loader.py`, `utils/text.py`.
+21. `main()` only prints a greeting; `python -m rowracle` has no `__main__.py`.
+22. The scripts that drew the SigLIP charts and ran the on/off comparisons are not in the repository.
 
-## 7. Suggested next steps
+## 7. Next steps
 
-1. Test `image_caption` on an image join that was not used to tune it; ask about the Europe condition of q7.
-2. Data loader for `Rowracle`; this matters most for the held-out queries.
-3. Run Movie Q1 and both E-comm queries on larger data, estimating cost first.
-4. Order several semantic filters by sampled selectivity, then `SUM`/`AVG`.
-5. Test the prefilter on a join where it could fail (a negation, many matches per label).
-6. Choose `batch_size` from the length of the instruction and of the rows instead of a fixed number; measure
-   `sem_classify` in batches, and `sem_map` with long outputs.
-7. Measure predicate pushdown on a query with a filter after a join.
-8. Pareto plots: draw Movie Q3 by relative error too (its SemBench metric), add latency, and try a
-   luna-to-sol cascade between the cheap and the expensive end.
+The dated plan is [plan.md](plan.md). Ideas that are not in it:
+
+- Prefilter by (label, image) pair instead of by image, and measure recall and calls.
+- Choose `batch_size` from the length of the instruction and of the rows instead of a fixed number.
+- Draw Movie Q3 by relative error in the Pareto plots, and add latency.

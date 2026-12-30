@@ -19,19 +19,19 @@ The interface is Python: the `Rowracle` class (section 2.1); there is no separat
 
 ## 2. Plan operators (`plan/operators/`: `relational/` and `semantic/`)
 
-| Node                                                                             | What it does                                                                                | Notes                                                                                                                                                                |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TableScan(connection, table, columns, where="")` | `SELECT columns FROM "table" [WHERE ...]` on DuckDB, returns one dict per row | `where` filters in SQL, before the LLM is called. The optimizer fills it (section 2.3). The string is concatenated straight into the SQL (see edge-cases). |
-| `Filter(condition, child)` | Keeps the rows that satisfy a SQL condition | No LLM call. Streams, one DuckDB query per row. |
-| `SemFilter(instruction, child, client, batch_size=1)`                                      | Keeps the rows for which the LLM answers True                                               | Parallel (sliding window of 20), see section 3. 1 request per `batch_size` rows (plus retries on malformed answers).                                                               |
-| `SemMap(instruction, child, client, output_columns, batch_size=1)`                             | Adds new columns from the LLM's JSON answer                                                 | Parallel (sliding window of 20), see section 3. 1 request per `batch_size` rows (plus retries). Returns the enriched row.                                                          |
-| `SemJoin(left_node, right_node, condition, client, strategy=AUTO, verify=True)`   | Yields `{**left, **right}` for every pair that satisfies the condition                      | **Blocking**. Calls `sem_join`, section 4. Column names must differ between the two sides.                                                                           |
-| `Join(left_node, right_node, left_on, right_on)`                                 | Relational equi-join: yields `{**left, **right}` where `left[left_on] == right[right_on]`   | Hash join, no LLM call, section 2.2. Blocks on the right side only; streams the left side.                                                                           |
-| `Project(columns, child)`                                                        | Keeps only the given columns                                                                |                                                                                                                                                                      |
-| `Limit(num_rows, child)`                                                         | Takes at most `num_rows` rows, using `itertools.islice`                                     | Stops pulling rows from `child` after enough rows.                                                                                                                   |
-| `Count(child, output_column="count")`                                            | Counts rows, returns 1 row                                                                  | **Blocking**: must read all of `child` before returning.                                                                                                             |
-| `GroupBy(group_columns, child, row_count_column="row_count")`                    | Groups rows by `group_columns` and yields one row per group with its row count (`COUNT(*)`) | **Blocking**: uses `collections.Counter`.                                                                                                                            |
-| `OrderBy(sort_column, child, descending=False)`                                  | Sorts all rows of `child` by `sort_column`                                                  | **Blocking**: Python `sorted()` (stable: ties keep input order).                                                                                                     |
+| Node                                                                                                   | What it does                                                                                | Notes                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TableScan(connection, table, columns, where="")`                                                      | `SELECT columns FROM "table" [WHERE ...]` on DuckDB, returns one dict per row               | `where` filters in SQL, before the LLM is called. The optimizer fills it (section 2.3). The string is concatenated straight into the SQL (see edge-cases). |
+| `Filter(condition, child)`                                                                             | Keeps the rows that satisfy a SQL condition                                                 | No LLM call. Streams, one DuckDB query per row.                                                                                                            |
+| `SemFilter(instruction, child, client, batch_size=1)`                                                  | Keeps the rows for which the LLM answers True                                               | Parallel (sliding window of 20), see section 3. 1 request per `batch_size` rows (plus retries on malformed answers).                                       |
+| `SemMap(instruction, child, client, output_columns, batch_size=1)`                                     | Adds new columns from the LLM's JSON answer                                                 | Parallel (sliding window of 20), see section 3. 1 request per `batch_size` rows (plus retries). Returns the enriched row.                                  |
+| `SemJoin(left_node, right_node, condition, client, strategy=AUTO, verify=True, select_settings=False)` | Yields `{**left, **right}` for every pair that satisfies the condition                      | **Blocking**. Calls `sem_join`, section 4. Column names must differ between the two sides.                                                                 |
+| `Join(left_node, right_node, left_on, right_on)`                                                       | Relational equi-join: yields `{**left, **right}` where `left[left_on] == right[right_on]`   | Hash join, no LLM call, section 2.2. Blocks on the right side only; streams the left side.                                                                 |
+| `Project(columns, child)`                                                                              | Keeps only the given columns                                                                |                                                                                                                                                            |
+| `Limit(num_rows, child)`                                                                               | Takes at most `num_rows` rows, using `itertools.islice`                                     | Stops pulling rows from `child` after enough rows.                                                                                                         |
+| `Count(child, output_column="count")`                                                                  | Counts rows, returns 1 row                                                                  | **Blocking**: must read all of `child` before returning.                                                                                                   |
+| `GroupBy(group_columns, child, row_count_column="row_count")`                                          | Groups rows by `group_columns` and yields one row per group with its row count (`COUNT(*)`) | **Blocking**: uses `collections.Counter`.                                                                                                                  |
+| `OrderBy(sort_column, child, descending=False)`                                                        | Sorts all rows of `child` by `sort_column`                                                  | **Blocking**: Python `sorted()` (stable: ties keep input order).                                                                                           |
 
 `sem_score` is an empty stub, and the `embedding` join strategy is not implemented.
 
@@ -52,12 +52,13 @@ result: pd.DataFrame = (
 
 - Methods: `from_frame`, `where`, `sem_filter`, `sem_map`, `sem_join`, `join`, `project`, `limit`, `count`,
   `group_by`, `order_by`, `execute`.
-- `sem_join(join_data, join_prompt, verify=True)` is the semantic join; `join(other, left_on, right_on)`
+- `sem_join(join_data, join_prompt, verify=True, strategy=AUTO)` is the semantic join; `join(other, left_on, right_on)`
   is the relational one.
 - `where` adds a `Filter` node and may be called anywhere; `execute()` runs the optimizer (section 2.3).
 - Column names in instructions, join prompts and relational arguments are checked while the plan is
   built, so a typo costs no request. `where` column names are checked too, ignoring case.
 - An empty result keeps its column names.
+- `execute()` lets the model choose the settings of text x image joins (section 2.4); `optimize_joins=False` turns that off.
 - Limits: input is a DataFrame only (no file loader); no cost/quality policy.
 
 ### 2.2 Relational join (`Join`, `Rowracle.join`)
@@ -74,8 +75,6 @@ roles.where("Role = 'Bob Whitewood'")
 .execute()
 ```
 
-(This is `benchmark/mmqa_q1_reljoin.py`.)
-
 - Cost grows with left rows + right rows, not with their product, and each side is read once, so a
   semantic sub-plan under a join is never re-run.
 - Output follows the order of the left side. Because the left side streams, a `Limit` above the join can
@@ -89,16 +88,17 @@ roles.where("Role = 'Bob Whitewood'")
 
 `execute()` rewrites the plan before running it, so relational filters run before semantic operators.
 
-| Node under the `Filter`           | Rule                                                        |
-| --------------------------------- | ----------------------------------------------------------- |
-| `TableScan`                       | merged into `where`                                         |
-| `SemFilter`, `OrderBy`, `Project` | pushed below                                                |
-| `Filter`                          | pushed below, so a filter that cannot move blocks no other  |
-| `SemMap`                          | pushed below unless it reads a column the map creates       |
-| `Join`, `SemJoin`                 | pushed into the side that has all the columns it reads      |
-| `Limit`, `Count`, `GroupBy`       | stays above, the result would change                        |
+| Node under the `Filter`           | Rule                                                       |
+| --------------------------------- | ---------------------------------------------------------- |
+| `TableScan`                       | merged into `where`                                        |
+| `SemFilter`, `OrderBy`, `Project` | pushed below                                               |
+| `Filter`                          | pushed below, so a filter that cannot move blocks no other |
+| `SemMap`                          | pushed below unless it reads a column the map creates      |
+| `Join`, `SemJoin`                 | pushed into the side that has all the columns it reads     |
+| `Limit`, `Count`, `GroupBy`       | stays above, the result would change                       |
 
-Limits: one rule only. No join or filter reordering, no selectivity or cardinality estimates, and a
+Limits: one relational rewrite rule only (`optimizer.py` also sets the `LIMIT` row goal, section 3, and
+enables the join selector, section 2.4). No join or filter reordering, no selectivity or cardinality estimates, and a
 condition on the key of a `Join` is pushed into one side only.
 
 ### Vocabulary
@@ -106,6 +106,21 @@ condition on the key of a `Join` is pushed into one side only.
 - **Predicate pushdown**: push the filter condition down to the lowest possible layer (SQL) so the LLM only processes the remaining rows.
 - **Early stopping**: stop calling the LLM as soon as the node above (for example `Limit`) has enough data.
 - **Blocking node**: a node that must read all of its input before returning the first result (`SemJoin`, `Count`, `GroupBy`, `OrderBy`; `Join` blocks on its right input only).
+
+### 2.4 Join settings chosen by the model (`plan/join_selector.py`, on by default)
+
+```python
+result = left.sem_join(images, "Is {Airline} shown? {uri:image}").execute()
+```
+
+- `enable_join_selection` marks every `SemJoin` with strategy `AUTO`. The choice is made while the plan runs, when the
+  rows of both sides exist.
+- It applies to one text column x one image column. The model sees the condition, statistics of both tables (and of the local model, if any), 5 labels and 2 images
+  and returns `strategy` (`image_caption` or `classify`) and `top_k` (5, 10, 20 or no SigLIP).
+- Verify follows a fixed rule: on after `image_caption`, off after `classify`. The model's `verify` answer is ignored.
+- It costs one request per join, with reasoning effort `high`. An unusable answer keeps the `AUTO` defaults.
+- A strategy chosen by the caller is kept, and `verify=False` stays off.
+- **On by default** since 2026-12-30; `execute(optimize_joins=False)` keeps the fixed `AUTO` settings. Measurements, reasons and prior work: [join-optimization.md](join-optimization.md).
 
 ## 3. Parallel `SemFilter` and `SemMap` (sliding window)
 
@@ -185,7 +200,7 @@ Columns are mentioned in curly braces:
 - Asks for `{"label": ...}` through `complete_json`; matching ignores case and outer spaces.
 - Up to 20 requests at once; input order and index are preserved.
 
-### `sem_join(left_df, right_df, condition, client, strategy=AUTO, verify=True)`
+### `sem_join(left_df, right_df, condition, client, strategy=AUTO, verify=True, use_prefilter=True, top_k=None)`
 
 - The condition must name at least one column of each side; column names must not be shared.
 - **Deduplication**: only the distinct values of the columns named in the condition are judged, then the
@@ -210,7 +225,8 @@ Columns are mentioned in curly braces:
 **SigLIP** (`google/siglip-base-patch16-224`) is a model that scores how well a text and an image, or two
 images, fit together. It runs on the local machine, so ranking costs no API money. In a text-to-image join,
 before the LLM sees anything, `sem_join` ranks all images against each label and keeps the union of the
-best **K = 10** per label, for every strategy. All other images are dropped.
+best **K = 10** per label, for every strategy. All other images are dropped. `top_k` changes K and
+`use_prefilter=False` turns the prefilter off; the join selector (section 2.4) uses both.
 
 ```text
 labels × images  →  SigLIP: top 10 per label  →  caption  →  match as text  →  verify (image_caption)
@@ -218,14 +234,14 @@ labels × images  →  SigLIP: top 10 per label  →  caption  →  match as tex
 images × images  →  no prefilter  →  nested on every pair
 ```
 
-- **Automatic, with no parameter.** It is used when one side is exactly one text column and the other side has exactly one
+- **Automatic by default.** It is used when one side is exactly one text column and the other side has exactly one
   image column (`{col:image}`), alone or next to text columns. Text joins and image × image joins never load it.
 - It runs after the strategy is chosen and before any request, so it also shrinks a forced `nested` join.
 - **Optional dependency**: `uv sync --extra siglip` (torch, transformers, sentencepiece,
   protobuf). A plain `uv sync` removes them again. If the model cannot be loaded (`ImportError`,
   `OSError`), a warning is logged and the join runs without the prefilter.
-- The model is loaded once per process. The first run downloads it from Hugging Face; after that,
-  `export HF_HUB_OFFLINE=1` stops it from contacting the hub.
+- The model is loaded once per process. `allow_model_download` in `config.yaml` is `false` by default, so only
+  the copy on this machine is used; `true` lets it contact Hugging Face to download or update the model.
 - Transparent images are placed on white first, so that dark logos stay visible.
 - **SigLIP sees the values, not the condition.** For `"... the logo of the airline {Airlines}"` it
   compares each image with the airline name only. This assumes the condition means "the image shows the
@@ -247,7 +263,7 @@ Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
   never enlarging; always re-encoded as JPEG quality 90. Reason: measured on 40 rows, 960 px was about 55% faster
   with unchanged accuracy.
 - **Check before calling the LLM**: `validate_image_columns(df, image_columns)` walks every image cell before the plan runs, to
-  avoid spending money and only then finding a bad row. Animals Q1 calls this function. The nodes (`SemFilter`) do not call it themselves; they check
+  avoid spending money and only then finding a bad row. Animals Q1, Animals Q10 and the join selector call this function. The nodes (`SemFilter`) do not call it themselves; they check
   each row when they reach it.
 - A message with images has `content` as a list `[text part, image parts...]`; a text-only message is still a plain string,
   so text-only prompts do not change.
@@ -265,7 +281,7 @@ Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
 - **Reasoning effort is chosen by text length** (images not counted): under 100 characters `none`, under 1000 `low`, otherwise `medium`.
 - Proxy-specific parameters: `max_completion_tokens` (not `max_tokens`), `temperature = 1`, `reasoning_effort`.
 - Empty `content` (`None`, for example when tokens run out) → returns an empty string.
-- `config.yaml`: `model: gpt-6-luna`, `temperature: 1`, `max_tokens: 4096`, `cache: true`, `debug: false`.
+- `config.yaml`: `model: gpt-6-luna`, `temperature: 1`, `max_tokens: 4096`, `cache: true`, `debug: false`, `allow_model_download: false`.
   `cache: false` is not supported and raises `NotImplementedError`.
 - `setup_logging(config)` turns on DEBUG logging when `debug: true`.
 
@@ -274,8 +290,7 @@ Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
 - `QueryBenchmark` is the base class following the **template method** pattern: `run()` fixes the order (read config, create client, `load_data`,
   timed `run_plan`, `evaluate`, `report`), and subclasses write only the query-specific steps.
 - `benchmark/` has one file per handout query (`movie_q1`, `movie_q3`, `ecomm_q1`, `ecomm_q3`, `mmqa_q1`,
-  `mmqa_q2a`, `mmqa_q7`, `animals_q1`, `animals_q10`), plus `mmqa_q1_reljoin`, which is MMQA q1 written with
-  `Rowracle.join` instead of a DuckDB view. All call the real API.
+  `mmqa_q2a`, `mmqa_q7`, `animals_q1`, `animals_q10`). All call the real API.
 - Shared scoring functions: `relative_error` (for COUNT), `precision_recall` (for filter/list), `connect_with_tables`.
 - `QueryBenchmark.print_footer()` always prints `time=...s` followed by `client.stats` (the old `show_time` toggle was removed).
   A run answered from the API cache prints a time near zero, which is not a speed measurement.
@@ -285,41 +300,10 @@ Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
   the `logs/` directory is already in `.gitignore`.
 - Every run uses a new, empty API cache (`USE_CACHE=1` reads the project cache instead) and appends one row
   to `benchmark/csv/<name>.csv`; `RUN_LABEL` tags the row and `variant` separates plans of one query.
+  `OPTIMIZE_JOINS=0` turns the join selector off in `mmqa_q2a` and `mmqa_q7`.
 - How to run one query (needs VPN and `.env`): `uv run --env-file .env python -m benchmark.movie_q1`.
 
-## 8. Test suite (offline, no API cost)
+## 8. Test suite
 
-`uv run python -m pytest` → **276 tests pass** (25 files, run with the `siglip` extra installed). Without
-the extra, `sem_ops/test_siglip_prefilter.py` is skipped, as in CI. Test groups:
-
-| File (under `tests/`) | Count | Checks |
-| --- | ---: | --- |
-| `api/test_rowracle.py`  | 45 | `Rowracle` methods, column names, errors before any call |
-| `api/test_rowracle_join.py`  | 6 | `Rowracle.join` |
-| `api/test_rowracle_batching.py`  | 7 | `batch_size` on `Rowracle`: requests, values kept as they are, one thread pool |
-| `plan/test_optimizer.py` | 6 | filter pushdown rules, requests saved |
-| `plan/relational/test_join.py` | 7 | relational `Join` node |
-| `plan/relational/test_group_by_and_order_by.py` | 9 | `GroupBy`, `OrderBy`, the Q10 relational chain |
-| `plan/semantic/test_sem_filter.py` | 10 | `SemFilter` over a scan, order, `Count`, early stop |
-| `plan/semantic/test_sem_map.py` | 2 | `SemMap` over a scan and below `Limit` |
-| `plan/semantic/test_sem_join.py` | 11 | nested `SemJoin`, pair order, empty sides, rejected inputs |
-| `sem_ops/test_sem_filter.py` | 4 | retries, dropping a row with a warning |
-| `sem_ops/test_sem_map.py` | 19 | columns, JSON parsing, retries, images, parallel rows |
-| `sem_ops/test_sem_classify.py` | 35 | label matching, retries, `None`, empty input, images |
-| `sem_ops/test_batching.py` | 16 | batched filter, map and classify: order, fallback, images, rejected batch |
-| `sem_ops/test_parse_answers.py` | 14 | True/False and batch answer parsing |
-| `sem_ops/test_complete_json.py` | 6 | retry conversation and cache keys |
-| `sem_ops/test_image_columns.py` | 13 | image markers, what is sent, rejected values |
-| `sem_ops/test_validate_image_columns.py` | 5 | validation before any call |
-| `sem_ops/test_encode_image.py` | 6 | JPEG data URL and downscaling |
-| `sem_ops/test_siglip_prefilter.py` | 7 | SigLIP ranking logic (`keep`) with a fake model |
-| `sem_ops/sem_join/test_strategies.py` | 7 | strategy choice and rejected input |
-| `sem_ops/sem_join/test_classify.py` | 11 | classify strategy, several labels per image, long lists, `verify` |
-| `sem_ops/sem_join/test_image_caption.py` | 7 | captions, `unknown`, match step |
-| `sem_ops/sem_join/test_prefilter.py` | 9 | prefilter inside text-image joins, with a fake prefilter; image-image joins skip it |
-| `llm/test_client_retry.py` | 7 | retry on connection errors |
-| `test_benchmark.py` | 7 | step order, printed time, scoring functions, run records |
-
-`FakeClient` (`tests/support/fake_clients.py`) records every request and stands in for the real API. The folders under
-`tests/` follow the package layout; see [../tests/README.md](../tests/README.md).
-`conftest.py` turns the prefilter off in all tests, so no test loads the real model.
+`uv run python -m pytest` runs 298 tests offline, with a fake client and no API cost. Without the `siglip` extra,
+`test_siglip_prefilter.py` is skipped, as in CI. Layout and rules: [../tests/README.md](../tests/README.md).

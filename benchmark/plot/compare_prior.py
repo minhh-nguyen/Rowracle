@@ -2,7 +2,7 @@
 
     uv run python -m benchmark.plot.compare_prior
 
-Reads benchmark/csv/ (our runs, see plot_runs.CURRENT_SINCE) and
+Reads benchmark/csv/ (our runs, see config.CURRENT_SINCE) and
 SemBench/files/<scenario>/metrics/ (LOTUS, Palimpzest, ThalamusDB and BigQuery with
 gemini-2.5-flash). Writes benchmark/plot/prior_work.png, prints the same numbers and
 sends no API request. The models differ, so a gap in quality, cost or time can come from
@@ -13,158 +13,54 @@ Only queries that ran on the same data as the published runs are drawn. Movie Q1
 are left out until they run on that data.
 """
 
-import json
-import re
-from dataclasses import dataclass
-from pathlib import Path
-from statistics import mean
-from typing import Any
-
-import matplotlib
-
-matplotlib.use("Agg")  # write files; open no window
-
 import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.axes import Axes
 
-from benchmark.plot.plot_runs import (
+from benchmark.plot.config import (
     BASELINE_COLOUR,
     MUTED,
     PLAN_COLOUR,
+    QUERIES,
+    SYSTEMS,
     TEXT,
+    Query,
+    Score,
     column,
     current_runs,
-    f1_per_run,
-    rows_where,
+    hide_spines,
+    published_score,
+    quality_per_run,
+    runs_of_variant,
+    save,
+    write_beside,
 )
-from rowracle.benchmark import RUNS_DIR
 
-PROJECT_ROOT: Path = Path(__file__).resolve().parents[2]
-TARGET: Path = Path(__file__).parent / "prior_work.png"
-OURS: str = "this engine"
-#: SemBench file name -> name in the chart, top to bottom.
-SYSTEMS: dict[str, str] = {
-    "lotus": "LOTUS",
-    "palimpzest": "Palimpzest",
-    "thalamusdb": "ThalamusDB",
-    "bigquery": "BigQuery",
-}
-
-
-@dataclass(frozen=True)
-class Query:
-    title: str
-    scenario: str
-    key: str
-    csv_name: str
-    #: "f1" or "relative_error".
-    metric: str
-    #: The published repeats at the scale factor used here.
-    folders: str
-    #: Which of our plans to take, when the CSV holds several.
-    variant: str | None = None
-    #: What makes our run differ from the published one.
-    note: str = ""
-
-
-FIVE: str = r"across_system_2\.5flash_[1-5]"
-MMQA: str = r"across_system_2\.5flash_sf100(_repeat\d)?"
-ANIMALS: str = r"across_system_2\.5flash_sf200(_repeat\d)?"
-
-QUERIES: list[Query] = [
-    Query(
-        "Movie Q3",
-        "movie",
-        "Q3",
-        "movie_q3",
-        "relative_error",
-        FIVE,
-        "clearly_positive+batch10",
-        note="ours: literal wording, batch 10",
-    ),
-    Query("MMQA Q1", "mmqa", "Q1", "mmqa_q1", "f1", MMQA, "default"),
-    Query("MMQA Q2a", "mmqa", "Q2a", "mmqa_q2a", "f1", MMQA, note="ours: tuned on this query"),
-    Query(
-        "MMQA Q7",
-        "mmqa",
-        "Q7",
-        "mmqa_q7",
-        "f1",
-        MMQA,
-        note="ours: tuned on this query, no Europe filter",
-    ),
-    Query("Animals Q1", "animals", "Q1", "animals_q1", "relative_error", ANIMALS),
-    Query("Animals Q10", "animals", "Q10", "animals_q10", "f1", ANIMALS),
-]
-
-
-@dataclass(frozen=True)
-class Score:
-    #: None when the system has no comparable or no successful run.
-    quality: float | None
-    cost: float | None
-    seconds: float | None
+METRIC_NAMES: dict[str, str] = {"f1": "F1 ↑", "relative_error": "relative error ↓"}
 
 
 def our_score(query: Query) -> Score:
-    runs: pd.DataFrame = current_runs(RUNS_DIR / f"{query.csv_name}.csv")
-    if query.variant is not None:
-        runs = rows_where(runs, column(runs, "variant") == query.variant)
-    quality: float | None = None
-    if query.metric == "relative_error":
-        quality = float(column(runs, "relative_error").mean())
-    elif query.metric == "f1":
-        # A one-row answer (Animals Q10) is right or wrong, which equals its F1.
-        values: pd.Series = (
-            column(runs, "correct") if "correct" in runs else f1_per_run(runs)
-        )
-        quality = float(values.mean())
+    runs: pd.DataFrame = runs_of_variant(query, current_runs(query.csv_path))
     return Score(
-        quality,
+        float(quality_per_run(query, runs).mean()),
         float(column(runs, "cost_usd").mean()),
         float(column(runs, "seconds").mean()),
     )
 
 
-def published_score(query: Query, system: str) -> Score:
-    """Mean over the published repeats that succeeded."""
-    root: Path = PROJECT_ROOT / "SemBench/files" / query.scenario / "metrics"
-    entries: list[dict[str, Any]] = []
-    for folder in sorted(root.iterdir()):
-        file: Path = folder / f"{system}.json"
-        if re.fullmatch(query.folders, folder.name) and file.exists():
-            entry: dict[str, Any] = json.loads(file.read_text()).get(query.key, {})
-            if entry.get("status") == "success":
-                entries.append(entry)
-
-    def average(name: str) -> float | None:
-        values: list[float] = [float(e[name]) for e in entries if name in e]
-        return mean(values) if values else None
-
-    name: str = "f1_score" if query.metric == "f1" else query.metric
-    return Score(average(name), average("money_cost"), average("execution_time"))
-
-
-def draw_panel(
-    axes: Axes, values: list[float | None], number_format: str, missing: str
-) -> None:
+def draw_panel(axes: Axes, values: list[float | None], number_format: str) -> None:
     """One bar per system; ours is the coloured one."""
     largest: float = max((v for v in values if v is not None), default=0.0) or 1.0
     for row, value in enumerate(values):
         if value is not None:
-            axes.barh(
-                row,
-                value,
-                height=0.66,
-                color=PLAN_COLOUR if row == 0 else BASELINE_COLOUR,
-            )
-        axes.annotate(
-            missing if value is None else format(value, number_format),
-            (value or 0.0, row),
-            xytext=(4, 0),
-            textcoords="offset points",
-            va="center",
+            colour: str = PLAN_COLOUR if row == 0 else BASELINE_COLOUR
+            axes.barh(row, value, height=0.66, color=colour)
+        write_beside(
+            axes,
+            "no result" if value is None else format(value, number_format),
+            value or 0.0,
+            row,
+            gap=4,
             fontsize=8.5,
             color=MUTED if value is None else TEXT,
             fontweight="bold" if row == 0 else "normal",
@@ -172,9 +68,9 @@ def draw_panel(
     axes.set_xlim(0, largest * 1.3)
     axes.set_ylim(len(values) - 0.4, -0.6)
     axes.set_xticks([])
+    axes.set_yticks([])
     axes.tick_params(length=0, labelsize=9, labelcolor=TEXT)
-    for side in ("top", "right", "bottom"):
-        axes.spines[side].set_visible(False)
+    hide_spines(axes, "top", "right", "bottom")
     axes.spines["left"].set_color(MUTED)
 
 
@@ -182,27 +78,19 @@ def main() -> None:
     figure, grid = plt.subplots(
         len(QUERIES), 3, figsize=(13, 1.35 * len(QUERIES) + 1.0), layout="constrained"
     )
-    names: list[str] = [OURS, *SYSTEMS.values()]
-    for row, query in enumerate(QUERIES):
+    names: list[str] = ["this engine", *SYSTEMS.values()]
+    for (quality, cost, seconds), query in zip(grid, QUERIES, strict=True):
         scores: list[Score] = [our_score(query)]
         scores += [published_score(query, system) for system in SYSTEMS]
-        quality, cost, seconds = grid[row]
-        label: str = {"f1": "F1 ↑", "relative_error": "relative error ↓"}[query.metric]
-        draw_panel(
-            quality,
-            [s.quality for s in scores],
-            ".2f",
-            "no result",
-        )
-        draw_panel(cost, [s.cost for s in scores], ".3g", "no result")
-        draw_panel(seconds, [s.seconds for s in scores], ".0f", "no result")
+        draw_panel(quality, [s.quality for s in scores], ".2f")
+        draw_panel(cost, [s.cost for s in scores], ".3g")
+        draw_panel(seconds, [s.seconds for s in scores], ".0f")
         quality.set_yticks(range(len(names)), names)
-        cost.set_yticks([])
-        seconds.set_yticks([])
-        heading: str = f"{query.title}: {label}"
+
+        heading: str = f"{query.title}: {METRIC_NAMES[query.metric]}"
+        note: str = f"   ({query.note})" if query.note else ""
         quality.set_title(heading, loc="left", fontsize=10, fontweight="bold")
         cost.set_title("cost, USD ↓", loc="left", fontsize=9, color=MUTED)
-        note: str = f"   ({query.note})" if query.note else ""
         seconds.set_title(f"time, s ↓{note}", loc="left", fontsize=9, color=MUTED)
         print(query.title, dict(zip(names, scores)))
     figure.supxlabel(
@@ -213,9 +101,7 @@ def main() -> None:
         fontsize=8.5,
         color=MUTED,
     )
-    figure.savefig(TARGET, dpi=150)
-    plt.close(figure)
-    print(f"wrote {TARGET}")
+    save(figure, "prior_work.png", dpi=150)
 
 
 if __name__ == "__main__":
