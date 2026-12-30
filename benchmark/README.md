@@ -37,10 +37,11 @@ uv run --env-file .env python -m benchmark.join_grid mmqa_q2a mmqa_q7
 ```
 
 `join_selector` asks an LLM for the settings of each join and looks up their F1 and cost in `csv/join_grid.csv`; it runs no
-join. It writes `csv/join_selector.csv`, one request per join and sample (25 in total):
+join. It writes `csv/join_selector.csv`, one request per join and sample (25 in total). It sends the engine's prompt
+(v3); the v1 and v2 rows in the CSV came from the script of commit `214038f`:
 
 ```bash
-uv run --env-file .env python -m benchmark.join_selector --prompt v2 --joins grid   # v1 = first trial
+uv run --env-file .env python -m benchmark.join_selector --joins grid   # or --joins unseen
 ```
 
 `join_unseen` runs the same settings on four joins that were not used to write the prompt, into `csv/join_unseen.csv`. Every

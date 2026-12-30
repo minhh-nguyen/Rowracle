@@ -145,6 +145,9 @@ Limits:
    50 labels per request.
 3. **Verify:** every matched pair is asked once more on the original image with the original condition.
 
+`execute(optimize_joins=True)` is opt-in: one extra request per text x image join lets the model choose the
+strategy and the SigLIP `top_k` ([features.md](docs/features.md), section 2.4).
+
 The caption prompt and the limit of 500 were chosen on MMQA q2a and q7, so treat them as tuned on those two
 queries. A strategy can be forced, for example
 `sem_join(images, condition, strategy=JoinStrategy.CLASSIFY, verify=False)`. `embedding` is not
@@ -175,14 +178,14 @@ so it pays for its requests; set `USE_CACHE=1` to reuse the project cache.
 | Semantic operators                | filter, map, join, and `sem_classify` (no plan node); `sem_score` is a stub |
 | Chainable Python API (`Rowracle`) | DataFrame input only, no file loader; used by 5 of the 9 handout queries    |
 | Weak queries                      | Animals Q10 (wrong station), Movie Q3 (low recall)                          |
-| Optimizer                         | Predicate pushdown only                                                     |
+| Optimizer                         | Predicate pushdown; opt-in LLM choice of text x image join settings         |
 | Cost/quality policy, SQL          | Not started                                                                 |
 
 ![Precision, recall, F1, cost and time per query](benchmark/plot/overview.png)
 
 Means of 6 runs per plan (3 for Movie Q3; 2026-12-29, `gpt-6-luna`, empty cache). The image joins reach F1 0.93
 (q2a) and 0.98 (q7), but both queries were used to tune them. The weak queries are Animals Q10 (right station in
-3 of 6 runs, 4 of 12 together with 2026-12-28) and Movie Q3 (recall 0.60).
+3 of 6 runs, 4 of 15 together with 2026-12-28 and 2026-12-30) and Movie Q3 (recall 0.60).
 Numbers, evaluation and a comparison with LOTUS, Palimpzest, ThalamusDB and BigQuery are in
 [examples/bench/results.md](examples/bench/results.md).
 
@@ -337,6 +340,7 @@ src/rowracle/
         relational/          # TableScan, Filter, Join, Project, Limit, Count, GroupBy, OrderBy
         semantic/            # SemFilter, SemMap, SemJoin, window.py (sliding window)
     plan/optimizer.py        # predicate pushdown
+    plan/join_selector.py    # opt-in: the model chooses the settings of a text x image join
     plan/type.py             # JoinType enum
     sem_ops/
         batch.py             # parallel requests, one row or a batch per request

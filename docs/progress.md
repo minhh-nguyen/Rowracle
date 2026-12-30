@@ -52,7 +52,7 @@ Means of 6 runs per plan, two sessions on 2026-12-29 (about 09:55 and 10:15), em
 | Animals Q10 | TableScan → SemFilter → GroupBy → OrderBy → Limit(1)  | 200 images            | **right station** in 3 of 6 runs |   200 |    0.01575 |       84 |
 
 The E-comm q1 sample holds all 7 gold rows plus 13 random others, so its F1 says little about the full table.
-Animals Q10 was right in 4 of 12 runs when the 6 runs of 2026-12-28 are counted too.
+Animals Q10 was right in 4 of 15 runs when the 6 runs of 2026-12-28 and the 3 of 2026-12-30 are counted too.
 
 Movie Q3 numbers are for the `clearly_positive` wording at `BATCH_SIZE = 10` (3 runs); `overall_verdict` had
 rel. error 0.07 in the same runs. Results by batch size (1, 5, 10) are in `examples/bench/results.md`.
@@ -168,6 +168,8 @@ A batch only saves the repeated instruction, so long rows and images gain little
 15. `Filter` node and rule-based predicate pushdown (`plan/optimizer.py`), checked offline only.
 16. Batched prompts: `batch_size` in `sem_filter`, `sem_map` and `sem_classify`, with one shared runner, retry loop
     and sliding window. Movie Q3 uses size 10; the default is 1.
+18. Opt-in join selector (`plan/join_selector.py`, `execute(optimize_joins=True)`): one request per text x image join
+    chooses strategy and `top_k`; verify follows a fixed rule.
 17. Tried and removed: a SigLIP pair prefilter for image × image joins (`keep_pairs`, in commits `2156649` and
     `3c5fad7`). It saved requests but lost too many true pairs, so these joins run `nested` on every pair again.
     Recall of the filter alone on E-commerce q9 samples (real SigLIP, no API calls, range over

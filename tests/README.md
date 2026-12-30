@@ -17,7 +17,7 @@ The folders follow `src/rowracle/`; test a behaviour at the layer that owns it.
 | Folder | Tests |
 | --- | --- |
 | `api/` | `Rowracle`: column names, `batch_size`, errors raised before any request |
-| `plan/` | the optimizer; `relational/` and `semantic/` plan nodes |
+| `plan/` | the optimizer and the join selector; `relational/` and `semantic/` plan nodes |
 | `sem_ops/` | operators on DataFrames: prompts, answer parsing, retries, batching, images |
 | `sem_ops/sem_join/` | one file per join concern: strategy choice, classify, image caption, prefilter |
 | `llm/` | `LLMClient` |
