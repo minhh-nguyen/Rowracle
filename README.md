@@ -110,16 +110,20 @@ belong to, with 100 logos and 20 airline names?
 
 ```mermaid
 flowchart TB
-    Q1{{"What are the two sides of the join?"}}
-    Q1 -- "text x text" --> TEXT["<b>text x text</b><br/>nested loop join:<br/>ask about every pair"]
-    Q1 -- "image x image" --> IMAGES["<b>image x image</b><br/>nested loop join:<br/>ask about every pair"]
-    Q1 -- "one text column x image" --> Q2{{"Does the condition ask for a name?<br/>(logo, brand, place)"}}
+    Q1{{"What are the two sides<br/>of the join?"}}
+    Q1 -- "text x text" --> TEXT["<b>text x text</b><br/>nested loop join"]
+    Q1 -- "image x image" --> IMAGES["<b>image x image</b><br/>nested loop join"]
+    Q1 -- "text column x image" --> LLM(["<b>Ask the LLM</b><br/>(join selector)<br/>condition + sample rows"])
 
-    Q2 -- "yes: the image shows the name" --> CAPTION["<b>image_caption</b><br/>read the name, then compare names"]
-    Q2 -- "no: a value from a small set<br/>(color, product type)" --> CLASSIFY["<b>classify</b><br/>pick from the list of values"]
+    LLM -. "the model picks" .-> CAPTION["<b>image_caption</b><br/>name each image,<br/>then compare as text"]
+    LLM -. "the model picks" .-> CLASSIFY["<b>classify</b><br/>pick from the list<br/>of values"]
+
+    classDef llm stroke-width:3px,stroke-dasharray:6 4
+    class LLM llm
 ```
 
-The join optimizer makes this choice for each join, with one request, and also picks how many images SigLIP keeps.
+Hexagons are fixed rules in the code. The dashed node is one LLM request per join: the model picks the method
+and how many images SigLIP keeps, so its choice can differ between runs.
 
 - **SigLIP** is a small local model that drops unlikely images before the first request. It runs if one side
   is a single text column and the other side has exactly one image column.
@@ -127,17 +131,6 @@ The join optimizer makes this choice for each join, with one request, and also p
   otherwise.
 - With several columns and only one label, `nested` replaces `classify`: there is no list to choose from.
 - Without the optimizer (`optimize_joins=False`), the method is `image_caption` with `top_k` 10.
-
-**When to use which.** Ask what the condition needs from the image:
-
-- **A name** (a logo, a brand, a place): use `image_caption`. The model reads the name first, so it does not have to
-  pick it out of a list. Logo joins: `image_caption` F1 1.00; `classify` 0.18 (racetrack) and 0.67 (airline).
-- **A value from a small set** (a color, a product type): use `classify`. The caption names the object, not its color,
-  so the list is needed. Color: `classify` 0.92, `image_caption` 0.65. Product type: 0.85 vs 0.49.
-  Negated color ("not red"): 0.99 vs 0.05.
-
-The numbers are from [join-optimization.md](docs/join-optimization.md) (SigLIP off, verify on, mostly one run each).
-The join selector makes this choice for each join.
 
 `verify=False` skips the verify step, a strategy given by the caller is always used, and
 without the `siglip` extra the SigLIP step is skipped. Fixed `AUTO` settings (used when `optimize_joins=False`, or when calling `sem_join` directly):
