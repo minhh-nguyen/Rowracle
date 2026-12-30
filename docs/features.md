@@ -118,6 +118,10 @@ result = left.sem_join(images, "Is {Airline} shown? {uri:image}").execute(optimi
 - It applies to one text column x one image column. The model sees the condition, statistics of both tables (and of the local model, if any), 5 labels and 2 images
   and returns `strategy` (`image_caption` or `classify`) and `top_k` (5, 10, 20 or no SigLIP).
 - Verify follows a fixed rule: on after `image_caption`, off after `classify`. The model's `verify` answer is ignored.
+- Why a rule, on 9 joins ([results](../examples/bench/results.md)): with the current prompt (v3), letting the model
+  choose verify gives mean F1 0.919 for 0.143 USD and 1,403 calls; the rule gives 0.910 for 0.116 USD and 1,138 calls. So
+  the rule is cheaper, not more accurate. With the older prompt (v2) it was also more accurate (0.907 against 0.873). The
+  rule was written after seeing these joins, so it is not tested on unseen ones.
 - It costs one request per join, with reasoning effort `high`. An unusable answer keeps the `AUTO` defaults.
 - A strategy chosen by the caller is kept, and `verify=False` stays off.
 - **Off by default**: on unseen joins a fixed `classify` setting scored higher ([join-selector-plan.md](join-selector-plan.md)).

@@ -56,3 +56,5 @@ time,variant,label,model,seconds,calls,new_requests,prompt_tokens,completion_tok
 2026-12-29T10:19:33,siglip_auto_no_europe,,gpt-6-luna,40.34,116,116,41785,20370,0.014363,1.0,1.0,100.0,1.592
 2026-12-29T10:25:36,siglip_auto_no_europe,,gpt-6-luna,80.7,115,115,41667,18830,0.013582,1.0,1.0,100.0,1.587
 2026-12-29T10:30:36,siglip_auto_no_europe,,gpt-6-luna,34.76,127,127,44807,24876,0.016919,0.8333333333333334,1.0,100.0,1.592
+2026-12-30T01:37:39,siglip_auto_no_europe,join_optimizer,gpt-6-luna,32.66,82,82,30943,14804,0.010532,1.0,1.0,100.0,1.541
+2026-12-30T01:40:17,siglip_auto_no_europe,join_optimizer,gpt-6-luna,27.03,78,78,29763,11988,0.008843,1.0,1.0,100.0,1.54

@@ -20,3 +20,4 @@ time,variant,label,model,rows,memory_gb,seconds,calls,new_requests,prompt_tokens
 2026-12-29T10:18:07,default,,gpt-6-luna,200,0.231,83.17,200,199,133488,4387,0.015542,0.0
 2026-12-29T10:22:35,default,,gpt-6-luna,200,0.23,99.19,200,199,133488,4773,0.015735,0.0
 2026-12-29T10:29:08,default,,gpt-6-luna,200,0.245,73.41,200,199,133488,5196,0.015947,1.0
+2026-12-30T01:39:15,default,join_optimizer,gpt-6-luna,200,0.221,46.95,200,199,133488,4450,0.015574,0.0

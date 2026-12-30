@@ -16,7 +16,7 @@ from pathlib import Path
 import pandas as pd
 
 from rowracle.api.rowracle import Rowracle
-from rowracle.benchmark import QueryBenchmark, precision_recall
+from rowracle.benchmark import QueryBenchmark, optimize_joins, precision_recall
 from rowracle.config import PROJECT_ROOT
 from rowracle.llm.client import LLMClient
 
@@ -54,7 +54,7 @@ def run_q2a(
             + "Racetrack: {Track}, Image: {uri:image}",
         )
         .project("ID", "uri")
-        .execute()
+        .execute(optimize_joins=optimize_joins())
     )
 
 

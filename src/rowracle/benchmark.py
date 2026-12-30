@@ -33,6 +33,11 @@ from rowracle.utils import how_to_use_api_proxy as proxy
 RUNS_DIR: Path = PROJECT_ROOT / "benchmark" / "csv"
 
 
+def optimize_joins() -> bool:
+    """OPTIMIZE_JOINS=1 lets the model choose the settings of text x image joins."""
+    return os.environ.get("OPTIMIZE_JOINS") == "1"
+
+
 def count_cached_responses() -> int:
     """Number of responses in the API cache; its growth is the requests really sent."""
     return sum(1 for _ in proxy.CACHE_PATH.glob("*.json"))

@@ -26,3 +26,5 @@ time,variant,label,model,seconds,calls,new_requests,prompt_tokens,completion_tok
 2026-12-29T10:18:13,default,,gpt-6-luna,2.68,20,20,6226,596,0.000921,1.0,20.0,0.331
 2026-12-29T10:22:55,default,,gpt-6-luna,10.07,20,20,6226,602,0.000924,1.0,20.0,0.332
 2026-12-29T10:29:15,default,,gpt-6-luna,2.56,20,20,6226,567,0.000906,1.0,20.0,0.331
+2026-12-30T01:36:45,default,join_optimizer,gpt-6-luna,1.4,20,20,6226,613,0.000929,1.0,20.0,0.322
+2026-12-30T01:39:30,default,join_optimizer,gpt-6-luna,1.53,20,20,6226,674,0.00096,1.0,20.0,0.322
