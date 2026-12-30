@@ -59,7 +59,7 @@ RUN_LABEL=join_optimizer uv run --env-file .env python -m benchmark.mmqa_q2a
 uv run python -m benchmark.plot.compare_optimizer   # plot/join_optimizer.png
 ```
 
-The first two charts read only unlabelled runs made after `CURRENT_SINCE` (in `plot_runs.py`). Raise that time after a change
+The first two charts read only unlabelled runs made after `CURRENT_SINCE` (in `plot/config.py`). Raise that time after a change
 that moves the results; older runs stay in `csv/`.
 
 The next two charts show experiments of 2026-12-27 on the `classify` join, not the current `image_caption`

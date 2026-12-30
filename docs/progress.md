@@ -60,6 +60,20 @@ Movie Q3 numbers are for the `clearly_positive` wording at `BATCH_SIZE = 10` (3 
 rel. error 0.07 in the same runs. Results by batch size (1, 5, 10) are in `examples/bench/results.md`.
 Latency depends on the load of the proxy: compare seconds only inside one session.
 
+## 3a. Three queries outside the handout (2026-12-30)
+
+3 runs each, empty cache [run]. Published numbers, errors and limits are in
+[results.md](../examples/bench/results.md#three-sembench-queries-outside-the-handout-2026-12-30).
+
+| Query     | Type                  | Data              | Quality                           | Calls | Cost (USD) |
+| --------- | --------------------- | ----------------- | --------------------------------- | ----: | ---------: |
+| Movie Q9  | score 1 to 5          | full, 256 rows    | Spearman 0.77                     |   256 |     0.0130 |
+| E-comm q6 | classify images       | **50-row sample** | ARI 0.78, accuracy 0.90           |    50 |     0.0055 |
+| E-comm q7 | text x text self-join | **24-row sample** | F1 0.87 (0.77 without self pairs) |   576 |     0.0313 |
+
+The engine handles unknown queries at a quality close to the published systems, but none of the three uses the join
+selector, SigLIP or batching. They say nothing about those optimizations. The largest gap is the text x text join.
+
 ## Cost-quality Pareto sweep (2026-12-29)
 
 `benchmark/plot/pareto_sweep.py`, 3 runs per setup, plots in `benchmark/plot/pareto_<query>.png` [run].
@@ -153,7 +167,8 @@ A batch only saves the repeated instruction, so long rows and images gain little
 7. The prefilter does not reuse image vectors between joins [code].
 8. `Rowracle` takes a DataFrame only (no data loader); ecomm q1, q3 and mmqa q1 do not use it.
 9. The optimizer pushes filters down, sets the `LIMIT` row goal and hooks the text x image join selector (no reordering, no selectivity estimates); `GroupBy` has no `SUM`/`AVG`; `sem_score` is an empty stub.
-10. Text-to-text joins always use `nested`: cost grows with rows × rows.
+10. Text-to-text joins always use `nested`: cost grows with rows × rows. E-comm q7 needs 576 requests for 24 products and
+    has the lowest quality of the three extra queries (section 3a). Track A of [plan.md](plan.md) addresses this.
 11. All answers of a batch share one output limit (4096 tokens). A batch that hits it falls back to single rows,
     which costs more than no batching; not yet seen in a real run [code].
 12. The limit of 20 requests is per process: two benchmarks at the same time can exceed the proxy limit. It has no test in
@@ -162,14 +177,17 @@ A batch only saves the repeated instruction, so long rows and images gain little
 14. The provider caches prompts, so a repeated run is billed less even with an empty local cache. Compare cost by tokens at
     list price, as the Pareto plots do.
 
+15. `sem_map` asks about identical rows again: Movie Q9 sends 256 requests for 128 distinct reviews. Only the API cache hides it.
+16. `Rowracle` has no method for `sem_classify`, and a self-join needs renamed columns.
+
 ### Cleanup
 
-15. `config.CACHE_DIR` does not point at the cache that is actually used (`utils/openai_cache/`).
-16. `scripts/tune_labels_per_call.py` still uses the old join conditions.
-17. `sanitize.sh` deletes the whole API cache without asking.
-18. Empty placeholders: `api/loader.py`, `utils/text.py`.
-19. `main()` only prints a greeting; `python -m rowracle` has no `__main__.py`.
-20. The scripts that drew the SigLIP charts and ran the on/off comparisons are not in the repository.
+17. `config.CACHE_DIR` does not point at the cache that is actually used (`utils/openai_cache/`).
+18. `scripts/tune_labels_per_call.py` still uses the old join conditions.
+19. `sanitize.sh` deletes the whole API cache without asking.
+20. Empty placeholders: `api/loader.py`, `utils/text.py`.
+21. `main()` only prints a greeting; `python -m rowracle` has no `__main__.py`.
+22. The scripts that drew the SigLIP charts and ran the on/off comparisons are not in the repository.
 
 ## 7. Next steps
 

@@ -15,7 +15,6 @@ Reads benchmark/csv/ and sends no API request.
 
 import argparse
 from dataclasses import dataclass
-from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pandas as pd
@@ -23,7 +22,7 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.patches import Patch
 
-from benchmark.plot.plot_runs import (
+from benchmark.plot.config import (
     BASELINE_COLOUR,
     GRID,
     MUTED,
@@ -32,44 +31,21 @@ from benchmark.plot.plot_runs import (
     Spread,
     column,
     f1_per_run,
+    hide_spines,
     rows_where,
+    save,
     spread,
+    write_beside,
 )
 from rowracle.benchmark import RUNS_DIR
 
-
-@dataclass(frozen=True)
-class Config:
-    siglip: bool
-    verify: bool
-
-    @property
-    def name(self) -> str:
-        siglip: str = "on" if self.siglip else "off"
-        verify: str = "on" if self.verify else "off"
-        return f"SigLIP {siglip}, verify {verify}"
-
-
-@dataclass(frozen=True)
-class Result:
-    """One configuration of one query over its runs."""
-
-    runs: int
-    seconds: Spread
-    cost: Spread
-    calls: Spread
-    precision: Spread
-    recall: Spread
-    f1: Spread
-
-
-NEITHER: Config = Config(siglip=False, verify=False)
-VERIFY_ONLY: Config = Config(siglip=False, verify=True)
-SIGLIP_ONLY: Config = Config(siglip=True, verify=False)
-BOTH: Config = Config(siglip=True, verify=True)
+NEITHER: str = "SigLIP off, verify off"
+VERIFY_ONLY: str = "SigLIP off, verify on"
+SIGLIP_ONLY: str = "SigLIP on, verify off"
+BOTH: str = "SigLIP on, verify on"
 
 #: The "variant" column of the CSV files for each configuration.
-VARIANTS: dict[str, dict[Config, str]] = {
+VARIANTS: dict[str, dict[str, str]] = {
     "mmqa_q2a": {
         NEITHER: "no_verify",
         VERIFY_ONLY: "default",
@@ -85,7 +61,7 @@ VARIANTS: dict[str, dict[Config, str]] = {
 }
 
 #: (what changes, configuration before, configuration after)
-CHANGES: list[tuple[str, Config, Config]] = [
+CHANGES: list[tuple[str, str, str]] = [
     ("add SigLIP (verify off)", NEITHER, SIGLIP_ONLY),
     ("add SigLIP (verify on)", VERIFY_ONLY, BOTH),
     ("add verify (SigLIP off)", NEITHER, VERIFY_ONLY),
@@ -93,250 +69,53 @@ CHANGES: list[tuple[str, Config, Config]] = [
     ("add both", NEITHER, BOTH),
 ]
 
+#: First printed table, CSV column -> (heading, width, number format).
+VALUE_COLUMNS: dict[str, tuple[str, int, str]] = {
+    "seconds": ("time s", 8, ".0f"),
+    "cost_usd": ("cost USD", 10, ".4f"),
+    "calls": ("calls", 7, ".0f"),
+    "precision": ("precision", 11, ".2f"),
+    "recall": ("recall", 8, ".2f"),
+    "f1": ("F1", 6, ".2f"),
+}
+#: Second printed table, CSV column -> (heading, width, word for up, word for down).
+CHANGE_COLUMNS: dict[str, tuple[str, int, str, str]] = {
+    "seconds": ("time", 16, "slower", "faster"),
+    "cost_usd": ("cost", 22, "more expensive", "cheaper"),
+    "calls": ("calls", 15, "more", "fewer"),
+    "precision": ("precision", 17, "higher", "lower"),
+    "recall": ("recall", 16, "higher", "lower"),
+    "f1": ("F1", 15, "higher", "lower"),
+}
 
-def load(query: str, label: str) -> dict[Config, Result]:
-    """The configurations of one query that have runs with this label."""
-    table: pd.DataFrame = pd.read_csv(RUNS_DIR / f"{query}.csv")
-    tagged: pd.DataFrame = rows_where(table, column(table, "label") == label)
-    results: dict[Config, Result] = {}
-    for config, variant in VARIANTS[query].items():
-        runs: pd.DataFrame = rows_where(tagged, column(tagged, "variant") == variant)
-        if runs.empty:
-            continue
-        results[config] = Result(
-            runs=len(runs),
-            seconds=spread(column(runs, "seconds")),
-            cost=spread(column(runs, "cost_usd")),
-            calls=spread(column(runs, "calls")),
-            precision=spread(column(runs, "precision")),
-            recall=spread(column(runs, "recall")),
-            f1=spread(f1_per_run(runs)),
-        )
-    return results
-
-
-def overlap(before: Spread, after: Spread) -> bool:
-    """Whether the value ranges of two configurations overlap (not about run times)."""
-    return before.low <= after.high and after.low <= before.high
-
-
-def factor(before: Spread, after: Spread, up: str, down: str) -> str:
-    """'2.1x faster' style text for the change of one mean.
-
-    The mark '?' means that the value ranges (lowest to highest run) of the two
-    configurations overlap, so three runs are not enough to call the difference real.
-    """
-    mark: str = " ?" if overlap(before, after) else ""
-    if before.mean == 0 or after.mean == 0:
-        return f"{before.mean:.2f} -> {after.mean:.2f}{mark}"
-    ratio: float = after.mean / before.mean
-    if round(ratio, 1) == 1.0:
-        return "same"
-    if ratio > 1:
-        return f"{ratio:.1f}x {up}{mark}"
-    return f"{1 / ratio:.1f}x {down}{mark}"
-
-
-def report(query: str, label: str, results: dict[Config, Result]) -> None:
-    print(f"\n=== {query} (label {label}, means over the runs)")
-    if not results:
-        print("no runs with this label")
-        return
-
-    print(
-        f"{'configuration':<24}{'runs':>5}{'time s':>8}{'cost USD':>10}{'calls':>7}"
-        f"{'precision':>11}{'recall':>8}{'F1':>6}"
-    )
-    for config, result in results.items():
-        print(
-            f"{config.name:<24}{result.runs:>5}{result.seconds.mean:>8.0f}"
-            f"{result.cost.mean:>10.4f}{result.calls.mean:>7.0f}"
-            f"{result.precision.mean:>11.2f}{result.recall.mean:>8.2f}"
-            f"{result.f1.mean:>6.2f}"
-        )
-
-    print(
-        f"\n{'change':<25}{'time':<16}{'cost':<22}{'calls':<15}"
-        f"{'precision':<17}{'recall':<16}{'F1':<15}"
-    )
-    for change, old, new in CHANGES:
-        if old not in results or new not in results:
-            continue
-        before: Result = results[old]
-        after: Result = results[new]
-        print(
-            f"{change:<25}"
-            f"{factor(before.seconds, after.seconds, 'slower', 'faster'):<16}"
-            f"{factor(before.cost, after.cost, 'more expensive', 'cheaper'):<22}"
-            f"{factor(before.calls, after.calls, 'more', 'fewer'):<15}"
-            f"{factor(before.precision, after.precision, 'higher', 'lower'):<17}"
-            f"{factor(before.recall, after.recall, 'higher', 'lower'):<16}"
-            f"{factor(before.f1, after.f1, 'higher', 'lower'):<15}"
-        )
+#: The runs of each configuration of one query.
+Results = dict[str, pd.DataFrame]
 
 
 @dataclass(frozen=True)
 class Metric:
-    """One column of the figure."""
+    """One column of the figures."""
 
     title: str
-    #: The attribute of Result it reads.
-    name: str
+    csv_column: str
     lower_is_better: bool
     #: Turns the mean into the text of "before -> after".
     scale: float
     text: str
     #: The word for a change in the bad direction.
     worse: str
-    #: The column of the CSV files.
-    csv_column: str
+
+    def format(self, value: Spread) -> str:
+        return self.text.format(value.mean * self.scale)
 
 
 METRICS: list[Metric] = [
+    Metric("Speed-up (times faster)", "seconds", True, 1.0, "{:.0f} s", "slower"),
     Metric(
-        title="Speed-up (times faster)",
-        name="seconds",
-        lower_is_better=True,
-        scale=1.0,
-        text="{:.0f} s",
-        worse="slower",
-        csv_column="seconds",
+        "Cost saving (times cheaper)", "cost_usd", True, 100.0, "{:.3g}¢", "more expensive"
     ),
-    Metric(
-        title="Cost saving (times cheaper)",
-        name="cost",
-        lower_is_better=True,
-        scale=100.0,
-        text="{:.3g}¢",
-        worse="more expensive",
-        csv_column="cost_usd",
-    ),
-    Metric(
-        title="Precision gain (times higher)",
-        name="precision",
-        lower_is_better=False,
-        scale=1.0,
-        text="{:.2f}",
-        worse="lower",
-        csv_column="precision",
-    ),
+    Metric("Precision gain (times higher)", "precision", False, 1.0, "{:.2f}", "lower"),
 ]
-
-
-def draw_bar(
-    axes: Axes, row: int, metric: Metric, before: Spread, after: Spread
-) -> None:
-    """One change of one number as a bar: above 1 is better, below 1 is worse."""
-    gain: float = (
-        before.mean / after.mean
-        if metric.lower_is_better
-        else after.mean / before.mean
-    )
-    colour: str = BASELINE_COLOUR if overlap(before, after) else PLAN_COLOUR
-    axes.barh(row, gain, height=0.62, color=colour)
-    values: str = " → ".join(
-        metric.text.format(value.mean * metric.scale) for value in (before, after)
-    )
-    label: str = f"{gain:.1f}×"
-    if round(gain, 1) == 1.0:
-        label = "same"
-    elif gain < 1:
-        label = f"{1 / gain:.1f}× {metric.worse}"
-    axes.annotate(
-        f"{label}  ({values})",
-        (max(gain, 1.0), row),  # never on top of the dashed line
-        xytext=(5, 0),
-        textcoords="offset points",
-        va="center",
-        fontsize=9,
-        color=TEXT,
-    )
-
-
-def draw_panel(axes: Axes, metric: Metric, results: dict[Config, Result]) -> None:
-    """One bar per change: above 1 is better, below 1 is worse."""
-    changes: list[tuple[str, Config, Config]] = [
-        item for item in CHANGES if item[1] in results and item[2] in results
-    ]
-    for row, (_, old, new) in enumerate(changes):
-        draw_bar(
-            axes,
-            row,
-            metric,
-            getattr(results[old], metric.name),
-            getattr(results[new], metric.name),
-        )
-    style_panel(axes, [change for change, _, _ in changes])
-
-
-def style_panel(axes: Axes, names: list[str]) -> None:
-    """The 1x line, one tick label per row (the first on top) and a quiet frame."""
-    axes.axvline(1.0, color=TEXT, linewidth=1, linestyle=(0, (3, 3)))
-    axes.set_yticks(range(len(names)), names)
-    axes.set_ylim(len(names) - 0.4, -0.6)
-    axes.tick_params(length=0, labelcolor=TEXT, labelsize=10)
-    axes.xaxis.grid(True, color=GRID)
-    axes.set_axisbelow(True)
-    for side in ("top", "right", "bottom"):
-        axes.spines[side].set_visible(False)
-
-
-def add_legend(figure: Figure) -> None:
-    figure.legend(
-        handles=[
-            Patch(
-                color=PLAN_COLOUR,
-                label="value ranges of the two configurations are apart",
-            ),
-            Patch(
-                color=BASELINE_COLOUR,
-                label="value ranges overlap: not a clear difference",
-            ),
-        ],
-        loc="outside upper left",
-        ncols=2,
-        frameon=False,
-    )
-
-
-def draw(results_by_query: dict[str, dict[Config, Result]], target: Path) -> None:
-    """One row per query, one column per metric; a column shares its x scale."""
-    figure, grid = plt.subplots(
-        len(results_by_query),
-        len(METRICS),
-        figsize=(16, 3.0 * len(results_by_query) + 1.2),
-        sharex="col",
-        sharey="row",
-        squeeze=False,
-        layout="constrained",
-    )
-    for row, (query, results) in enumerate(results_by_query.items()):
-        for col, metric in enumerate(METRICS):
-            axes: Axes = grid[row][col]
-            draw_panel(axes, metric, results)
-            if row == 0:
-                axes.set_title(metric.title, loc="left", color=TEXT, fontweight="bold")
-        recalls: list[str] = sorted(
-            {f"{result.recall.mean:.2f}" for result in results.values()}
-        )
-        grid[row][0].set_ylabel(
-            f"{query}\nrecall {' / '.join(recalls)}", color=TEXT, fontsize=11
-        )
-    # A column shares its x scale; leave room on the right for the labels.
-    for col in range(len(METRICS)):
-        longest: float = max(grid[row][col].dataLim.x1 for row in range(len(grid)))
-        grid[-1][col].set_xlim(0, longest * 1.65)
-
-    add_legend(figure)
-    figure.supxlabel(
-        "Dashed line = 1× (no change); a bar that stops before it is worse. "
-        "In brackets: mean before → after.",
-        fontsize=9,
-        color=MUTED,
-    )
-    figure.savefig(target, dpi=170)
-    plt.close(figure)
-    print(f"wrote {target}")
 
 
 @dataclass(frozen=True)
@@ -347,19 +126,19 @@ class QueryRow:
     query: str
     #: (label, variant) of the runs; "after" is None when nothing else was measured.
     before: tuple[str, str]
-    after: tuple[str, str] | None
+    after: tuple[str, str] | None = None
 
 
 ALL_QUERIES: list[QueryRow] = [
-    QueryRow("Movie Q1", "movie_q1", ("verify_on", "default"), None),
+    QueryRow("Movie Q1", "movie_q1", ("verify_on", "default")),
     QueryRow(
         "Movie Q3\n'overall verdict' wording",
         "movie_q3",
         ("verify_on", "clearly_positive"),
         ("verify_on", "overall_verdict"),
     ),
-    QueryRow("E-Commerce Q1", "ecomm_q1", ("verify_on", "default"), None),
-    QueryRow("E-Commerce Q3", "ecomm_q3", ("verify_on", "default"), None),
+    QueryRow("E-Commerce Q1", "ecomm_q1", ("verify_on", "default")),
+    QueryRow("E-Commerce Q3", "ecomm_q3", ("verify_on", "default")),
     QueryRow(
         "MMQA Q1\nengine Join (other session)",
         "mmqa_q1",
@@ -384,16 +163,176 @@ ALL_QUERIES: list[QueryRow] = [
         ("prefilter-check", "default"),
         ("prefilter-check", "siglip_k20"),
     ),
-    QueryRow("Animals Q10", "animals_q10", ("verify_on", "default"), None),
+    QueryRow("Animals Q10", "animals_q10", ("verify_on", "default")),
 ]
 
 
 def tagged_runs(query: str, tag: tuple[str, str]) -> pd.DataFrame:
-    """The runs of one query with this (label, variant)."""
+    """The runs of one query with this (label, variant); an unlabelled run has label ""."""
     table: pd.DataFrame = pd.read_csv(RUNS_DIR / f"{query}.csv")
     label: pd.Series = column(table, "label").fillna("")
     keep: pd.Series = (label == tag[0]) & (column(table, "variant") == tag[1])
     return rows_where(table, keep)
+
+
+def load(query: str, label: str) -> Results:
+    """The configurations of one query that have runs with this label."""
+    results: Results = {}
+    for config, variant in VARIANTS[query].items():
+        runs: pd.DataFrame = tagged_runs(query, (label, variant))
+        if not runs.empty:
+            results[config] = runs.assign(f1=f1_per_run(runs))
+    return results
+
+
+def measured_changes(results: Results) -> list[tuple[str, pd.DataFrame, pd.DataFrame]]:
+    """The changes for which both configurations have runs."""
+    return [
+        (change, results[old], results[new])
+        for change, old, new in CHANGES
+        if old in results and new in results
+    ]
+
+
+def overlap(before: Spread, after: Spread) -> bool:
+    """Whether the value ranges of two configurations overlap (not about run times)."""
+    return before.low <= after.high and after.low <= before.high
+
+
+def factor(before: Spread, after: Spread, up: str, down: str) -> str:
+    """'2.1x faster' style text for the change of one mean.
+
+    The mark '?' means that the value ranges (lowest to highest run) of the two
+    configurations overlap, so three runs are not enough to call the difference real.
+    """
+    mark: str = " ?" if overlap(before, after) else ""
+    if before.mean == 0 or after.mean == 0:
+        return f"{before.mean:.2f} -> {after.mean:.2f}{mark}"
+    ratio: float = after.mean / before.mean
+    if round(ratio, 1) == 1.0:
+        return "same"
+    if ratio > 1:
+        return f"{ratio:.1f}x {up}{mark}"
+    return f"{1 / ratio:.1f}x {down}{mark}"
+
+
+def report(query: str, label: str, results: Results) -> None:
+    print(f"\n=== {query} (label {label}, means over the runs)")
+    if not results:
+        print("no runs with this label")
+        return
+
+    line: str = f"{'configuration':<24}{'runs':>5}"
+    for heading, width, _ in VALUE_COLUMNS.values():
+        line += f"{heading:>{width}}"
+    print(line)
+    for config, runs in results.items():
+        line = f"{config:<24}{len(runs):>5}"
+        for name, (_, width, number_format) in VALUE_COLUMNS.items():
+            line += f"{format(column(runs, name).mean(), number_format):>{width}}"
+        print(line)
+
+    line = f"\n{'change':<25}"
+    for heading, width, _, _ in CHANGE_COLUMNS.values():
+        line += f"{heading:<{width}}"
+    print(line)
+    for change, before, after in measured_changes(results):
+        line = f"{change:<25}"
+        for name, (_, width, up, down) in CHANGE_COLUMNS.items():
+            old: Spread = spread(column(before, name))
+            new: Spread = spread(column(after, name))
+            line += f"{factor(old, new, up, down):<{width}}"
+        print(line)
+
+
+def draw_bar(
+    axes: Axes, row: int, metric: Metric, before_runs: pd.DataFrame, after_runs: pd.DataFrame
+) -> None:
+    """One change of one number as a bar: above 1 is better, below 1 is worse."""
+    before: Spread = spread(column(before_runs, metric.csv_column))
+    after: Spread = spread(column(after_runs, metric.csv_column))
+    gain: float = (
+        before.mean / after.mean
+        if metric.lower_is_better
+        else after.mean / before.mean
+    )
+    colour: str = BASELINE_COLOUR if overlap(before, after) else PLAN_COLOUR
+    axes.barh(row, gain, height=0.62, color=colour)
+    label: str = f"{gain:.1f}×"
+    if round(gain, 1) == 1.0:
+        label = "same"
+    elif gain < 1:
+        label = f"{1 / gain:.1f}× {metric.worse}"
+    write_beside(
+        axes,
+        f"{label}  ({metric.format(before)} → {metric.format(after)})",
+        max(gain, 1.0),  # never on top of the dashed line
+        row,
+        fontsize=9,
+        color=TEXT,
+    )
+
+
+def style_panel(axes: Axes, names: list[str]) -> None:
+    """The 1x line, one tick label per row (the first on top) and a quiet frame."""
+    axes.axvline(1.0, color=TEXT, linewidth=1, linestyle=(0, (3, 3)))
+    axes.set_yticks(range(len(names)), names)
+    axes.set_ylim(len(names) - 0.4, -0.6)
+    axes.tick_params(length=0, labelcolor=TEXT, labelsize=10)
+    axes.xaxis.grid(True, color=GRID)
+    axes.set_axisbelow(True)
+    hide_spines(axes, "top", "right", "bottom")
+
+
+def finish(figure: Figure, note: str, name: str) -> None:
+    """Add the colour legend and the footnote, then write the file."""
+    apart: str = "value ranges of the two configurations are apart"
+    unclear: str = "value ranges overlap: not a clear difference"
+    figure.legend(
+        handles=[
+            Patch(color=PLAN_COLOUR, label=apart),
+            Patch(color=BASELINE_COLOUR, label=unclear),
+        ],
+        loc="outside upper left",
+        ncols=2,
+        frameon=False,
+    )
+    figure.supxlabel(
+        f"Dashed line = 1× (no change); a bar that stops before it is worse. {note}",
+        fontsize=9,
+        color=MUTED,
+    )
+    save(figure, name, dpi=170)
+
+
+def draw_joins(results_by_query: dict[str, Results], name: str) -> None:
+    """One row per query, one column per metric; a column shares its x scale."""
+    figure, grid = plt.subplots(
+        len(results_by_query),
+        len(METRICS),
+        figsize=(16, 3.0 * len(results_by_query) + 1.2),
+        sharex="col",
+        sharey="row",
+        squeeze=False,
+        layout="constrained",
+    )
+    for panels, (query, results) in zip(grid, results_by_query.items(), strict=True):
+        changes = measured_changes(results)
+        for axes, metric in zip(panels, METRICS, strict=True):
+            for row, (_, before, after) in enumerate(changes):
+                draw_bar(axes, row, metric, before, after)
+            style_panel(axes, [change for change, _, _ in changes])
+        recalls: list[str] = sorted(
+            {f"{column(runs, 'recall').mean():.2f}" for runs in results.values()}
+        )
+        panels[0].set_ylabel(
+            f"{query}\nrecall {' / '.join(recalls)}", color=TEXT, fontsize=11
+        )
+    for metric, panels in zip(METRICS, grid.T, strict=True):
+        panels[0].set_title(metric.title, loc="left", color=TEXT, fontweight="bold")
+        # Room on the right for the labels of the longest bar.
+        panels[0].set_xlim(0, max(axes.dataLim.x1 for axes in panels) * 1.65)
+    finish(figure, "In brackets: mean before → after.", name)
 
 
 def draw_query(axes: Axes, row: int, metric: Metric, query: QueryRow) -> None:
@@ -401,19 +340,16 @@ def draw_query(axes: Axes, row: int, metric: Metric, query: QueryRow) -> None:
     before: pd.DataFrame = tagged_runs(query.query, query.before)
     text: str = "not applicable"  # no precision: ARI, or a single answer
     if metric.csv_column in before.columns:
-        old: Spread = spread(column(before, metric.csv_column))
         if query.after is not None:
-            after: pd.DataFrame = tagged_runs(query.query, query.after)
-            new: Spread = spread(column(after, metric.csv_column))
-            draw_bar(axes, row, metric, old, new)
+            draw_bar(axes, row, metric, before, tagged_runs(query.query, query.after))
             return
-        text = f"only one configuration: {metric.text.format(old.mean * metric.scale)}"
-    axes.annotate(
+        value: Spread = spread(column(before, metric.csv_column))
+        text = f"only one configuration: {metric.format(value)}"
+    write_beside(
+        axes,
         text,
-        (0, row),
-        xytext=(5, 0),
-        textcoords="offset points",
-        va="center",
+        0,
+        row,
         fontsize=9,
         fontstyle="italic",
         color=MUTED,
@@ -422,34 +358,27 @@ def draw_query(axes: Axes, row: int, metric: Metric, query: QueryRow) -> None:
     )
 
 
-def draw_all_queries(target: Path) -> None:
+def draw_all_queries() -> None:
     """One row per handout query, one column per metric."""
     figure, grid = plt.subplots(
         1,
         len(METRICS),
         figsize=(16, 0.75 * len(ALL_QUERIES) + 1.4),
         sharey=True,
-        squeeze=False,
         layout="constrained",
     )
-    for col, metric in enumerate(METRICS):
-        axes: Axes = grid[0][col]
+    for axes, metric in zip(grid, METRICS, strict=True):
         for row, query in enumerate(ALL_QUERIES):
             draw_query(axes, row, metric, query)
         style_panel(axes, [query.title for query in ALL_QUERIES])
         axes.set_title(metric.title, loc="left", color=TEXT, fontweight="bold")
         # Room on the right for the labels of the longest bar.
         axes.set_xlim(0, max(axes.dataLim.x1, 2.0) * 1.65)
-    add_legend(figure)
-    figure.supxlabel(
-        "Dashed line = 1× (no change); a bar that stops before it is worse. "
+    finish(
+        figure,
         "Only the image joins and Animals Q1 have an optimisation switched on and off.",
-        fontsize=9,
-        color=MUTED,
+        "all_queries_factors.png",
     )
-    figure.savefig(target, dpi=170)
-    plt.close(figure)
-    print(f"wrote {target}")
 
 
 def main() -> None:
@@ -458,20 +387,18 @@ def main() -> None:
         "--label", default="ablation", help="the label of the runs to compare"
     )
     label: str = parser.parse_args().label
-    results_by_query: dict[str, dict[Config, Result]] = {
-        query: load(query, label) for query in VARIANTS
-    }
-    for query, results in results_by_query.items():
+    found: dict[str, Results] = {}
+    for query in VARIANTS:
+        results: Results = load(query, label)
         report(query, label, results)
+        if results:
+            found[query] = results
     print("\n'?' = the value ranges of the two configurations overlap: not a clear difference.")
 
-    found: dict[str, dict[Config, Result]] = {
-        query: results for query, results in results_by_query.items() if results
-    }
     if found:
         suffix: str = "" if label == "ablation" else f"_{label}"
-        draw(found, Path(__file__).parent / f"config_factors{suffix}.png")
-    draw_all_queries(Path(__file__).parent / "all_queries_factors.png")
+        draw_joins(found, f"config_factors{suffix}.png")
+    draw_all_queries()
 
 
 if __name__ == "__main__":

@@ -42,7 +42,7 @@ for track A. Dates are proposals.
 | A2 | **Read FDJ, iPDB and SemJoin** | It is written down what they already do and what is left as an own idea | 17 Jan | 0 |
 | A3 | **Split request**: the LLM finds the attributes from the join condition, or refuses | On conditions it has not seen, it refuses all that cannot be split and splits at least 80% of the others correctly | 24 Jan | 0.03 |
 | A4 | **`JoinStrategy.EXTRACT` in `src/`**, opt-in, with offline tests | Tests and type check pass | 31 Jan | 0 |
-| A5 | **Benchmark**, 3 runs: Movie Q5-Q7, E-comm q9, and E-comm q7 as the unseen query | F1, cost and calls recorded, with a cost-F1 plot | 7 Feb | 0.25 |
+| A5 | **Benchmark**, 3 runs: Movie Q5-Q7, E-comm q9, and E-comm q7 as the unseen query (`nested` baseline on 24 products: F1 0.87, 576 requests, 0.031 USD) | F1, cost and calls recorded, with a cost-F1 plot | 7 Feb | 0.25 |
 
 ### Track B: queries and exam
 

@@ -22,18 +22,15 @@ from functools import partial, partialmethod
 from pathlib import Path
 from typing import Any, cast
 
-import matplotlib
-
-matplotlib.use("Agg")
-
 import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
 
 from benchmark import ecomm_q3, mmqa_q2a, mmqa_q7, movie_q3
+from benchmark.plot.config import PLOT_DIR, column, rows_where
 from rowracle.api.rowracle import Rowracle
 from rowracle.benchmark import RUNS_DIR, append_run, benchmark_cache
-from rowracle.config import PROJECT_ROOT, Config, load_config
+from rowracle.config import Config, load_config
 from rowracle.llm.client import LLMClient
 from rowracle.plan.operators import SemMap
 from rowracle.sem_ops.sem_join import JoinStrategy, core, image_caption
@@ -41,7 +38,6 @@ from rowracle.types import Model
 from rowracle.utils.how_to_use_api_proxy import CHAT_COMPLETIONS_MODELS
 
 RESULTS_CSV: Path = RUNS_DIR / "pareto.csv"
-PLOT_DIR: Path = PROJECT_ROOT / "benchmark" / "plot"
 #: E-commerce Q3 sample of the sweep: 40 brands x 5 rows = 200 products.
 ECOMM_BRANDS: int = 40
 ECOMM_ROWS_PER_BRAND: int = 5
@@ -260,9 +256,9 @@ def pareto_front(points: pd.DataFrame) -> pd.DataFrame:
         ["cost_usd", "quality"], ascending=[True, False]
     )
     # On the front: better than every point that costs no more.
-    qualities: pd.Series = cast(pd.Series, ordered["quality"])
+    qualities: pd.Series = column(ordered, "quality")
     is_front: pd.Series = qualities > qualities.cummax().shift(fill_value=float("-inf"))
-    return cast(pd.DataFrame, ordered.loc[is_front])
+    return rows_where(ordered, is_front)
 
 
 def uncached_cost(runs: pd.DataFrame) -> pd.Series:

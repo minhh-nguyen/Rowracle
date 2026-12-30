@@ -143,6 +143,50 @@ All nine queries against the published systems (`gemini-2.5-flash`). Quality is 
   selector always sees the same sample (seed 0). Q7 has no Europe filter. The models and prices differ from the
   published runs, so a gap can come from the model as well as from the engine.
 
+## Three SemBench queries outside the handout (2026-12-30)
+
+A check of how general the engine is: one run script, 3 rounds, empty API cache per run, `gpt-6-luna`, branch
+`join-optimizer`. No prompt was tuned after seeing results. Source: the rows with label `other_queries` in
+`benchmark/csv/movie_q9.csv`, `ecomm_q6.csv` and `ecomm_q7.csv`.
+
+```bash
+bash benchmark/other-queries/run_other.sh                      # real API requests
+uv run python -m benchmark.other-queries.plot_quality_cost     # draws the chart, no API request
+```
+
+![Quality, cost and time of the three queries](../../benchmark/other-queries/quality-cost.png)
+
+| Query | Type | Data | Quality, mean [range] | Calls | Cost (USD) | Time (s) |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| Movie Q9 | score 1 to 5, as `sem_map` | all 256 rows of the query | Spearman 0.77 [0.76 to 0.79] | 256 | 0.0130 | 57 |
+| E-comm q6 | classify images, as `sem_map` | 50 products, 10 per category | ARI 0.78 [0.77 to 0.78], accuracy 0.90 | 50 | 0.0055 | 16 |
+| E-comm q7 | text x text self-join, `nested` | 24 products, 48 gold pairs | P 0.79, R 0.98, F1 0.87 [0.85 to 0.89] | 576 | 0.0313 | 61 |
+
+Means of the published repeats that succeeded (`gemini-2.5-flash`, `SemBench/files/<scenario>/metrics/`):
+
+| Query (metric) | This engine | LOTUS | Palimpzest | ThalamusDB | BigQuery | Same data? |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Movie Q9 (Spearman) | 0.77 | 0.75 | 0.78 | - | 0.78 | yes |
+| E-comm q6 (ARI), `sf250` | 0.78 | 0.82 | 0.82 | - | 0.82 | no |
+| E-comm q6 (ARI), `across_system_2.5flash_1` to `_5` | 0.78 | 0.89 | 0.89 | - | 0.88 | no |
+| E-comm q7 (F1), `sf250` | 0.87 | 0.60 | 0.88 | 0.77 | 0.97 | no |
+| E-comm q7 (F1), `across_system_2.5flash_1` to `_5` | 0.87 | 0.75 | 0.92 | 0.51 | 0.83 | no |
+
+- **What it shows:** three unknown queries ran without a change to the engine. On Movie Q9, the only fair comparison, the
+  quality is at the level of the other systems and the cost is not clearly lower (LOTUS 0.018, BigQuery 0.011 USD). The
+  models differ.
+- **What it does not show:** the effect of our optimizations. The join selector and SigLIP only run on text x image
+  joins, so neither ran here, and `batch_size` was left at 1.
+- **E-comm q7 is the weakest.** The gold answer pairs every product with itself. Without these easy pairs F1 is 0.77 [0.74
+  to 0.79]. It accepts too many pairs; which ones was not recorded. `nested` asks about every pair, so all 8,095
+  products of the query would need about 65 million requests [estimate].
+- **E-comm q6:** 5 of 50 images are wrong in every run: 2 `Innerwear` images answered as `Topwear`, 3 `Socks` as
+  `Innerwear` or `Bottomwear`. All runs use the same 50 images, so the small range shows a stable model, not a precise
+  estimate. The categories are balanced, unlike in the full table.
+- **`sem_map` does not deduplicate.** The Movie Q9 rows are 128 distinct reviews, each twice. The engine makes 256 calls;
+  the API cache answered half of them, but `calls` and the cost above count all 256. `sem_join` already deduplicates.
+- **Missing in the engine:** `sem_score`, a `Rowracle` method for `sem_classify`, and a self-join without renaming the columns.
+
 ## Previous results (2026-12-28, 6 runs per plan)
 
 Two sessions of `bash benchmark/run_all.sh`, at about 21:00 and 23:00, 3 rounds each, empty API cache per run,
