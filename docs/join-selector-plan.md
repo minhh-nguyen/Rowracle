@@ -1,6 +1,12 @@
 # Plan: a selector for the semantic join settings
 
-**Status (2026-12-29): steps 1, 4, 5 and 6 are done. On unseen joins the selector loses to a fixed setting
+**Status (2026-12-30): tuning has stopped, see [plan.md](plan.md). The engine now sends prompt v3 (statistics of all
+rows), and verify follows a fixed rule instead of the model's answer
+([features.md](features.md), section 2.4). On the handout queries it cuts the cost of q2a and q7 at about the same F1
+([results](../examples/bench/results.md#join-optimizer-on-the-nine-handout-queries-2026-12-30)). The text below is the
+plan as written; its prompt v2 numbers describe the older selector.**
+
+**Earlier status (2026-12-29): steps 1, 4, 5 and 6 are done. On unseen joins the selector loses to a fixed setting
 ([results](../examples/bench/results.md#unseen-joins-the-llm-selector-loses-to-a-fixed-setting-2026-12-29)), so it stays out of `AUTO`.** Before that: step 1 (grid) is done. The selector was tried with `gpt-6-luna`:
 prompt v1 has mean F1 0.73, prompt v2 0.92 at 0.063 USD; the one-line rule has 0.95 at 0.104 USD (v2 was tuned on these
 joins, [trial](../examples/bench/results.md#llm-selector-first-trial-2026-12-29)).** The engine has it as an opt-in, `execute(optimize_joins=True)` (`src/rowracle/plan/join_selector.py`); it is off by default.

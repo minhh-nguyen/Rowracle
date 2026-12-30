@@ -1,6 +1,6 @@
 # Project progress
 
-Updated: 2026-12-29 (branch `main`: image × image joins run `nested` without a prefilter).
+Updated: 2026-12-30 (branch `join-optimizer`: opt-in join selector for text x image joins).
 Compiled from the code, `git log`, `benchmark/csv/` and `examples/bench/`. Labels:
 
 - **[code]** read in the code or covered by the offline tests.
@@ -9,10 +9,10 @@ Compiled from the code, `git log`, `benchmark/csv/` and `examples/bench/`. Label
 
 See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 
-## 1. Health check (2026-12-29)
+## 1. Health check (2026-12-30)
 
-- `uv run python -m pytest`: **276 passed** with the `siglip` extra installed [code]. The flake8 rules that can
-  fail CI were run locally on Python 3.12 and report nothing. The project needs Python 3.12 or newer [code].
+- `uv run python -m pytest`: **294 passed** with the `siglip` extra installed [code]. The flake8 rules that can
+  fail CI were last run locally on 2026-12-29 (Python 3.12) and reported nothing. The project needs Python 3.12 or newer [code].
 - All 9 handout benchmarks have run 3 or more times against the real API [run].
 - CI installs no `siglip` extra, so it skips `test_siglip_prefilter.py`. Predicate pushdown is checked offline only.
 - `benchmark/run_all.sh` runs every benchmark, 3 rounds by default.
@@ -237,8 +237,8 @@ A batch only saves the repeated instruction, so long rows and images gain little
 
 ## 7. Suggested next steps
 
-1. Join settings selector: follow [join-selector-plan.md](join-selector-plan.md), starting with the caption prompt
-   control. Ask about the Europe condition of q7.
+1. Follow [plan.md](plan.md): stop tuning the join selector; pilot the extract-then-hash-join idea
+   ([extract-join-plan.md](extract-join-plan.md)) and prepare the held-out queries. Ask about the Europe condition of q7.
 2. Data loader for `Rowracle`; this matters most for the held-out queries.
 3. Run Movie Q1 and both E-comm queries on larger data, estimating cost first.
 4. Order several semantic filters by sampled selectivity, then `SUM`/`AVG`.
