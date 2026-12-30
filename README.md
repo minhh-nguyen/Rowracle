@@ -94,35 +94,52 @@ and double them each round. A filter that keeps few rows can still pay for up to
 ### Semantic join
 
 `sem_join` compares only the distinct values that the condition reads, then merges the matches back into
-the full tables. `AUTO` chooses a path by which side holds images:
+the full tables. The methods differ in the question they ask the model. Example: which airline does each logo
+belong to, with 100 logos and 20 airline names?
+
+| Method          | Question to the model                                                                                             | Requests in the example (without SigLIP)            |
+| --------------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `nested`        | "Is this the logo of Delta?", for every pair                                                                      | 100 x 20 = 2,000                                    |
+| `classify`      | "Which of these 20 names match this logo?", with the list of names                                                | 100, one per logo                                   |
+| `image_caption` | "Which name do you see in this logo?", without the list; then, as text only, "is this caption the airline Delta?" | 100, then text requests to match captions and names |
+| `extract`       | Planned, not implemented: ask each row for one attribute, then compare the attributes with pandas                 | one per row of both tables                          |
+
+`classify` and `image_caption` can be followed by **verify**: ask about each match again, on the original image.
+
+`AUTO` picks the method:
 
 ```mermaid
 flowchart TB
-    IN["sem_join(left, right, condition)"] --> PAIRS["distinct value pairs"]
-    PAIRS --> KIND{"what does the<br/>condition read?"}
+    Q1{{"What are the two sides of the join?"}}
+    Q1 -- "text x text" --> TEXT["<b>text x text</b><br/>nested loop join:<br/>ask about every pair"]
+    Q1 -- "image x image" --> IMAGES["<b>image x image</b><br/>nested loop join:<br/>ask about every pair"]
+    Q1 -- "one text column x image" --> Q2{{"Does the condition ask for a name?<br/>(logo, brand, place)"}}
 
-    KIND -- "text x text,<br/>image x image,<br/>anything else" --> NEST["nested<br/>one request per pair"]
-    KIND -- "one text column x<br/>one image column" --> SEL{"optimize_joins<br/>= True?"}
-    KIND -- "one text column x<br/>several columns with an image" --> PRE2["SigLIP, if there is exactly<br/>one image column: keep the<br/>top 10 images per label"]
-
-    SEL -- "no" --> DEF["image_caption, top_k 10,<br/>verify on"]
-    SEL -- "yes (default)" --> ASK["one request: the model picks<br/>image_caption or classify,<br/>and top_k 5, 10, 20 or no SigLIP"]
-    DEF --> PRE["SigLIP: keep the<br/>top_k images per label"]
-    ASK --> PRE
-
-    PRE -- "image_caption" --> CAP["caption each image,<br/>then match captions with labels"]
-    PRE -- "classify" --> CLS1["per image:<br/>which of these labels?"]
-    PRE2 -- "2+ labels" --> CLS2["classify<br/>per item: which of these labels?"]
-    PRE2 -- "1 label" --> NEST
-
-    CAP --> VERIFY["verify: ask again<br/>on the original pair"]
-    CLS2 --> VERIFY
-    VERIFY --> OUT["merge with both tables"]
-    CLS1 -- "no verify<br/>(fixed rule)" --> OUT
-    NEST --> OUT
+    Q2 -- "yes: the image shows the name" --> CAPTION["<b>image_caption</b><br/>read the name, then compare names"]
+    Q2 -- "no: a value from a small set<br/>(color, product type)" --> CLASSIFY["<b>classify</b><br/>pick from the list of values"]
 ```
 
-The diagram shows the defaults. `verify=False` skips the verify step, a strategy given by the caller is always used, and
+The join optimizer makes this choice for each join, with one request, and also picks how many images SigLIP keeps.
+
+- **SigLIP** is a small local model that drops unlikely images before the first request. It runs if one side
+  is a single text column and the other side has exactly one image column.
+- **Verify** is on after `image_caption`. After `classify` it is off if the optimizer chose `classify`, and on
+  otherwise.
+- With several columns and only one label, `nested` replaces `classify`: there is no list to choose from.
+- Without the optimizer (`optimize_joins=False`), the method is `image_caption` with `top_k` 10.
+
+**When to use which.** Ask what the condition needs from the image:
+
+- **A name** (a logo, a brand, a place): use `image_caption`. The model reads the name first, so it does not have to
+  pick it out of a list. Logo joins: `image_caption` F1 1.00; `classify` 0.18 (racetrack) and 0.67 (airline).
+- **A value from a small set** (a color, a product type): use `classify`. The caption names the object, not its color,
+  so the list is needed. Color: `classify` 0.92, `image_caption` 0.65. Product type: 0.85 vs 0.49.
+  Negated color ("not red"): 0.99 vs 0.05.
+
+The numbers are from [join-optimization.md](docs/join-optimization.md) (SigLIP off, verify on, mostly one run each).
+The join selector makes this choice for each join.
+
+`verify=False` skips the verify step, a strategy given by the caller is always used, and
 without the `siglip` extra the SigLIP step is skipped. Fixed `AUTO` settings (used when `optimize_joins=False`, or when calling `sem_join` directly):
 
 | Condition reads                                                 | `AUTO` picks    | SigLIP                   | Verify | Requests (N, M = distinct values)       |
