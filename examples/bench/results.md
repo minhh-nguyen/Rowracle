@@ -156,21 +156,21 @@ uv run python -m benchmark.other-queries.plot_quality_cost     # draws the chart
 
 ![Quality, cost and time of the three queries](../../benchmark/other-queries/quality-cost.png)
 
-| Query | Type | Data | Quality, mean [range] | Calls | Cost (USD) | Time (s) |
-| --- | --- | --- | --- | ---: | ---: | ---: |
-| Movie Q9 | score 1 to 5, as `sem_map` | all 256 rows of the query | Spearman 0.77 [0.76 to 0.79] | 256 | 0.0130 | 57 |
-| E-comm q6 | classify images, as `sem_map` | 50 products, 10 per category | ARI 0.78 [0.77 to 0.78], accuracy 0.90 | 50 | 0.0055 | 16 |
-| E-comm q7 | text x text self-join, `nested` | 24 products, 48 gold pairs | P 0.79, R 0.98, F1 0.87 [0.85 to 0.89] | 576 | 0.0313 | 61 |
+| Query     | Type                            | Data                         | Quality, mean [range]                  | Calls | Cost (USD) | Time (s) |
+| --------- | ------------------------------- | ---------------------------- | -------------------------------------- | ----: | ---------: | -------: |
+| Movie Q9  | score 1 to 5, as `sem_map`      | all 256 rows of the query    | Spearman 0.77 [0.76 to 0.79]           |   256 |     0.0130 |       57 |
+| E-comm q6 | classify images, as `sem_map`   | 50 products, 10 per category | ARI 0.78 [0.77 to 0.78], accuracy 0.90 |    50 |     0.0055 |       16 |
+| E-comm q7 | text x text self-join, `nested` | 24 products, 48 gold pairs   | P 0.79, R 0.98, F1 0.87 [0.85 to 0.89] |   576 |     0.0313 |       61 |
 
 Means of the published repeats that succeeded (`gemini-2.5-flash`, `SemBench/files/<scenario>/metrics/`):
 
-| Query (metric) | This engine | LOTUS | Palimpzest | ThalamusDB | BigQuery | Same data? |
-| --- | ---: | ---: | ---: | ---: | ---: | --- |
-| Movie Q9 (Spearman) | 0.77 | 0.75 | 0.78 | - | 0.78 | yes |
-| E-comm q6 (ARI), `sf250` | 0.78 | 0.82 | 0.82 | - | 0.82 | no |
-| E-comm q6 (ARI), `across_system_2.5flash_1` to `_5` | 0.78 | 0.89 | 0.89 | - | 0.88 | no |
-| E-comm q7 (F1), `sf250` | 0.87 | 0.60 | 0.88 | 0.77 | 0.97 | no |
-| E-comm q7 (F1), `across_system_2.5flash_1` to `_5` | 0.87 | 0.75 | 0.92 | 0.51 | 0.83 | no |
+| Query (metric)                                      | This engine | LOTUS | Palimpzest | ThalamusDB | BigQuery | Same data? |
+| --------------------------------------------------- | ----------: | ----: | ---------: | ---------: | -------: | ---------- |
+| Movie Q9 (Spearman)                                 |        0.77 |  0.75 |       0.78 |          - |     0.78 | yes        |
+| E-comm q6 (ARI), `sf250`                            |        0.78 |  0.82 |       0.82 |          - |     0.82 | no         |
+| E-comm q6 (ARI), `across_system_2.5flash_1` to `_5` |        0.78 |  0.89 |       0.89 |          - |     0.88 | no         |
+| E-comm q7 (F1), `sf250`                             |        0.87 |  0.60 |       0.88 |       0.77 |     0.97 | no         |
+| E-comm q7 (F1), `across_system_2.5flash_1` to `_5`  |        0.87 |  0.75 |       0.92 |       0.51 |     0.83 | no         |
 
 - **What it shows:** three unknown queries ran without a change to the engine. On Movie Q9, the only fair comparison, the
   quality is at the level of the other systems and the cost is not clearly lower (LOTUS 0.018, BigQuery 0.011 USD). The
@@ -1248,15 +1248,15 @@ Each cell is precision / recall / F1. `AUTO` is `image_caption`, `top_k` 10, ver
 SigLIP off, verify. The one-line rule takes `image_caption` with `top_k` 5 for proper names (q2a, q7) and the best fixed
 setting for the others; it was written after seeing the grid. The oracle picks per join, using gold.
 
-| Join | `AUTO` | Best fixed setting | One-line rule | Oracle |
-| --- | --- | --- | --- | --- |
-| color | 0.85 / 0.23 / 0.36 | 0.90 / 0.93 / 0.92 | 0.90 / 0.93 / 0.92 | 0.90 / 0.93 / 0.92 |
-| product type | 0.70 / 0.35 / 0.47 | 0.83 / 0.88 / 0.85 | 0.83 / 0.88 / 0.85 | 0.83 / 0.88 / 0.85 |
-| not color | 1.00 / 0.01 / 0.02 | 0.99 / 0.99 / 0.99 | 0.99 / 0.99 / 0.99 | 0.99 / 0.99 / 0.99 |
-| q2a | 1.00 / 1.00 / 1.00 | 0.12 / 0.40 / 0.18 | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 |
-| q7 | 1.00 / 1.00 / 1.00 | 0.50 / 1.00 / 0.67 | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 |
-| **Mean F1** | **0.57** | **0.72** | **0.95** | **0.95** |
-| **Cost, 5 joins (USD)** | 0.091 | 0.150 | 0.104 | 0.064 |
+| Join                    | `AUTO`             | Best fixed setting | One-line rule      | Oracle             |
+| ----------------------- | ------------------ | ------------------ | ------------------ | ------------------ |
+| color                   | 0.85 / 0.23 / 0.36 | 0.90 / 0.93 / 0.92 | 0.90 / 0.93 / 0.92 | 0.90 / 0.93 / 0.92 |
+| product type            | 0.70 / 0.35 / 0.47 | 0.83 / 0.88 / 0.85 | 0.83 / 0.88 / 0.85 | 0.83 / 0.88 / 0.85 |
+| not color               | 1.00 / 0.01 / 0.02 | 0.99 / 0.99 / 0.99 | 0.99 / 0.99 / 0.99 | 0.99 / 0.99 / 0.99 |
+| q2a                     | 1.00 / 1.00 / 1.00 | 0.12 / 0.40 / 0.18 | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 |
+| q7                      | 1.00 / 1.00 / 1.00 | 0.50 / 1.00 / 0.67 | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 |
+| **Mean F1**             | **0.57**           | **0.72**           | **0.95**           | **0.95**           |
+| **Cost, 5 joins (USD)** | 0.091              | 0.150              | 0.104              | 0.064              |
 
 ### LLM selector: first trial (2026-12-29)
 
@@ -1264,27 +1264,27 @@ setting for the others; it was written after seeing the grid. The oracle picks p
 (5 labels, 5 images). The model never sees the true pairs. F1 and join cost are looked up in the grid; no join ran again.
 Raw rows with the reasons: `benchmark/csv/join_selector.csv`.
 
-| How the setting is chosen | color | product type | not color | q2a | q7 | Mean F1 | Cost, 5 joins (USD) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `AUTO` | 0.36 | 0.47 | 0.02 | 1.00 | 1.00 | 0.57 | 0.091 |
-| Best fixed setting | 0.92 | 0.85 | 0.99 | 0.18 | 0.67 | 0.72 | 0.150 |
-| **LLM selector** (mean of 5) | 0.91 | 0.83 | 0.99 | 0.18 | 0.73 | **0.73** | **0.118** (0.004 of it for the selector) |
-| One-line rule | 0.92 | 0.85 | 0.99 | 1.00 | 1.00 | 0.95 | 0.104 |
-| Oracle | 0.92 | 0.85 | 0.99 | 1.00 | 1.00 | 0.95 | 0.064 |
+| How the setting is chosen    | color | product type | not color |  q2a |   q7 |  Mean F1 |                      Cost, 5 joins (USD) |
+| ---------------------------- | ----: | -----------: | --------: | ---: | ---: | -------: | ---------------------------------------: |
+| `AUTO`                       |  0.36 |         0.47 |      0.02 | 1.00 | 1.00 |     0.57 |                                    0.091 |
+| Best fixed setting           |  0.92 |         0.85 |      0.99 | 0.18 | 0.67 |     0.72 |                                    0.150 |
+| **LLM selector** (mean of 5) |  0.91 |         0.83 |      0.99 | 0.18 | 0.73 | **0.73** | **0.118** (0.004 of it for the selector) |
+| One-line rule                |  0.92 |         0.85 |      0.99 | 1.00 | 1.00 |     0.95 |                                    0.104 |
+| Oracle                       |  0.92 |         0.85 |      0.99 | 1.00 | 1.00 |     0.95 |                                    0.064 |
 
 What it chose:
 
-| Join | Setting | Times | Precision | Recall | F1 | Join cost (USD) |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| color | `classify`, SigLIP off, no verify | 2 of 5 | 0.89 | 0.94 | 0.91 | 0.0138 |
-| color | `classify`, SigLIP off, verify | 3 of 5 | 0.90 | 0.93 | 0.92 | 0.0246 |
-| product type | `classify`, `top_k` 5, verify | 2 of 5 | 0.84 | 0.78 | 0.81 | 0.0106 |
-| product type | `classify`, SigLIP off, verify | 3 of 5 | 0.83 | 0.88 | 0.85 | 0.0120 |
-| not color | `classify`, SigLIP off, no verify | 3 of 5 | 0.99 | 0.99 | 0.99 | 0.0136 |
-| not color | `classify`, SigLIP off, verify | 2 of 5 | 0.99 | 0.99 | 0.99 | 0.0535 |
-| q2a | `classify`, SigLIP off, verify | 5 of 5 | 0.12 | 0.40 | 0.18 | 0.0119 |
-| q7 | `classify`, SigLIP off, verify | 4 of 5 | 0.50 | 1.00 | 0.67 | 0.0484 |
-| q7 | `image_caption`, `top_k` 5, no verify | 1 of 5 | 1.00 | 1.00 | 1.00 | 0.0117 |
+| Join         | Setting                               |  Times | Precision | Recall |   F1 | Join cost (USD) |
+| ------------ | ------------------------------------- | -----: | --------: | -----: | ---: | --------------: |
+| color        | `classify`, SigLIP off, no verify     | 2 of 5 |      0.89 |   0.94 | 0.91 |          0.0138 |
+| color        | `classify`, SigLIP off, verify        | 3 of 5 |      0.90 |   0.93 | 0.92 |          0.0246 |
+| product type | `classify`, `top_k` 5, verify         | 2 of 5 |      0.84 |   0.78 | 0.81 |          0.0106 |
+| product type | `classify`, SigLIP off, verify        | 3 of 5 |      0.83 |   0.88 | 0.85 |          0.0120 |
+| not color    | `classify`, SigLIP off, no verify     | 3 of 5 |      0.99 |   0.99 | 0.99 |          0.0136 |
+| not color    | `classify`, SigLIP off, verify        | 2 of 5 |      0.99 |   0.99 | 0.99 |          0.0535 |
+| q2a          | `classify`, SigLIP off, verify        | 5 of 5 |      0.12 |   0.40 | 0.18 |          0.0119 |
+| q7           | `classify`, SigLIP off, verify        | 4 of 5 |      0.50 |   1.00 | 0.67 |          0.0484 |
+| q7           | `image_caption`, `top_k` 5, no verify | 1 of 5 |      1.00 |   1.00 | 1.00 |          0.0117 |
 
 - **It does not beat the one-line rule**: lower F1 and higher cost. It is close to the best fixed setting (0.73 against
   0.72 is within noise), 21% cheaper, mostly because it sometimes skips verify.
@@ -1304,27 +1304,27 @@ Same setup as the first trial (`gpt-6-luna`, effort `high`, 5 samples per join),
 for the kind of label (name or attribute) first. **It was written after seeing the results on these five joins and states
 the one-line rule in words, so this is not evidence that the selector generalises.**
 
-| How the setting is chosen | color | product type | not color | q2a | q7 | Mean F1 | Cost, 5 joins (USD) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| LLM selector, v1 | 0.91 | 0.83 | 0.99 | 0.18 | 0.73 | 0.73 | 0.118 |
-| **LLM selector, v2** | 0.92 | 0.80 | 0.99 | 0.91 | 1.00 | **0.92** | **0.063** (0.004 of it for the selector) |
-| One-line rule | 0.92 | 0.85 | 0.99 | 1.00 | 1.00 | 0.95 | 0.104 |
-| Rule, and no verify if the condition is negated | 0.92 | 0.85 | 0.99 | 1.00 | 1.00 | 0.95 | 0.065 |
-| Oracle | 0.92 | 0.85 | 0.99 | 1.00 | 1.00 | 0.95 | 0.064 |
+| How the setting is chosen                       | color | product type | not color |  q2a |   q7 |  Mean F1 |                      Cost, 5 joins (USD) |
+| ----------------------------------------------- | ----: | -----------: | --------: | ---: | ---: | -------: | ---------------------------------------: |
+| LLM selector, v1                                |  0.91 |         0.83 |      0.99 | 0.18 | 0.73 |     0.73 |                                    0.118 |
+| **LLM selector, v2**                            |  0.92 |         0.80 |      0.99 | 0.91 | 1.00 | **0.92** | **0.063** (0.004 of it for the selector) |
+| One-line rule                                   |  0.92 |         0.85 |      0.99 | 1.00 | 1.00 |     0.95 |                                    0.104 |
+| Rule, and no verify if the condition is negated |  0.92 |         0.85 |      0.99 | 1.00 | 1.00 |     0.95 |                                    0.065 |
+| Oracle                                          |  0.92 |         0.85 |      0.99 | 1.00 | 1.00 |     0.95 |                                    0.064 |
 
 Both rules were written after seeing the grid.
 
-| Join | Setting chosen by v2 | Times | Precision | Recall | F1 | Join cost (USD) |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| color | `classify`, SigLIP off, no verify | 1 of 5 | 0.89 | 0.94 | 0.91 | 0.0138 |
-| color | `classify`, SigLIP off, verify | 4 of 5 | 0.90 | 0.93 | 0.92 | 0.0246 |
-| product type | `classify`, `top_k` 5, no verify | 2 of 5 | 0.74 | 0.78 | 0.76 | 0.0066 |
-| product type | `classify`, `top_k` 5, verify | 1 of 5 | 0.84 | 0.78 | 0.81 | 0.0106 |
-| product type | `classify`, SigLIP off, verify | 2 of 5 | 0.83 | 0.88 | 0.85 | 0.0120 |
-| not color | `classify`, SigLIP off, no verify | 5 of 5 | 0.99 | 0.99 | 0.99 | 0.0136 |
-| q2a | `image_caption`, `top_k` 5, no verify | 5 of 5 | 0.83 | 1.00 | 0.91 | 0.0023 |
-| q7 | `image_caption`, `top_k` 5, no verify | 2 of 5 | 1.00 | 1.00 | 1.00 | 0.0117 |
-| q7 | `image_caption`, `top_k` 5, verify | 3 of 5 | 1.00 | 1.00 | 1.00 | 0.0119 |
+| Join         | Setting chosen by v2                  |  Times | Precision | Recall |   F1 | Join cost (USD) |
+| ------------ | ------------------------------------- | -----: | --------: | -----: | ---: | --------------: |
+| color        | `classify`, SigLIP off, no verify     | 1 of 5 |      0.89 |   0.94 | 0.91 |          0.0138 |
+| color        | `classify`, SigLIP off, verify        | 4 of 5 |      0.90 |   0.93 | 0.92 |          0.0246 |
+| product type | `classify`, `top_k` 5, no verify      | 2 of 5 |      0.74 |   0.78 | 0.76 |          0.0066 |
+| product type | `classify`, `top_k` 5, verify         | 1 of 5 |      0.84 |   0.78 | 0.81 |          0.0106 |
+| product type | `classify`, SigLIP off, verify        | 2 of 5 |      0.83 |   0.88 | 0.85 |          0.0120 |
+| not color    | `classify`, SigLIP off, no verify     | 5 of 5 |      0.99 |   0.99 | 0.99 |          0.0136 |
+| q2a          | `image_caption`, `top_k` 5, no verify | 5 of 5 |      0.83 |   1.00 | 0.91 |          0.0023 |
+| q7           | `image_caption`, `top_k` 5, no verify | 2 of 5 |      1.00 |   1.00 | 1.00 |          0.0117 |
+| q7           | `image_caption`, `top_k` 5, verify    | 3 of 5 |      1.00 |   1.00 | 1.00 |          0.0119 |
 
 - **The strategy is right in 25 of 25 answers** (v1: 16), and so is the kind of label.
 - **Against the one-line rule: 39% cheaper, F1 0.03 lower.** Almost all of the saving is one decision, no verify on
@@ -1343,14 +1343,14 @@ Both rules were written after seeing the grid.
 before the runs. The selector's row is the mean over 5 answers per join, each scored by the 3-run mean of its setting,
 and includes its own cost. Raw rows: `benchmark/csv/join_unseen.csv`, `benchmark/csv/join_selector.csv`.
 
-| How the setting is chosen | watch brand | backpack brand | rare type | category | Mean F1 | Cost, 4 joins (USD) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **LLM selector, v2** | 0.59 | 0.86 | 0.83 | 0.95 | **0.81** | **0.067** |
-| `AUTO` | 0.89 | 0.76 | 0.57 | 0.40 | 0.65 | 0.074 |
-| `classify`, SigLIP off, verify | 0.89 | 0.92 | 0.82 | 0.94 | 0.90 | 0.069 |
-| One-line rule | 0.82 | 0.51 | 0.82 | 0.94 | 0.77 | 0.061 |
-| Rule without SigLIP for names | 0.86 | 0.92 | 0.82 | 0.94 | 0.89 | 0.090 |
-| Oracle | 0.90 | 0.92 | 0.86 | 0.94 | 0.91 | 0.039 |
+| How the setting is chosen      | watch brand | backpack brand | rare type | category |  Mean F1 | Cost, 4 joins (USD) |
+| ------------------------------ | ----------: | -------------: | --------: | -------: | -------: | ------------------: |
+| **LLM selector, v2**           |        0.59 |           0.86 |      0.83 |     0.95 | **0.81** |           **0.067** |
+| `AUTO`                         |        0.89 |           0.76 |      0.57 |     0.40 |     0.65 |               0.074 |
+| `classify`, SigLIP off, verify |        0.89 |           0.92 |      0.82 |     0.94 |     0.90 |               0.069 |
+| One-line rule                  |        0.82 |           0.51 |      0.82 |     0.94 |     0.77 |               0.061 |
+| Rule without SigLIP for names  |        0.86 |           0.92 |      0.82 |     0.94 |     0.89 |               0.090 |
+| Oracle                         |        0.90 |           0.92 |      0.86 |     0.94 |     0.91 |               0.039 |
 
 - **The selector is not better than a fixed setting**: `classify`, SigLIP off, verify has a higher F1 (0.90 against 0.81)
   at about the same cost. By the rule of the plan, the selector is not connected to `AUTO`.
@@ -1370,112 +1370,112 @@ blocked gave the same 84 rows. This shows that the scoring is reproducible, not 
 
 **color** (100 gold pairs)
 
-| Strategy | `top_k` | Verify | Returned | Precision | Recall | F1 | Calls | Cost (USD) |
-| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `classify` | off | on | 103 | 0.903 | 0.930 | 0.916 | 206 | 0.0246 |
-| `classify` | off | off | 106 | 0.887 | 0.940 | 0.913 | 100 | 0.0138 |
-| `classify` | 20 | off | 82 | 0.902 | 0.740 | 0.813 | 78 | 0.0107 |
-| `classify` | 20 | on | 80 | 0.912 | 0.730 | 0.811 | 160 | 0.0190 |
-| `classify` | 10 | off | 60 | 0.917 | 0.550 | 0.688 | 58 | 0.0079 |
-| `classify` | 10 | on | 59 | 0.915 | 0.540 | 0.679 | 118 | 0.0140 |
-| `image_caption` | off | on | 62 | 0.855 | 0.530 | 0.654 | 924 | 0.0726 |
-| `nested` | 10 | - | 70 | 0.771 | 0.540 | 0.635 | 464 | 0.0479 |
-| `classify` | 5 | off | 38 | 0.947 | 0.360 | 0.522 | 37 | 0.0050 |
-| `classify` | 5 | on | 38 | 0.947 | 0.360 | 0.522 | 75 | 0.0088 |
-| `image_caption` | 20 | on | 41 | 0.878 | 0.360 | 0.511 | 623 | 0.0491 |
-| `image_caption` | 10 | on | 27 | 0.852 | 0.230 | 0.362 | 402 | 0.0323 |
-| `image_caption` | 5 | on | 14 | 0.857 | 0.120 | 0.210 | 221 | 0.0177 |
-| `image_caption` | off | off | 429 | 0.126 | 0.540 | 0.204 | 495 | 0.0286 |
-| `image_caption` | 20 | off | 288 | 0.125 | 0.360 | 0.186 | 335 | 0.0198 |
-| `image_caption` | 10 | off | 184 | 0.125 | 0.230 | 0.162 | 218 | 0.0136 |
-| `image_caption` | 5 | off | 96 | 0.125 | 0.120 | 0.122 | 125 | 0.0080 |
+| Strategy        | `top_k` | Verify | Returned | Precision | Recall |    F1 | Calls | Cost (USD) |
+| --------------- | ------: | ------ | -------: | --------: | -----: | ----: | ----: | ---------: |
+| `classify`      |     off | on     |      103 |     0.903 |  0.930 | 0.916 |   206 |     0.0246 |
+| `classify`      |     off | off    |      106 |     0.887 |  0.940 | 0.913 |   100 |     0.0138 |
+| `classify`      |      20 | off    |       82 |     0.902 |  0.740 | 0.813 |    78 |     0.0107 |
+| `classify`      |      20 | on     |       80 |     0.912 |  0.730 | 0.811 |   160 |     0.0190 |
+| `classify`      |      10 | off    |       60 |     0.917 |  0.550 | 0.688 |    58 |     0.0079 |
+| `classify`      |      10 | on     |       59 |     0.915 |  0.540 | 0.679 |   118 |     0.0140 |
+| `image_caption` |     off | on     |       62 |     0.855 |  0.530 | 0.654 |   924 |     0.0726 |
+| `nested`        |      10 | -      |       70 |     0.771 |  0.540 | 0.635 |   464 |     0.0479 |
+| `classify`      |       5 | off    |       38 |     0.947 |  0.360 | 0.522 |    37 |     0.0050 |
+| `classify`      |       5 | on     |       38 |     0.947 |  0.360 | 0.522 |    75 |     0.0088 |
+| `image_caption` |      20 | on     |       41 |     0.878 |  0.360 | 0.511 |   623 |     0.0491 |
+| `image_caption` |      10 | on     |       27 |     0.852 |  0.230 | 0.362 |   402 |     0.0323 |
+| `image_caption` |       5 | on     |       14 |     0.857 |  0.120 | 0.210 |   221 |     0.0177 |
+| `image_caption` |     off | off    |      429 |     0.126 |  0.540 | 0.204 |   495 |     0.0286 |
+| `image_caption` |      20 | off    |      288 |     0.125 |  0.360 | 0.186 |   335 |     0.0198 |
+| `image_caption` |      10 | off    |      184 |     0.125 |  0.230 | 0.162 |   218 |     0.0136 |
+| `image_caption` |       5 | off    |       96 |     0.125 |  0.120 | 0.122 |   125 |     0.0080 |
 
 **product type** (40 gold pairs)
 
-| Strategy | `top_k` | Verify | Returned | Precision | Recall | F1 | Calls | Cost (USD) |
-| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `classify` | 20 | on | 42 | 0.833 | 0.875 | 0.854 | 87 | 0.0120 |
-| `classify` | off | on | 42 | 0.833 | 0.875 | 0.854 | 87 | 0.0120 |
-| `classify` | 10 | on | 41 | 0.829 | 0.850 | 0.840 | 85 | 0.0117 |
-| `classify` | 5 | on | 37 | 0.838 | 0.775 | 0.805 | 77 | 0.0106 |
-| `classify` | 20 | off | 47 | 0.745 | 0.875 | 0.805 | 40 | 0.0075 |
-| `classify` | off | off | 47 | 0.745 | 0.875 | 0.805 | 40 | 0.0075 |
-| `classify` | 10 | off | 46 | 0.739 | 0.850 | 0.791 | 39 | 0.0073 |
-| `classify` | 5 | off | 42 | 0.738 | 0.775 | 0.756 | 35 | 0.0066 |
-| `nested` | 10 | - | 69 | 0.536 | 0.925 | 0.679 | 780 | 0.0756 |
-| `image_caption` | 20 | on | 21 | 0.714 | 0.375 | 0.492 | 442 | 0.0275 |
-| `image_caption` | off | on | 21 | 0.714 | 0.375 | 0.492 | 442 | 0.0275 |
-| `image_caption` | 10 | on | 20 | 0.700 | 0.350 | 0.467 | 439 | 0.0271 |
-| `image_caption` | 5 | on | 17 | 0.706 | 0.300 | 0.421 | 370 | 0.0237 |
-| `image_caption` | 20 | off | 81 | 0.185 | 0.375 | 0.248 | 361 | 0.0196 |
-| `image_caption` | off | off | 81 | 0.185 | 0.375 | 0.248 | 361 | 0.0196 |
-| `image_caption` | 10 | off | 79 | 0.177 | 0.350 | 0.235 | 360 | 0.0195 |
-| `image_caption` | 5 | off | 74 | 0.162 | 0.300 | 0.210 | 296 | 0.0165 |
+| Strategy        | `top_k` | Verify | Returned | Precision | Recall |    F1 | Calls | Cost (USD) |
+| --------------- | ------: | ------ | -------: | --------: | -----: | ----: | ----: | ---------: |
+| `classify`      |      20 | on     |       42 |     0.833 |  0.875 | 0.854 |    87 |     0.0120 |
+| `classify`      |     off | on     |       42 |     0.833 |  0.875 | 0.854 |    87 |     0.0120 |
+| `classify`      |      10 | on     |       41 |     0.829 |  0.850 | 0.840 |    85 |     0.0117 |
+| `classify`      |       5 | on     |       37 |     0.838 |  0.775 | 0.805 |    77 |     0.0106 |
+| `classify`      |      20 | off    |       47 |     0.745 |  0.875 | 0.805 |    40 |     0.0075 |
+| `classify`      |     off | off    |       47 |     0.745 |  0.875 | 0.805 |    40 |     0.0075 |
+| `classify`      |      10 | off    |       46 |     0.739 |  0.850 | 0.791 |    39 |     0.0073 |
+| `classify`      |       5 | off    |       42 |     0.738 |  0.775 | 0.756 |    35 |     0.0066 |
+| `nested`        |      10 | -      |       69 |     0.536 |  0.925 | 0.679 |   780 |     0.0756 |
+| `image_caption` |      20 | on     |       21 |     0.714 |  0.375 | 0.492 |   442 |     0.0275 |
+| `image_caption` |     off | on     |       21 |     0.714 |  0.375 | 0.492 |   442 |     0.0275 |
+| `image_caption` |      10 | on     |       20 |     0.700 |  0.350 | 0.467 |   439 |     0.0271 |
+| `image_caption` |       5 | on     |       17 |     0.706 |  0.300 | 0.421 |   370 |     0.0237 |
+| `image_caption` |      20 | off    |       81 |     0.185 |  0.375 | 0.248 |   361 |     0.0196 |
+| `image_caption` |     off | off    |       81 |     0.185 |  0.375 | 0.248 |   361 |     0.0196 |
+| `image_caption` |      10 | off    |       79 |     0.177 |  0.350 | 0.235 |   360 |     0.0195 |
+| `image_caption` |       5 | off    |       74 |     0.162 |  0.300 | 0.210 |   296 |     0.0165 |
 
 **not color** (366 gold pairs)
 
-| Strategy | `top_k` | Verify | Returned | Precision | Recall | F1 | Calls | Cost (USD) |
-| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `classify` | off | on | 364 | 0.995 | 0.989 | 0.992 | 466 | 0.0535 |
-| `classify` | off | off | 366 | 0.989 | 0.989 | 0.989 | 100 | 0.0136 |
-| `classify` | 20 | on | 179 | 0.994 | 0.486 | 0.653 | 234 | 0.0272 |
-| `classify` | 20 | off | 181 | 0.983 | 0.486 | 0.651 | 53 | 0.0073 |
-| `nested` | 10 | - | 110 | 0.991 | 0.298 | 0.458 | 136 | 0.0150 |
-| `classify` | 10 | on | 110 | 0.991 | 0.298 | 0.458 | 145 | 0.0169 |
-| `classify` | 10 | off | 111 | 0.982 | 0.298 | 0.457 | 34 | 0.0047 |
-| `classify` | 5 | off | 60 | 0.983 | 0.161 | 0.277 | 19 | 0.0026 |
-| `classify` | 5 | on | 60 | 0.983 | 0.161 | 0.277 | 79 | 0.0091 |
-| `image_caption` | off | off | 9 | 1.000 | 0.025 | 0.048 | 311 | 0.0285 |
-| `image_caption` | off | on | 9 | 1.000 | 0.025 | 0.048 | 320 | 0.0295 |
-| `image_caption` | 20 | off | 5 | 1.000 | 0.014 | 0.027 | 154 | 0.0136 |
-| `image_caption` | 20 | on | 5 | 1.000 | 0.014 | 0.027 | 159 | 0.0141 |
-| `image_caption` | 10 | off | 3 | 1.000 | 0.008 | 0.016 | 97 | 0.0084 |
-| `image_caption` | 10 | on | 3 | 1.000 | 0.008 | 0.016 | 100 | 0.0087 |
-| `image_caption` | 5 | off | 0 | 0.000 | 0.000 | 0.000 | 53 | 0.0047 |
-| `image_caption` | 5 | on | 0 | 0.000 | 0.000 | 0.000 | 53 | 0.0047 |
+| Strategy        | `top_k` | Verify | Returned | Precision | Recall |    F1 | Calls | Cost (USD) |
+| --------------- | ------: | ------ | -------: | --------: | -----: | ----: | ----: | ---------: |
+| `classify`      |     off | on     |      364 |     0.995 |  0.989 | 0.992 |   466 |     0.0535 |
+| `classify`      |     off | off    |      366 |     0.989 |  0.989 | 0.989 |   100 |     0.0136 |
+| `classify`      |      20 | on     |      179 |     0.994 |  0.486 | 0.653 |   234 |     0.0272 |
+| `classify`      |      20 | off    |      181 |     0.983 |  0.486 | 0.651 |    53 |     0.0073 |
+| `nested`        |      10 | -      |      110 |     0.991 |  0.298 | 0.458 |   136 |     0.0150 |
+| `classify`      |      10 | on     |      110 |     0.991 |  0.298 | 0.458 |   145 |     0.0169 |
+| `classify`      |      10 | off    |      111 |     0.982 |  0.298 | 0.457 |    34 |     0.0047 |
+| `classify`      |       5 | off    |       60 |     0.983 |  0.161 | 0.277 |    19 |     0.0026 |
+| `classify`      |       5 | on     |       60 |     0.983 |  0.161 | 0.277 |    79 |     0.0091 |
+| `image_caption` |     off | off    |        9 |     1.000 |  0.025 | 0.048 |   311 |     0.0285 |
+| `image_caption` |     off | on     |        9 |     1.000 |  0.025 | 0.048 |   320 |     0.0295 |
+| `image_caption` |      20 | off    |        5 |     1.000 |  0.014 | 0.027 |   154 |     0.0136 |
+| `image_caption` |      20 | on     |        5 |     1.000 |  0.014 | 0.027 |   159 |     0.0141 |
+| `image_caption` |      10 | off    |        3 |     1.000 |  0.008 | 0.016 |    97 |     0.0084 |
+| `image_caption` |      10 | on     |        3 |     1.000 |  0.008 | 0.016 |   100 |     0.0087 |
+| `image_caption` |       5 | off    |        0 |     0.000 |  0.000 | 0.000 |    53 |     0.0047 |
+| `image_caption` |       5 | on     |        0 |     0.000 |  0.000 | 0.000 |    53 |     0.0047 |
 
 **q2a** (5 gold pairs)
 
-| Strategy | `top_k` | Verify | Returned | Precision | Recall | F1 | Calls | Cost (USD) |
-| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `image_caption` | 5 | on | 5 | 1.000 | 1.000 | 1.000 | 39 | 0.0025 |
-| `image_caption` | 10 | on | 5 | 1.000 | 1.000 | 1.000 | 104 | 0.0064 |
-| `image_caption` | 20 | on | 5 | 1.000 | 1.000 | 1.000 | 172 | 0.0106 |
-| `image_caption` | off | on | 5 | 1.000 | 1.000 | 1.000 | 313 | 0.0194 |
-| `image_caption` | 5 | off | 6 | 0.833 | 1.000 | 0.909 | 36 | 0.0023 |
-| `image_caption` | 10 | off | 6 | 0.833 | 1.000 | 0.909 | 101 | 0.0061 |
-| `image_caption` | 20 | off | 6 | 0.833 | 1.000 | 0.909 | 169 | 0.0104 |
-| `image_caption` | off | off | 6 | 0.833 | 1.000 | 0.909 | 310 | 0.0192 |
-| `classify` | 5 | off | 2 | 1.000 | 0.400 | 0.571 | 12 | 0.0012 |
-| `classify` | 5 | on | 2 | 1.000 | 0.400 | 0.571 | 13 | 0.0012 |
-| `nested` | 10 | - | 27 | 0.185 | 1.000 | 0.312 | 174 | 0.0086 |
-| `classify` | 10 | on | 12 | 0.167 | 0.400 | 0.235 | 36 | 0.0048 |
-| `classify` | 20 | on | 14 | 0.143 | 0.400 | 0.210 | 57 | 0.0068 |
-| `classify` | off | on | 17 | 0.118 | 0.400 | 0.182 | 110 | 0.0119 |
-| `classify` | 10 | off | 19 | 0.105 | 0.400 | 0.167 | 29 | 0.0042 |
-| `classify` | 20 | off | 21 | 0.095 | 0.400 | 0.154 | 49 | 0.0062 |
-| `classify` | off | off | 26 | 0.077 | 0.400 | 0.129 | 100 | 0.0110 |
+| Strategy        | `top_k` | Verify | Returned | Precision | Recall |    F1 | Calls | Cost (USD) |
+| --------------- | ------: | ------ | -------: | --------: | -----: | ----: | ----: | ---------: |
+| `image_caption` |       5 | on     |        5 |     1.000 |  1.000 | 1.000 |    39 |     0.0025 |
+| `image_caption` |      10 | on     |        5 |     1.000 |  1.000 | 1.000 |   104 |     0.0064 |
+| `image_caption` |      20 | on     |        5 |     1.000 |  1.000 | 1.000 |   172 |     0.0106 |
+| `image_caption` |     off | on     |        5 |     1.000 |  1.000 | 1.000 |   313 |     0.0194 |
+| `image_caption` |       5 | off    |        6 |     0.833 |  1.000 | 0.909 |    36 |     0.0023 |
+| `image_caption` |      10 | off    |        6 |     0.833 |  1.000 | 0.909 |   101 |     0.0061 |
+| `image_caption` |      20 | off    |        6 |     0.833 |  1.000 | 0.909 |   169 |     0.0104 |
+| `image_caption` |     off | off    |        6 |     0.833 |  1.000 | 0.909 |   310 |     0.0192 |
+| `classify`      |       5 | off    |        2 |     1.000 |  0.400 | 0.571 |    12 |     0.0012 |
+| `classify`      |       5 | on     |        2 |     1.000 |  0.400 | 0.571 |    13 |     0.0012 |
+| `nested`        |      10 | -      |       27 |     0.185 |  1.000 | 0.312 |   174 |     0.0086 |
+| `classify`      |      10 | on     |       12 |     0.167 |  0.400 | 0.235 |    36 |     0.0048 |
+| `classify`      |      20 | on     |       14 |     0.143 |  0.400 | 0.210 |    57 |     0.0068 |
+| `classify`      |     off | on     |       17 |     0.118 |  0.400 | 0.182 |   110 |     0.0119 |
+| `classify`      |      10 | off    |       19 |     0.105 |  0.400 | 0.167 |    29 |     0.0042 |
+| `classify`      |      20 | off    |       21 |     0.095 |  0.400 | 0.154 |    49 |     0.0062 |
+| `classify`      |     off | off    |       26 |     0.077 |  0.400 | 0.129 |   100 |     0.0110 |
 
 **q7** (5 gold pairs)
 
-| Strategy | `top_k` | Verify | Returned | Precision | Recall | F1 | Calls | Cost (USD) |
-| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `image_caption` | 5 | off | 5 | 1.000 | 1.000 | 1.000 | 88 | 0.0117 |
-| `image_caption` | 5 | on | 5 | 1.000 | 1.000 | 1.000 | 93 | 0.0119 |
-| `image_caption` | 10 | off | 5 | 1.000 | 1.000 | 1.000 | 126 | 0.0165 |
-| `image_caption` | 10 | on | 5 | 1.000 | 1.000 | 1.000 | 131 | 0.0167 |
-| `image_caption` | 20 | off | 5 | 1.000 | 1.000 | 1.000 | 166 | 0.0211 |
-| `image_caption` | 20 | on | 5 | 1.000 | 1.000 | 1.000 | 171 | 0.0213 |
-| `image_caption` | off | off | 5 | 1.000 | 1.000 | 1.000 | 174 | 0.0222 |
-| `image_caption` | off | on | 5 | 1.000 | 1.000 | 1.000 | 179 | 0.0224 |
-| `classify` | 5 | on | 9 | 0.556 | 1.000 | 0.714 | 107 | 0.0235 |
-| `classify` | 10 | on | 9 | 0.556 | 1.000 | 0.714 | 150 | 0.0338 |
-| `classify` | 20 | on | 9 | 0.556 | 1.000 | 0.714 | 206 | 0.0454 |
-| `classify` | off | on | 10 | 0.500 | 1.000 | 0.667 | 216 | 0.0484 |
-| `classify` | 5 | off | 11 | 0.455 | 1.000 | 0.625 | 96 | 0.0229 |
-| `classify` | 10 | off | 14 | 0.357 | 1.000 | 0.526 | 136 | 0.0328 |
-| `classify` | 20 | off | 14 | 0.357 | 1.000 | 0.526 | 192 | 0.0444 |
-| `classify` | off | off | 16 | 0.312 | 1.000 | 0.476 | 200 | 0.0473 |
+| Strategy        | `top_k` | Verify | Returned | Precision | Recall |    F1 | Calls | Cost (USD) |
+| --------------- | ------: | ------ | -------: | --------: | -----: | ----: | ----: | ---------: |
+| `image_caption` |       5 | off    |        5 |     1.000 |  1.000 | 1.000 |    88 |     0.0117 |
+| `image_caption` |       5 | on     |        5 |     1.000 |  1.000 | 1.000 |    93 |     0.0119 |
+| `image_caption` |      10 | off    |        5 |     1.000 |  1.000 | 1.000 |   126 |     0.0165 |
+| `image_caption` |      10 | on     |        5 |     1.000 |  1.000 | 1.000 |   131 |     0.0167 |
+| `image_caption` |      20 | off    |        5 |     1.000 |  1.000 | 1.000 |   166 |     0.0211 |
+| `image_caption` |      20 | on     |        5 |     1.000 |  1.000 | 1.000 |   171 |     0.0213 |
+| `image_caption` |     off | off    |        5 |     1.000 |  1.000 | 1.000 |   174 |     0.0222 |
+| `image_caption` |     off | on     |        5 |     1.000 |  1.000 | 1.000 |   179 |     0.0224 |
+| `classify`      |       5 | on     |        9 |     0.556 |  1.000 | 0.714 |   107 |     0.0235 |
+| `classify`      |      10 | on     |        9 |     0.556 |  1.000 | 0.714 |   150 |     0.0338 |
+| `classify`      |      20 | on     |        9 |     0.556 |  1.000 | 0.714 |   206 |     0.0454 |
+| `classify`      |     off | on     |       10 |     0.500 |  1.000 | 0.667 |   216 |     0.0484 |
+| `classify`      |       5 | off    |       11 |     0.455 |  1.000 | 0.625 |    96 |     0.0229 |
+| `classify`      |      10 | off    |       14 |     0.357 |  1.000 | 0.526 |   136 |     0.0328 |
+| `classify`      |      20 | off    |       14 |     0.357 |  1.000 | 0.526 |   192 |     0.0444 |
+| `classify`      |     off | off    |       16 |     0.312 |  1.000 | 0.476 |   200 |     0.0473 |
 
 ## `classify` against `nested` with SigLIP `top_k` 5 (2026-12-29)
 
@@ -1503,12 +1503,12 @@ Branch `selector-verify-rule`: the selector chooses strategy and `top_k`; verify
 Recomputed from the cached choices of prompt v2 and the measured settings; no new API requests. Cost and calls are sums
 over the joins and include the selector.
 
-| Setting                          | F1, E-Commerce (4) | F1, grid (5) | F1, mean of 9 |   USD | Calls |
-| -------------------------------- | -----------------: | -----------: | ------------: | ----: | ----: |
-| **Selector + verify rule**       |           **0.87** |     **0.94** |      **0.91** | 0.124 |  1256 |
-| Selector (model chooses verify)  |               0.81 |         0.92 |          0.87 | 0.130 |  1321 |
-| fixed `classify` + verify        |               0.90 |         0.72 |          0.80 | 0.219 |  1637 |
-| `AUTO` (`main`)                  |               0.65 |         0.57 |          0.61 | 0.165 |  2356 |
+| Setting                         | F1, E-Commerce (4) | F1, grid (5) | F1, mean of 9 |   USD | Calls |
+| ------------------------------- | -----------------: | -----------: | ------------: | ----: | ----: |
+| **Selector + verify rule**      |           **0.87** |     **0.94** |      **0.91** | 0.124 |  1256 |
+| Selector (model chooses verify) |               0.81 |         0.92 |          0.87 | 0.130 |  1321 |
+| fixed `classify` + verify       |               0.90 |         0.72 |          0.80 | 0.219 |  1637 |
+| `AUTO` (`main`)                 |               0.65 |         0.57 |          0.61 | 0.165 |  2356 |
 
 The rule was written after seeing the results of all 9 joins, so none of them is unseen for it. It still needs a test on
 new joins with the setting frozen.
@@ -1522,16 +1522,16 @@ image's best similarity), 5 random labels and 2 random images. v2 sent the two r
 results are looked up in the measured CSVs; no join was rerun. USD and calls are sums over the 9 joins and include the
 selector. One selector request costs 0.000618 USD (0.000809 before).
 
-| Branch | Prompt | F1, unseen (4) | F1, grid (5) | F1, mean of 9 | USD | Calls | Verify on, of 45 |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `llm-optimizer` | before | 0.809 | 0.924 | 0.873 | 0.130 | 1321 | 18 |
-| `llm-optimizer` | after | 0.880 | 0.950 | 0.919 | 0.143 | 1403 | 36 |
-| `selector-verify-rule` | before | 0.870 | 0.935 | 0.907 | 0.124 | 1256 | 19 |
-| `selector-verify-rule` | after | 0.873 | 0.940 | 0.910 | 0.116 | 1138 | 16 |
-| `pure-optimizer` | before | 0.799 | 0.923 | 0.868 | 0.142 | 1557 | 0 |
-| `pure-optimizer` | after | 0.789 | 0.923 | 0.863 | 0.140 | 1543 | 0 |
-| `pure-optimizer-clip` | before | 0.796 | 0.918 | 0.864 | 0.110 | 1144 | 0 |
-| `pure-optimizer-clip` | after | 0.813 | 0.923 | 0.874 | 0.107 | 1027 | 0 |
+| Branch                 | Prompt | F1, unseen (4) | F1, grid (5) | F1, mean of 9 |   USD | Calls | Verify on, of 45 |
+| ---------------------- | ------ | -------------: | -----------: | ------------: | ----: | ----: | ---------------: |
+| `llm-optimizer`        | before |          0.809 |        0.924 |         0.873 | 0.130 |  1321 |               18 |
+| `llm-optimizer`        | after  |          0.880 |        0.950 |         0.919 | 0.143 |  1403 |               36 |
+| `selector-verify-rule` | before |          0.870 |        0.935 |         0.907 | 0.124 |  1256 |               19 |
+| `selector-verify-rule` | after  |          0.873 |        0.940 |         0.910 | 0.116 |  1138 |               16 |
+| `pure-optimizer`       | before |          0.799 |        0.923 |         0.868 | 0.142 |  1557 |                0 |
+| `pure-optimizer`       | after  |          0.789 |        0.923 |         0.863 | 0.140 |  1543 |                0 |
+| `pure-optimizer-clip`  | before |          0.796 |        0.918 |         0.864 | 0.110 |  1144 |                0 |
+| `pure-optimizer-clip`  | after  |          0.813 |        0.923 |         0.874 | 0.107 |  1027 |                0 |
 
 - In `llm-optimizer` most of the gain goes with the model turning verify on more often (18 to
   36 of 45). `selector-verify-rule` uses the same answers with verify fixed by rule and moves only from
