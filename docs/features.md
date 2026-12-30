@@ -58,7 +58,7 @@ result: pd.DataFrame = (
 - Column names in instructions, join prompts and relational arguments are checked while the plan is
   built, so a typo costs no request. `where` column names are checked too, ignoring case.
 - An empty result keeps its column names.
-- `execute(optimize_joins=True)` lets the model choose the settings of text x image joins (section 2.4).
+- `execute()` lets the model choose the settings of text x image joins (section 2.4); `optimize_joins=False` turns that off.
 - Limits: input is a DataFrame only (no file loader); no cost/quality policy.
 
 ### 2.2 Relational join (`Join`, `Rowracle.join`)
@@ -108,10 +108,10 @@ condition on the key of a `Join` is pushed into one side only.
 - **Early stopping**: stop calling the LLM as soon as the node above (for example `Limit`) has enough data.
 - **Blocking node**: a node that must read all of its input before returning the first result (`SemJoin`, `Count`, `GroupBy`, `OrderBy`; `Join` blocks on its right input only).
 
-### 2.4 Join settings chosen by the model (`plan/join_selector.py`, opt-in)
+### 2.4 Join settings chosen by the model (`plan/join_selector.py`, on by default)
 
 ```python
-result = left.sem_join(images, "Is {Airline} shown? {uri:image}").execute(optimize_joins=True)
+result = left.sem_join(images, "Is {Airline} shown? {uri:image}").execute()
 ```
 
 - `enable_join_selection` marks every `SemJoin` with strategy `AUTO`. The choice is made while the plan runs, when the
@@ -119,16 +119,9 @@ result = left.sem_join(images, "Is {Airline} shown? {uri:image}").execute(optimi
 - It applies to one text column x one image column. The model sees the condition, statistics of both tables (and of the local model, if any), 5 labels and 2 images
   and returns `strategy` (`image_caption` or `classify`) and `top_k` (5, 10, 20 or no SigLIP).
 - Verify follows a fixed rule: on after `image_caption`, off after `classify`. The model's `verify` answer is ignored.
-- Why a rule, on 9 joins ([results](../examples/bench/results.md)): with the current prompt (v3), letting the model
-  choose verify gives mean F1 0.919 for 0.143 USD and 1,403 calls; the rule gives 0.910 for 0.116 USD and 1,138 calls. So
-  the rule is cheaper, not more accurate. With the older prompt (v2) it was also more accurate (0.907 against 0.873). The
-  rule was written after seeing these joins, so it is not tested on unseen ones.
 - It costs one request per join, with reasoning effort `high`. An unusable answer keeps the `AUTO` defaults.
 - A strategy chosen by the caller is kept, and `verify=False` stays off.
-- On the handout queries it changes only MMQA q2a and q7: it chose `image_caption` with `top_k` 5 in all 6 runs, at
-  62% and 35% lower cost than `AUTO` and about the same F1
-  ([3 runs](../examples/bench/results.md#join-optimizer-on-the-nine-handout-queries-2026-12-30)).
-- **Off by default**: on unseen joins a fixed `classify` setting scored higher ([join-selector-plan.md](join-selector-plan.md)).
+- **On by default** since 2026-12-30; `execute(optimize_joins=False)` keeps the fixed `AUTO` settings. Measurements, reasons and prior work: [join-optimization.md](join-optimization.md).
 
 ## 3. Parallel `SemFilter` and `SemMap` (sliding window)
 
@@ -248,8 +241,8 @@ images × images  →  no prefilter  →  nested on every pair
 - **Optional dependency**: `uv sync --extra siglip` (torch, transformers, sentencepiece,
   protobuf). A plain `uv sync` removes them again. If the model cannot be loaded (`ImportError`,
   `OSError`), a warning is logged and the join runs without the prefilter.
-- The model is loaded once per process. The first run downloads it from Hugging Face; after that,
-  `export HF_HUB_OFFLINE=1` stops it from contacting the hub.
+- The model is loaded once per process. `allow_model_download` in `config.yaml` is `false` by default, so only
+  the copy on this machine is used; `true` lets it contact Hugging Face to download or update the model.
 - Transparent images are placed on white first, so that dark logos stay visible.
 - **SigLIP sees the values, not the condition.** For `"... the logo of the airline {Airlines}"` it
   compares each image with the airline name only. This assumes the condition means "the image shows the
@@ -289,7 +282,7 @@ Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
 - **Reasoning effort is chosen by text length** (images not counted): under 100 characters `none`, under 1000 `low`, otherwise `medium`.
 - Proxy-specific parameters: `max_completion_tokens` (not `max_tokens`), `temperature = 1`, `reasoning_effort`.
 - Empty `content` (`None`, for example when tokens run out) → returns an empty string.
-- `config.yaml`: `model: gpt-6-luna`, `temperature: 1`, `max_tokens: 4096`, `cache: true`, `debug: false`.
+- `config.yaml`: `model: gpt-6-luna`, `temperature: 1`, `max_tokens: 4096`, `cache: true`, `debug: false`, `allow_model_download: false`.
   `cache: false` is not supported and raises `NotImplementedError`.
 - `setup_logging(config)` turns on DEBUG logging when `debug: true`.
 
@@ -309,43 +302,10 @@ Measured effect: [../examples/bench/results.md](../examples/bench/results.md).
   the `logs/` directory is already in `.gitignore`.
 - Every run uses a new, empty API cache (`USE_CACHE=1` reads the project cache instead) and appends one row
   to `benchmark/csv/<name>.csv`; `RUN_LABEL` tags the row and `variant` separates plans of one query.
-  `OPTIMIZE_JOINS=1` turns the join selector on in `mmqa_q2a` and `mmqa_q7`.
+  `OPTIMIZE_JOINS=0` turns the join selector off in `mmqa_q2a` and `mmqa_q7`.
 - How to run one query (needs VPN and `.env`): `uv run --env-file .env python -m benchmark.movie_q1`.
 
-## 8. Test suite (offline, no API cost)
+## 8. Test suite
 
-`uv run python -m pytest` → **294 tests pass** (26 files, run with the `siglip` extra installed). Without
-the extra, `sem_ops/test_siglip_prefilter.py` is skipped, as in CI. Test groups:
-
-| File (under `tests/`) | Count | Checks |
-| --- | ---: | --- |
-| `api/test_rowracle.py`  | 45 | `Rowracle` methods, column names, errors before any call |
-| `api/test_rowracle_join.py`  | 6 | `Rowracle.join` |
-| `api/test_rowracle_batching.py`  | 7 | `batch_size` on `Rowracle`: requests, values kept as they are, one thread pool |
-| `plan/test_optimizer.py` | 6 | filter pushdown rules, requests saved |
-| `plan/test_join_selector.py` | 17 | join selector: chosen settings used, verify rule, rejected answers, what the model sees |
-| `plan/relational/test_join.py` | 7 | relational `Join` node |
-| `plan/relational/test_group_by_and_order_by.py` | 9 | `GroupBy`, `OrderBy`, the Q10 relational chain |
-| `plan/semantic/test_sem_filter.py` | 10 | `SemFilter` over a scan, order, `Count`, early stop |
-| `plan/semantic/test_sem_map.py` | 2 | `SemMap` over a scan and below `Limit` |
-| `plan/semantic/test_sem_join.py` | 11 | nested `SemJoin`, pair order, empty sides, rejected inputs |
-| `sem_ops/test_sem_filter.py` | 4 | retries, dropping a row with a warning |
-| `sem_ops/test_sem_map.py` | 19 | columns, JSON parsing, retries, images, parallel rows |
-| `sem_ops/test_sem_classify.py` | 35 | label matching, retries, `None`, empty input, images |
-| `sem_ops/test_batching.py` | 16 | batched filter, map and classify: order, fallback, images, rejected batch |
-| `sem_ops/test_parse_answers.py` | 14 | True/False and batch answer parsing |
-| `sem_ops/test_complete_json.py` | 6 | retry conversation and cache keys |
-| `sem_ops/test_image_columns.py` | 13 | image markers, what is sent, rejected values |
-| `sem_ops/test_validate_image_columns.py` | 5 | validation before any call |
-| `sem_ops/test_encode_image.py` | 6 | JPEG data URL and downscaling |
-| `sem_ops/test_siglip_prefilter.py` | 8 | SigLIP ranking logic (`keep`) with a fake model |
-| `sem_ops/sem_join/test_strategies.py` | 7 | strategy choice and rejected input |
-| `sem_ops/sem_join/test_classify.py` | 11 | classify strategy, several labels per image, long lists, `verify` |
-| `sem_ops/sem_join/test_image_caption.py` | 7 | captions, `unknown`, match step |
-| `sem_ops/sem_join/test_prefilter.py` | 9 | prefilter inside text-image joins, with a fake prefilter; image-image joins skip it |
-| `llm/test_client_retry.py` | 7 | retry on connection errors |
-| `test_benchmark.py` | 7 | step order, printed time, scoring functions, run records |
-
-`FakeClient` (`tests/support/fake_clients.py`) records every request and stands in for the real API. The folders under
-`tests/` follow the package layout; see [../tests/README.md](../tests/README.md).
-`conftest.py` turns the prefilter off in all tests, so no test loads the real model.
+`uv run python -m pytest` runs 298 tests offline, with a fake client and no API cost. Without the `siglip` extra,
+`test_siglip_prefilter.py` is skipped, as in CI. Layout and rules: [../tests/README.md](../tests/README.md).

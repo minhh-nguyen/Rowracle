@@ -8,12 +8,14 @@ quality, latency, and cost.
 
 All 9 handout queries in `docs/SemBench Queries.pdf` have runnable plans in `benchmark/`.
 
-| Read this                                              | For                                |
-| ------------------------------------------------------ | ---------------------------------- |
-| [docs/progress.md](docs/progress.md)                   | status, open issues, next steps    |
-| [examples/bench/results.md](examples/bench/results.md) | measured quality, cost and latency |
-| [docs/features.md](docs/features.md)                   | what the engine does               |
-| [docs/edge-cases.md](docs/edge-cases.md)               | behaviour in special situations    |
+| Read this, in this order                               | For                                       |
+| ------------------------------------------------------ | ----------------------------------------- |
+| [docs/features.md](docs/features.md)                   | how the engine works                      |
+| [docs/join-optimization.md](docs/join-optimization.md) | the main optimization: the image join     |
+| [docs/progress.md](docs/progress.md)                   | results per query, open issues            |
+| [docs/plan.md](docs/plan.md)                           | what is left to do until the oral exam    |
+| [examples/bench/results.md](examples/bench/results.md) | every measurement (look up)               |
+| [docs/edge-cases.md](docs/edge-cases.md)               | behaviour in special situations (look up) |
 
 ## How it works
 
@@ -23,16 +25,20 @@ tree, and only the semantic operators call the model.
 ```mermaid
 flowchart TB
     Q["benchmark/*.py<br/>one file per handout query"] --> API["Rowracle (api/)<br/>chainable, lazy, checks column names"]
-    API --> PLAN["plan/operators/<br/>tree of relational and semantic nodes"]
-    Q -. "some queries skip Rowracle" .-> PLAN
-    PLAN --> REL["relational nodes<br/>scan, join, project, limit,<br/>count, group by, order by"]
+    API -- "execute()" --> OPT["plan/optimizer.py<br/>pushes filters down,<br/>tells semantic nodes how many rows LIMIT needs"]
+    OPT --> PLAN["plan/operators/<br/>tree of nodes, rows are pulled from the top"]
+    Q -. "4 of the 9 queries build<br/>the nodes by hand" .-> PLAN
+    PLAN --> REL["relational nodes<br/>scan, filter, join, project, limit,<br/>count, group by, order by"]
     PLAN --> SEM["semantic nodes<br/>SemFilter, SemMap, SemJoin"]
     REL --> DB[("DuckDB<br/>tables registered from pandas")]
-    SEM --> OPS["sem_ops/<br/>prompts, thread pool, join strategies"]
-    OPS --> LLM["llm/client.py<br/>reasoning effort, retries, cost"]
+    SEM --> OPS["sem_ops/<br/>prompts, batches, join strategies"]
+    SEM -. "on by default,<br/>text x image joins only" .-> SEL["plan/join_selector.py<br/>the model picks strategy and top_k"]
+    SEL -. "settings" .-> OPS
+    OPS -. "text x image joins only" .-> SIGLIP["local SigLIP prefilter"]
+    OPS --> LLM["llm/client.py<br/>at most 20 requests at once,<br/>reasoning effort, retries, cost"]
+    SEL --> LLM
     LLM --> CACHE[("request cache")]
-    LLM --> PROXY["TU Darmstadt API proxy"]
-    OPS -. "image joins only" .-> SIGLIP["local SigLIP prefilter"]
+    CACHE -- "not cached yet" --> PROXY["TU Darmstadt API proxy"]
 ```
 
 ### One query, step by step
@@ -95,32 +101,35 @@ flowchart TB
     IN["sem_join(left, right, condition)"] --> PAIRS["distinct value pairs"]
     PAIRS --> KIND{"what does the<br/>condition read?"}
 
-    KIND -- "text x text" --> TT["nested<br/>one text request per pair"]
-    KIND -- "one image column x<br/>one image column" --> II["nested<br/>one request per pair, two images"]
-    KIND -- "anything else" --> REST["nested<br/>one request per pair"]
-    KIND -- "one text column x<br/>columns with an image" --> PRE["if there is exactly one image column<br/>and SigLIP loads: keep the<br/>top images per label"]
+    KIND -- "text x text,<br/>image x image,<br/>anything else" --> NEST["nested<br/>one request per pair"]
+    KIND -- "one text column x<br/>one image column" --> SEL{"optimize_joins<br/>= True?"}
+    KIND -- "one text column x<br/>several columns with an image" --> PRE2["SigLIP, if there is exactly<br/>one image column: keep the<br/>top 10 images per label"]
 
-    PRE -- "one item column,<br/>an image" --> CAP["image_caption<br/>caption each image,<br/>then match captions with labels"]
-    PRE -- "several item columns,<br/>2+ labels" --> CLS["classify<br/>per item: which of these labels?"]
-    PRE -- "several item columns,<br/>1 label" --> ONE["nested<br/>one request per pair"]
+    SEL -- "no" --> DEF["image_caption, top_k 10,<br/>verify on"]
+    SEL -- "yes (default)" --> ASK["one request: the model picks<br/>image_caption or classify,<br/>and top_k 5, 10, 20 or no SigLIP"]
+    DEF --> PRE["SigLIP: keep the<br/>top_k images per label"]
+    ASK --> PRE
 
-    CAP --> CHECK{"verify?"}
-    CLS --> CHECK
-    CHECK -- "True (default)" --> VERIFY["ask again on the original pair"]
-    CHECK -- "False" --> OUT["merge with both tables"]
+    PRE -- "image_caption" --> CAP["caption each image,<br/>then match captions with labels"]
+    PRE -- "classify" --> CLS1["per image:<br/>which of these labels?"]
+    PRE2 -- "2+ labels" --> CLS2["classify<br/>per item: which of these labels?"]
+    PRE2 -- "1 label" --> NEST
 
-    TT --> OUT
-    II --> OUT
-    REST --> OUT
-    ONE --> OUT
-    VERIFY --> OUT
+    CAP --> VERIFY["verify: ask again<br/>on the original pair"]
+    CLS2 --> VERIFY
+    VERIFY --> OUT["merge with both tables"]
+    CLS1 -- "no verify<br/>(fixed rule)" --> OUT
+    NEST --> OUT
 ```
+
+The diagram shows the defaults. `verify=False` skips the verify step, a strategy given by the caller is always used, and
+without the `siglip` extra the SigLIP step is skipped.
 
 | Condition reads                                                 | `AUTO` picks    | SigLIP                   | Verify | Requests (N, M = distinct values)       |
 | --------------------------------------------------------------- | --------------- | ------------------------ | ------ | --------------------------------------- |
 | text x text                                                     | `nested`        | no                       | no     | N x M                                   |
 | one image column x one image column                             | `nested`        | no                       | no     | N x M, two images                       |
-| one text column x one image column                              | `image_caption` | yes                      | yes    | images + match + matched pairs          |
+| one text column x one image column                              | `image_caption` | yes, `top_k` 10          | yes    | images + match + matched pairs          |
 | one text column x several item columns with an image, 2+ labels | `classify`      | yes, if one image column | yes    | per item and 50 labels, + matched pairs |
 | one text column x several item columns with an image, 1 label   | `nested`        | yes, if one image column | no     | one per item                            |
 | anything else, e.g. two text columns x one image column         | `nested`        | no                       | no     | N x M                                   |
@@ -132,7 +141,7 @@ Limits:
 - `nested` grows with N x M: 100 x 100 distinct values are 10,000 requests. The `embedding` strategy that
   would narrow text pairs is not implemented.
 - An image x image join asks about every pair, without a prefilter: 100 x 100 images are 10,000 requests. A
-  SigLIP pair filter was tried and removed because it lost too many true pairs (`docs/progress.md`).
+  SigLIP pair filter was tried and removed because it lost too many true pairs (`docs/join-optimization.md`).
 - In an image x image join the claim names the images "image 1" and "image 2" instead of the columns, so an
   ordered condition ("{a:image} is larger than {b:image}") says which image is which. The effect on accuracy
   is not measured.
@@ -145,8 +154,9 @@ Limits:
    50 labels per request.
 3. **Verify:** every matched pair is asked once more on the original image with the original condition.
 
-`execute(optimize_joins=True)` is opt-in: one extra request per text x image join lets the model choose the
-strategy and the SigLIP `top_k` ([features.md](docs/features.md), section 2.4).
+The join optimizer is on by default: one extra request per text x image join lets the model choose the strategy
+and the SigLIP `top_k`. `execute(optimize_joins=False)` keeps the fixed settings. On MMQA q2a and q7 it lowers the cost by 62% and 35% at about the same F1
+([docs/join-optimization.md](docs/join-optimization.md)).
 
 The caption prompt and the limit of 500 were chosen on MMQA q2a and q7, so treat them as tuned on those two
 queries. A strategy can be forced, for example
@@ -172,14 +182,14 @@ so it pays for its requests; set `USE_CACHE=1` to reuse the project cache.
 
 ## Current status
 
-| Area                              | State                                                                       |
-| --------------------------------- | --------------------------------------------------------------------------- |
-| Handout queries                   | All 9 have plans; three run on a small sample                               |
-| Semantic operators                | filter, map, join, and `sem_classify` (no plan node); `sem_score` is a stub |
-| Chainable Python API (`Rowracle`) | DataFrame input only, no file loader; used by 5 of the 9 handout queries    |
-| Weak queries                      | Animals Q10 (wrong station), Movie Q3 (low recall)                          |
-| Optimizer                         | Predicate pushdown; opt-in LLM choice of text x image join settings         |
-| Cost/quality policy, SQL          | Not started                                                                 |
+| Area                              | State                                                                        |
+| --------------------------------- | ---------------------------------------------------------------------------- |
+| Handout queries                   | All 9 have plans; three run on a small sample                                |
+| Semantic operators                | filter, map, join, and `sem_classify` (no plan node); `sem_score` is a stub  |
+| Chainable Python API (`Rowracle`) | DataFrame input only, no file loader; used by 5 of the 9 handout queries     |
+| Weak queries                      | Animals Q10 (wrong station), Movie Q3 (low recall)                           |
+| Optimizer                         | Predicate pushdown; LLM choice of text x image join settings (on by default) |
+| Cost/quality policy, SQL          | Not started                                                                  |
 
 ![Precision, recall, F1, cost and time per query](benchmark/plot/overview.png)
 
@@ -204,8 +214,9 @@ cp .env.example .env       # fresh clone only; then set AIDM_USER
 ```
 
 The `siglip` extra (torch, transformers) is only needed for the image prefilter of semantic joins; without
-it the join still runs and logs a warning. The model is downloaded from Hugging Face on the first image join
-(about 1.5 GB in the local cache here); afterwards `export HF_HUB_OFFLINE=1` stops it from contacting the hub.
+it the join still runs and logs a warning. The model (about 1.5 GB in the local cache here) is not downloaded by default: set
+`allow_model_download: true` in `src/rowracle/config.yaml` for the first image join on a new machine, then set it back to
+`false` so that later runs never contact Hugging Face.
 
 `AIDM_USER` is required by the API proxy. `.env` is loaded explicitly with
 `--env-file .env`; it is git-ignored and must never be committed.
@@ -325,10 +336,9 @@ ORDER BY COUNT(*) DESC
 LIMIT 1;
 ```
 
-`SemBench Queries.pdf` is a 4-page sample handout, not the full benchmark. It
-walks through Movie Q1/Q3 and Animals Q1/Q10 (positive-review filtering,
-counting, zebra-image counting, and grouping by city/station). The full query set
-is in the submodule; the course query list is on Moodle.
+`docs/SemBench Queries.pdf` lists the 9 required queries: Movie Q1 and Q3, Animals Q1 and Q10, MMQA q1, q2a and q7,
+E-Commerce q1 and q3. The full query set is in the submodule; the held-out queries of the testat come from the same four
+scenarios.
 
 ## Repository map
 
@@ -339,8 +349,8 @@ src/rowracle/
         base.py              # Row and the Node interface
         relational/          # TableScan, Filter, Join, Project, Limit, Count, GroupBy, OrderBy
         semantic/            # SemFilter, SemMap, SemJoin, window.py (sliding window)
-    plan/optimizer.py        # predicate pushdown
-    plan/join_selector.py    # opt-in: the model chooses the settings of a text x image join
+    plan/optimizer.py        # predicate pushdown, row goal for LIMIT
+    plan/join_selector.py    # the model chooses the settings of a text x image join
     plan/type.py             # JoinType enum
     sem_ops/
         batch.py             # parallel requests, one row or a batch per request
@@ -353,7 +363,7 @@ src/rowracle/
         score.py             # stub
     llm/                     # LLMClient, pricing, reasoning effort levels
     benchmark.py             # QueryBenchmark base class and metrics
-    config.py, config.yaml   # model, temperature, max_tokens, cache, debug
+    config.py, config.yaml   # model, temperature, max_tokens, cache, debug, allow_model_download
     types.py                 # Model enum, Config dataclass
     utils/                   # course API reference script (do not modify)
     api/loader.py, sql/      # planned, empty
@@ -361,7 +371,7 @@ tests/                       # offline tests, same layout as src/; support/ hold
 benchmark/                   # one file per query, run_all.sh, csv/ results, plot/ (charts, Pareto sweep)
 examples/bench/              # recorded results and analyses
 scripts/                     # budget check and tuning utilities
-docs/                        # progress, features, edge cases, course PDFs
+docs/                        # how it works, join optimization, status, plan, course PDFs
 SemBench/                    # git submodule; do not edit
 ```
 
@@ -389,27 +399,21 @@ uv run python -m benchmark.plot.pareto_sweep --plot-only          # redraw, no r
 uv run --env-file .env python -m benchmark.plot.pareto_sweep      # run missing configurations
 ```
 
-## Optimization directions
+## Optimizations
 
-The course grades both execution and optimization. Useful starting points:
+| Optimization                                                                | Level    | State                                                            |
+| --------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------- |
+| Predicate pushdown                                                          | plan     | built; checked offline, effect not measured on a query           |
+| Early stop for `LIMIT` (row goal)                                           | plan     | built                                                            |
+| Batch prompts (`batch_size`)                                                | operator | built; about half the cost on Movie Q3                           |
+| SigLIP image prefilter                                                      | operator | built; 2 to 10 times cheaper joins                               |
+| `classify` and `image_caption` joins, `verify`                              | operator | built                                                            |
+| Join settings chosen by the model                                           | plan     | built, on by default                                             |
+| Extract attributes, then hash join                                          | plan     | planned ([docs/extract-join-plan.md](docs/extract-join-plan.md)) |
+| Reordering of joins and filters, selectivity estimates, cost/quality policy | plan     | not built                                                        |
 
-- **Operator-level:** batch prompts, cache repeated subexpressions, route easy
-  predicates to `gpt-6-luna`, fuse compatible filters/maps, use lightweight proxy
-  models or task cascades with verification.
-- **Plan-level:** push relational filters before semantic operators, reorder
-  joins, stop early for `LIMIT`/top-k, use cardinality and selectivity estimates,
-  and approximate predicates with statistical guarantees.
-- **Accuracy/cost trade-off:** measure per-query quality and money/latency, then
-  plot the Pareto frontier instead of optimizing a single number.
-
-The `papers/` directory (local only) groups relevant work into benchmarks,
-operator-level optimizations, plan-level optimizations, and semantic query
-processing engines (LOTUS, Palimpzest, ThalamusDB, and others).
-
-## Ideas
-
-- Few-shot examples in the prompt to improve accuracy.
-- Retrieval (text embeddings) to narrow text joins (image joins already use SigLIP) and to pick examples.
+A model cascade, a rubric with examples and a 1 to 5 rating were measured and not adopted
+([examples/bench/results.md](examples/bench/results.md)). The `papers/` directory (local only) holds the related papers.
 
 ## License
 

@@ -101,6 +101,18 @@ def test_verify_follows_the_strategy(strategy: str, verify: bool) -> None:
     assert chosen.verify is verify
 
 
+def test_the_model_is_asked_by_default(tmp_path: Path) -> None:
+    images: list[str] = make_images(tmp_path, 1)
+    client: SelectingClient = SelectingClient(
+        {images[0]: ["A"]}, settings(None, verify=False)
+    )
+    logos: Rowracle = Rowracle.from_frame(pd.DataFrame({"uri": images}), client)
+
+    Rowracle.from_frame(airlines("A", "B"), client).sem_join(logos, CONDITION).execute()
+
+    assert client.selector_requests() == 1
+
+
 @pytest.mark.parametrize(
     ("optimize_joins", "strategy"),
     [(False, JoinStrategy.AUTO), (True, JoinStrategy.CLASSIFY)],

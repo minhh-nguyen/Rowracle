@@ -32,3 +32,4 @@ class Config:
     max_ctx_len: int = 8192
     cache: bool = True
     debug: bool = False
+    allow_model_download: bool = False

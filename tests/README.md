@@ -1,7 +1,6 @@
 # Tests
 
 All tests are offline: they use fake clients and spend no budget.
-How many cases each file has is listed in [../docs/features.md](../docs/features.md).
 
 ```bash
 uv run python -m pytest                           # all tests

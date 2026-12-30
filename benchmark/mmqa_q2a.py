@@ -76,7 +76,7 @@ def evaluate(result: pd.DataFrame) -> tuple[float, float]:
 
 class MmqaQ2aBenchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
     name = "mmqa_q2a"
-    variant = "siglip_auto"
+    variant = "llm_optimizer" if optimize_joins() else "siglip_auto"
 
     def scores(self, metrics: tuple[float, float]) -> dict[str, float]:
         precision, recall = metrics

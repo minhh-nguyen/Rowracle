@@ -106,7 +106,7 @@ def test_auto_does_not_load_the_model_for_a_text_join(
 def test_a_model_that_cannot_load_means_no_prefilter(
     monkeypatch: pytest.MonkeyPatch, error: Exception
 ) -> None:
-    def fail() -> None:
+    def fail(**_: object) -> None:
         raise error
 
     monkeypatch.setattr(join_core, "SiglipPrefilter", fail)

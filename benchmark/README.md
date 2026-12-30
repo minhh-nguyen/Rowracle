@@ -70,11 +70,11 @@ uv run python -m benchmark.plot.plot_runs       # plot/overview.png: the current
 uv run python -m benchmark.plot.compare_prior   # plot/prior_work.png: against SemBench's published systems
 ```
 
-The LLM join optimizer (text x image joins only, so `mmqa_q2a` and `mmqa_q7`) is off unless `OPTIMIZE_JOINS=1`.
-Label its runs `join_optimizer`; `compare_optimizer` draws them next to the default and the published systems:
+The LLM join optimizer (text x image joins only, so `mmqa_q2a` and `mmqa_q7`) is on by default; `OPTIMIZE_JOINS=0`
+measures the fixed `AUTO` settings instead. The `variant` column says which one ran. Label the optimizer runs `join_optimizer`; `compare_optimizer` draws them next to the default and the published systems:
 
 ```bash
-OPTIMIZE_JOINS=1 RUN_LABEL=join_optimizer uv run --env-file .env python -m benchmark.mmqa_q2a
+RUN_LABEL=join_optimizer uv run --env-file .env python -m benchmark.mmqa_q2a
 uv run python -m benchmark.plot.compare_optimizer   # plot/join_optimizer.png
 ```
 

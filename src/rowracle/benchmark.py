@@ -34,8 +34,8 @@ RUNS_DIR: Path = PROJECT_ROOT / "benchmark" / "csv"
 
 
 def optimize_joins() -> bool:
-    """OPTIMIZE_JOINS=1 lets the model choose the settings of text x image joins."""
-    return os.environ.get("OPTIMIZE_JOINS") == "1"
+    """On by default; OPTIMIZE_JOINS=0 measures the fixed AUTO join settings instead."""
+    return os.environ.get("OPTIMIZE_JOINS") != "0"
 
 
 def count_cached_responses() -> int:

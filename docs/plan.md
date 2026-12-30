@@ -7,7 +7,7 @@ Costs marked [estimate] are not measured. **Every step that calls the API needs 
 
 - All 9 handout queries have a plan. The benchmarks of Movie Q1, E-comm q1 and q3 use only 20 rows; q3 also had
   a separate experiment on 200 products.
-- The join selector is finished and off by default (`execute(optimize_joins=True)`). One LLM request picks the strategy
+- The join selector is finished and on by default (`execute(optimize_joins=False)` turns it off). One LLM request picks the strategy
   and `top_k` of a text x image join; verify follows a fixed rule.
 - We stop tuning the selector. On the 9 measured joins:
 
@@ -15,7 +15,7 @@ Costs marked [estimate] are not measured. **Every step that calls the API needs 
 | --------------------------------------------------------------------------------- | ------: | ---------: | ----: |
 | LLM selector, prompt v3 + verify rule                                             |   0.910 |      0.116 | 1,138 |
 | Fixed rule: logos `image_caption` (`top_k` 5, verify), everything else `classify` (SigLIP off, no verify) |   0.912 |      0.095 |   692 |
-| `AUTO` (default)                                                                  |   0.606 |      0.165 | 2,356 |
+| `AUTO` (fixed)                                                                    |   0.606 |      0.165 | 2,356 |
 
 The fixed-rule row was recomputed from `join_grid.csv` and `join_unseen.csv`; with verify after `classify` it has F1 0.927
 for 0.173 USD and 1,443 calls. The rule was written after seeing the results, and a person must say which joins are about logos. No join in this

@@ -1,6 +1,6 @@
 # Project progress
 
-Updated: 2026-12-30 (branch `join-optimizer`: opt-in join selector for text x image joins).
+Updated: 2026-12-30 (branch `join-optimizer`: join selector for text x image joins, on by default).
 Compiled from the code, `git log`, `benchmark/csv/` and `examples/bench/`. Labels:
 
 - **[code]** read in the code or covered by the offline tests.
@@ -11,7 +11,7 @@ See also [features.md](features.md) and [edge-cases.md](edge-cases.md).
 
 ## 1. Health check (2026-12-30)
 
-- `uv run python -m pytest`: **294 passed** with the `siglip` extra installed [code]. The flake8 rules that can
+- `uv run python -m pytest`: **298 passed** with the `siglip` extra installed [code]. The flake8 rules that can
   fail CI were last run locally on 2026-12-29 (Python 3.12) and reported nothing. The project needs Python 3.12 or newer [code].
 - All 9 handout benchmarks have run 3 or more times against the real API [run].
 - CI installs no `siglip` extra, so it skips `test_siglip_prefilter.py`. Predicate pushdown is checked offline only.
@@ -73,66 +73,14 @@ Cost is at uncached list price; numbers and limits are in
 
 ## 4. Join optimizations
 
-`image_caption` is what `AUTO` picks now for one text column against one image column (means of 6 runs,
-2026-12-28) [run]:
+The whole story, with the measurements, prior work and limits, is in [join-optimization.md](join-optimization.md). In short:
 
-| Query | Plan            | Precision | Recall | Calls | Cost (USD) |
-| ----- | --------------- | --------: | -----: | ----: | ---------: |
-| q2a   | `classify`      |      1.00 |   0.40 |    14 |     0.0012 |
-| q2a   | `image_caption` |      1.00 |   0.90 |   104 |     0.0067 |
-| q7    | `classify`      |      0.65 |   1.00 |   104 |     0.0230 |
-| q7    | `image_caption` |      1.00 |   0.97 |   111 |     0.0131 |
-
-The caption prompt, `top_k = 10` and the limit of 500 pairs were chosen after seeing these two queries,
-so this is not evidence of generalisation.
-
-### Join settings grid (2026-12-29): `AUTO` does not generalise
-
-Five text x image joins, 1 run per setting [run]
-([results.md](../examples/bench/results.md#join-settings-grid-no-single-setting-fits-every-join-2026-12-29)):
-
-| Settings                                           | Mean F1 | F1 on the 3 new joins | F1 on q2a, q7 | Cost (USD) |
-| -------------------------------------------------- | ------: | --------------------- | ------------- | ---------: |
-| `AUTO` (`image_caption`, `top_k` 10, verify)       |    0.57 | 0.36, 0.47, 0.02      | 1.00, 1.00    |      0.091 |
-| Best fixed setting (`classify`, no SigLIP, verify) |    0.72 | 0.92, 0.85, 0.99      | 0.18, 0.67    |      0.150 |
-| LLM selector, prompt v1 (`gpt-6-luna`, 5 samples)  |    0.73 | 0.91, 0.83, 0.99      | 0.18, 0.73    |      0.118 |
-| LLM selector, prompt v2, written after seeing v1   |    0.92 | 0.92, 0.80, 0.99      | 0.91, 1.00    |      0.063 |
-| One-line rule, written after seeing the grid       |    0.95 | 0.92, 0.85, 0.99      | 1.00, 1.00    |      0.104 |
-| Oracle (best setting per join)                     |    0.95 | 0.92, 0.85, 0.99      | 1.00, 1.00    |      0.064 |
-
-The first LLM selector ([trial](../examples/bench/results.md#llm-selector-first-trial-2026-12-29)) loses to the one-line rule: it takes `classify` for the logos too.
-[Prompt v2](../examples/bench/results.md#llm-selector-prompt-v2-2026-12-29) always picks the right
-strategy and is 39% cheaper than the rule at 0.03 lower F1, but it was tuned on these joins. On four
-[unseen joins](../examples/bench/results.md#unseen-joins-the-llm-selector-loses-to-a-fixed-setting-2026-12-29) it loses: mean F1 0.81 against 0.90 for a fixed `classify`
-setting (SigLIP off, verify) at about the same cost, so it is not connected to `AUTO`. It is available as an opt-in,
-`execute(optimize_joins=True)`, off by default. With the real API it cuts the cost of MMQA q2a by 62% and q7 by
-35% at about the same F1; the other seven handout queries have no text x image join
-([3 runs](../examples/bench/results.md#join-optimizer-on-the-nine-handout-queries-2026-12-30)). Branch `join-optimizer`
-replaces the model's verify choice with a rule
-([results](../examples/bench/results.md#verify-by-rule-instead-of-by-the-model-2026-12-30)). Plan and next
-steps: [join-selector-plan.md](join-selector-plan.md).
-
-### SigLIP and `verify` on the `classify` join (2026-12-27)
-
-Current join conditions, one evening, 3 runs each (label `ablation`) [run].
-
-| Query | SigLIP prefilter | `verify` | Mean precision | Recall | Calls | Cost (USD) | Time (s) |
-| ----- | ---------------- | -------- | -------------: | -----: | ----: | ---------: | -------: |
-| q2a   | off              | off      |           0.08 |   0.40 |   100 |     0.0108 |       52 |
-| q2a   | off              | on       |           0.22 |   0.40 |   108 |     0.0116 |       73 |
-| q2a   | on               | off      |           0.56 |   0.40 |    12 |     0.0011 |       29 |
-| q2a   | on               | on       |       **1.00** |   0.40 |    13 |     0.0011 |       35 |
-| q7    | off              | off      |           0.36 |   1.00 |   200 |     0.0452 |      161 |
-| q7    | off              | on       |           0.49 |   1.00 |   215 |     0.0466 |      125 |
-| q7    | on               | off      |           0.56 |   1.00 |    96 |     0.0227 |       75 |
-| q7    | on               | on       |       **0.65** |   1.00 |   104 |     0.0230 |       91 |
-
-Both are on by default. The older step from a `SemFilter` over the cross product to the
-`classify` join was 600 → 100 calls on q2a and 2500 → 200 on q7 (single runs, older conditions,
-[history.md](../examples/bench/history.md)).
-
-Limits of this evidence: two queries, 5 gold pairs each (all of q2a's on one image), K = 5 chosen after the
-answers were known.
+- `AUTO` takes `image_caption` for one text column x one image column. It is good on the logo joins (q2a, q7) and poor on
+  joins about attributes such as color.
+- The selector, on by default in `execute()`, picks strategy and `top_k` per join: mean F1 0.910 against 0.606
+  for `AUTO` on nine joins, and 62% (q2a) and 35% (q7) lower cost at about the same F1.
+- On by default since 2026-12-30. Known limits: a hand-written rule is as good and cheaper, and no join is unseen for
+  the current prompt.
 
 ## 4a. Batched prompts (2026-12-29)
 
@@ -168,7 +116,11 @@ A batch only saves the repeated instruction, so long rows and images gain little
 15. `Filter` node and rule-based predicate pushdown (`plan/optimizer.py`), checked offline only.
 16. Batched prompts: `batch_size` in `sem_filter`, `sem_map` and `sem_classify`, with one shared runner, retry loop
     and sliding window. Movie Q3 uses size 10; the default is 1.
-18. Opt-in join selector (`plan/join_selector.py`, `execute(optimize_joins=True)`): one request per text x image join
+18. Join selector (`plan/join_selector.py`, on by default): one request per text x image join
+    chooses strategy and `top_k`; verify follows a fixed rule.
+17. Tried and removed: a SigLIP pair prefilter for image x image joins. It lost too many true pairs
+    ([join-optimization.md](join-optimization.md)).
+18. Join selector (`plan/join_selector.py`, on by default): one request per text x image join
     chooses strategy and `top_k`; verify follows a fixed rule.
 17. Tried and removed: a SigLIP pair prefilter for image × image joins (`keep_pairs`, in commits `2156649` and
     `3c5fad7`). It saved requests but lost too many true pairs, so these joins run `nested` on every pair again.
@@ -226,27 +178,25 @@ A batch only saves the repeated instruction, so long rows and images gain little
 10. Text-to-text joins always use `nested`: cost grows with rows × rows.
 11. All answers of a batch share one output limit (4096 tokens). A batch that hits it falls back to single rows,
     which costs more than no batching; not yet seen in a real run [code].
-12. The shared limit of 20 requests has no test in `tests/`, only offline probes.
+12. The limit of 20 requests is per process: two benchmarks at the same time can exceed the proxy limit. It has no test in
+    `tests/`, only offline probes.
+13. An unmarked column that points to a missing image is sent as text, without an error.
+14. The provider caches prompts, so a repeated run is billed less even with an empty local cache. Compare cost by tokens at
+    list price, as the Pareto plots do.
 
 ### Cleanup
 
-13. `config.CACHE_DIR` does not point at the cache that is actually used (`utils/openai_cache/`).
-14. `scripts/tune_labels_per_call.py` still uses the old join conditions.
-15. `sanitize.sh` deletes the whole API cache without asking.
-16. Empty placeholders: `sql/`, `api/loader.py`.
-17. `main()` only prints a greeting; `python -m rowracle` has no `__main__.py`.
-18. The scripts that drew the SigLIP charts and ran the on/off comparisons are not in the repository.
+15. `config.CACHE_DIR` does not point at the cache that is actually used (`utils/openai_cache/`).
+16. `scripts/tune_labels_per_call.py` still uses the old join conditions.
+17. `sanitize.sh` deletes the whole API cache without asking.
+18. Empty placeholders: `sql/`, `api/loader.py`.
+19. `main()` only prints a greeting; `python -m rowracle` has no `__main__.py`.
+20. The scripts that drew the SigLIP charts and ran the on/off comparisons are not in the repository.
 
-## 7. Suggested next steps
+## 7. Next steps
 
-1. Follow [plan.md](plan.md): stop tuning the join selector; pilot the extract-then-hash-join idea
-   ([extract-join-plan.md](extract-join-plan.md)) and prepare the held-out queries. Ask about the Europe condition of q7.
-2. Data loader for `Rowracle`; this matters most for the held-out queries.
-3. Run Movie Q1 and both E-comm queries on larger data, estimating cost first.
-4. Order several semantic filters by sampled selectivity, then `SUM`/`AVG`.
-5. Prefilter by (label, image) pair instead of by image, and measure recall and calls.
-6. Choose `batch_size` from the length of the instruction and of the rows instead of a fixed number; measure
-   `sem_classify` in batches, and `sem_map` with long outputs.
-7. Measure predicate pushdown on a query with a filter after a join.
-8. Pareto plots: draw Movie Q3 by relative error too (its SemBench metric), add latency, and try a
-   luna-to-sol cascade between the cheap and the expensive end.
+The dated plan is [plan.md](plan.md). Ideas that are not in it:
+
+- Prefilter by (label, image) pair instead of by image, and measure recall and calls.
+- Choose `batch_size` from the length of the instruction and of the rows instead of a fixed number.
+- Draw Movie Q3 by relative error in the Pareto plots, and add latency.

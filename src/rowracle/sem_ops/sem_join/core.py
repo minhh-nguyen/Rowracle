@@ -10,6 +10,7 @@ from enum import Enum
 
 import pandas as pd
 
+from rowracle.config import load_config
 from rowracle.llm.client import LLMClient
 from rowracle.sem_ops.common import COLUMN_PATTERN, IMAGE_COLUMN_PATTERN
 from rowracle.sem_ops.sem_filter import sem_filter
@@ -193,12 +194,17 @@ def _single_image_column(
 @functools.cache
 def _load_prefilter() -> SiglipPrefilter | None:
     """Load SigLIP once per process; None if it cannot be loaded."""
+    allow_download: bool = load_config().allow_model_download
     try:
-        return SiglipPrefilter()
+        return SiglipPrefilter(allow_download=allow_download)
     except (ImportError, OSError) as error:
-        # OSError: the weights are not downloaded and the hub cannot be reached.
+        # OSError: the weights are not on this machine and cannot be downloaded.
         # The prefilter only saves requests, so the join must still run.
-        logger.warning("SigLIP unavailable, joining without prefilter: %s", error)
+        logger.warning(
+            "SigLIP unavailable, joining without prefilter. If the model was never "
+            "downloaded, set allow_model_download: true in config.yaml once: %s",
+            error,
+        )
         return None
 
 

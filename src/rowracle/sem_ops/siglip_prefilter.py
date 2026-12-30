@@ -15,7 +15,8 @@ def on_white(path: Path) -> Image.Image:
 
 
 class SiglipPrefilter:
-    def __init__(self, top_k: int = 10) -> None:
+    def __init__(self, top_k: int = 10, allow_download: bool = False) -> None:
+        """Load the model; without ``allow_download`` only from the local cache."""
         if top_k < 1:
             raise ValueError(f"top_k must be at least 1, got {top_k}")
 
@@ -23,8 +24,12 @@ class SiglipPrefilter:
         from transformers import AutoModel, AutoProcessor
 
         # Any: the Auto classes are factories, so their names are not the model types.
-        self.model: Any = AutoModel.from_pretrained(MODEL_NAME)
-        self.processor: Any = AutoProcessor.from_pretrained(MODEL_NAME)
+        self.model: Any = AutoModel.from_pretrained(
+            MODEL_NAME, local_files_only=not allow_download
+        )
+        self.processor: Any = AutoProcessor.from_pretrained(
+            MODEL_NAME, local_files_only=not allow_download
+        )
         # The last similarity tensor: the join settings selector and the join that
         # follows it ask for the same one.
         self.last: tuple[tuple[tuple[str, ...], tuple[str, ...]], Any] | None = None

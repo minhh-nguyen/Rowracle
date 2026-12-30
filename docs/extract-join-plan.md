@@ -58,7 +58,7 @@ Each step ends with a decision. Every step with requests needs the user's permis
 
 ### 0. Save the base
 
-Done: the selector work is committed on this branch. The selector stays opt-in.
+Done: the selector work is committed on this branch. The selector is on by default.
 
 ### 1. Pilot with hand-written attributes (a script, no change in `src/`)
 
@@ -105,7 +105,7 @@ costs money.
   per side.
 - A row with a missing value matches nothing; the number of such rows is logged.
 - Verify is off after `extract`: it would ask about every returned pair, about half of the 16,384 pairs of Q7.
-- `execute(optimize_joins=True)` sends text x image joins to the existing selector, whose frozen prompt v3 does not
+- With `optimize_joins=True` (default), `execute()` sends text x image joins to the existing selector, whose frozen prompt v3 does not
   change, and other joins to the split request.
 - Offline tests: equal, different, two attributes, missing value, self-join asks once, refusal runs `nested`.
 

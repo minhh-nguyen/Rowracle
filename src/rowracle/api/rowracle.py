@@ -199,12 +199,13 @@ class Rowracle:
         filter_node: Filter = Filter(condition, self.node)
         return Rowracle(filter_node, self.client, self.columns)
 
-    def execute(self, *, optimize_joins: bool = False) -> pd.DataFrame:
+    def execute(self, *, optimize_joins: bool = True) -> pd.DataFrame:
         """Run the plan.
 
-        With ``optimize_joins`` the model chooses strategy and SigLIP ``top_k`` for every
-        text x image semantic join that has strategy AUTO, at the cost of one more
-        request per join. Verify then runs after image_caption only.
+        By default the model chooses strategy and SigLIP ``top_k`` for every text x image
+        semantic join that has strategy AUTO, at the cost of one more request per join.
+        Verify then runs after image_caption only. ``optimize_joins=False`` keeps the
+        fixed AUTO settings.
         """
         plan: Node = optimize(self.node)
         if optimize_joins:

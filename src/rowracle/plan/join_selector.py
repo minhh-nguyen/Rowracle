@@ -5,9 +5,9 @@ model's label x image similarities, if there is one) and a few random labels and
 the model returns the strategy and the SigLIP ``top_k``. Verify follows a fixed rule: on
 after ``image_caption``, off after ``classify``. The choice is made while the plan runs, because only then are the rows of both sides known.
 
-It is opt-in (``Rowracle.execute(optimize_joins=True)``): on joins that were not used to
-write the prompt, a fixed ``classify`` setting scored higher than the model's choices
-(docs/join-selector-plan.md).
+It is on by default; ``Rowracle.execute(optimize_joins=False)`` turns it off. Known limit: on
+joins that were not used to write the prompt, a fixed ``classify`` setting scored higher than
+the model's choices (docs/join-optimization.md).
 """
 
 import json

@@ -1194,7 +1194,7 @@ F1 per setting (cost is the sum over the joins that ran):
 - With `classify` and SigLIP off, verify helps q7 (0.48 to 0.67), product type and q2a, and changes little on color and
   "not color" at 1.8 and 3.9 times the cost. With `image_caption` it also helps color (0.20 to 0.65, SigLIP off).
 
-Conclusions, limits and next steps: [join-selector-plan.md](../../docs/join-selector-plan.md).
+Conclusions, limits and next steps: [join-optimization.md](../../docs/join-optimization.md).
 
 ### Ways to choose the setting, per join
 
