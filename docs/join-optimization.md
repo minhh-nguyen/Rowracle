@@ -121,13 +121,24 @@ control has not been run through the same benchmark; a separate sweep has `top_k
 
 | Part | Prior work |
 | --- | --- |
-| An LLM reads the condition and a sample, then picks the join strategy | [SemJoin](https://arxiv.org/abs/2606.29532) |
-| An LLM decides whether a join is a classification | Snowflake Cortex AISQL (as described by SemJoin; not read) |
+| An LLM reads the condition, schema, statistics and sample values, then decides whether to rewrite the join as a classification (text and images) | [Snowflake Cortex AISQL](https://arxiv.org/abs/2511.07663), section 5.3 |
+| An LLM advisor picks the join strategy per query (classifier or cluster join); no image joins found | [SemJoin](https://arxiv.org/abs/2606.29532) |
+| Predict the answer without seeing the other side's values, then match | [LOTUS](https://arxiv.org/abs/2407.11418) `project-sim-filter`; the projection step of SemJoin is similar |
 | Choose a plan from a sample labelled by a strong model | [LOTUS](https://arxiv.org/abs/2407.11418), [Abacus](https://arxiv.org/abs/2505.14661) |
-| Caption or project first, then match | close to `project-sim-filter` of LOTUS |
 
-Not found in a few searches: choosing strategy and prefilter depth **together** for **text x image** joins. Say "we did not
-find it", not "nobody did it".
+So "an LLM chooses how to run the join" is **not** new. Our selector gets nearly the same inputs as the Cortex one.
+
+Not found (search of 2026-12-30):
+
+- choosing between asking **with** the label list (`classify`) and **without** it (`image_caption`) for **text x image**
+  joins. Cortex chooses between the classification rewrite and the pairwise join;
+- choosing that strategy **together** with the prefilter depth (`top_k`);
+- measurements that the two ways of asking fail in opposite places (logos and colors).
+
+Say "we did not find it", not "nobody did it". The search was not complete:
+[Farsight](https://arxiv.org/abs/2612.38503), [SWAN-AISQL](https://arxiv.org/abs/2612.10198) and
+[JEVDB](https://arxiv.org/abs/2610.02046) were only partly read in full text (the rest through an automatic summary),
+and Palimpzest, Abacus and ThalamusDB were not read again.
 
 ## 8. Limits
 
@@ -145,4 +156,6 @@ find it", not "nobody did it".
   `AUTO`. The selector request costs about 0.0006 USD.
 - **Why is verify not its choice?** The model skipped it where precision was low. The rule is cheaper, not more accurate,
   with the current prompt.
-- **How does it differ from SemJoin?** Same idea for the strategy; we add the prefilter depth and apply it to images.
+- **How does it differ from SemJoin and Cortex?** Letting an LLM choose is their idea. We add a second way of asking
+  about an image (without the label list), choose the prefilter depth at the same time, and measure when each way
+  fails.

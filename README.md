@@ -101,8 +101,7 @@ belong to, with 100 logos and 20 airline names?
 | --------------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
 | `nested`        | "Is this the logo of Delta?", for every pair                                                                      | 100 x 20 = 2,000                                    |
 | `classify`      | "Which of these 20 names match this logo?", with the list of names                                                | 100, one per logo                                   |
-| `image_caption` | "Which name do you see in this logo?", without the list; then, as text only, "is this caption the airline Delta?" | 100, then text requests to match captions and names |
-| `extract`       | Planned, not implemented: ask each row for one attribute, then compare the attributes with pandas                 | one per row of both tables                          |
+| `image_caption` | "Which name do you see in this logo?", without the list; then, as text only, "is this caption the airline Delta?" | 100, then text requests to match captions and names |     |
 
 `classify` and `image_caption` can be followed by **verify**: ask about each match again, on the original image.
 
