@@ -15,23 +15,12 @@ from collections import Counter
 from pathlib import Path
 from typing import NamedTuple, cast
 
-import duckdb
 import pandas as pd
 
-from rowracle.benchmark import (
-    QueryBenchmark,
-    connect_with_tables,
-)
+from rowracle.api.rowracle import Rowracle
+from rowracle.benchmark import QueryBenchmark
 from rowracle.config import PROJECT_ROOT
 from rowracle.llm.client import LLMClient
-from rowracle.plan.operators import (
-    GroupBy,
-    Limit,
-    OrderBy,
-    Project,
-    SemFilter,
-    TableScan,
-)
 from rowracle.sem_ops.common import (
     IMAGE_COLUMN_PATTERN,
     validate_image_columns,
@@ -51,25 +40,27 @@ def run_q10(images_df: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
         regex=False,
     )
 
-    connection: duckdb.DuckDBPyConnection = connect_with_tables({"images": images_df})
-
-    instruction: str = "Does this image contain a zebra? {ImagePath:image}"
-    image_columns: frozenset[str] = frozenset(IMAGE_COLUMN_PATTERN.findall(instruction))
-    validate_image_columns(
-        images_df, image_columns
-    )  # validate entire column before send to LLM
-    scan: TableScan = TableScan(
-        connection=connection,
-        table="images",
-        columns=("ImagePath", "City", "StationID"),
-    )
     # Same instruction as Q1, so the requests are answered from Q1's cache.
-    filtered: SemFilter = SemFilter(instruction=instruction, child=scan, client=client)
-    grouped: GroupBy = GroupBy(group_columns=("City", "StationID"), child=filtered)
-    ordered: OrderBy = OrderBy(sort_column="row_count", child=grouped, descending=True)
-    top_station: Limit = Limit(num_rows=1, child=ordered)
-    projected: Project = Project(columns=("City", "StationID"), child=top_station)
-    return pd.DataFrame(data=projected, columns=["City", "StationID"])
+    instruction: str = "Does this image contain a zebra? {ImagePath:image}"
+    # Validate the entire column before anything is sent to the LLM.
+    validate_image_columns(
+        images_df, frozenset(IMAGE_COLUMN_PATTERN.findall(instruction))
+    )
+
+    # Only these columns: the gold label "Species" never enters the plan.
+    visible_df: pd.DataFrame = cast(
+        pd.DataFrame, images_df[["ImagePath", "City", "StationID"]]
+    )
+
+    return (
+        Rowracle.from_frame(visible_df, client)
+        .sem_filter(instruction)
+        .group_by("City", "StationID")
+        .order_by("row_count", descending=True)
+        .limit(1)
+        .project("City", "StationID")
+        .execute()
+    )
 
 
 def gold_mask(images_df: pd.DataFrame) -> pd.Series:
